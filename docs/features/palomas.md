@@ -86,6 +86,50 @@ Humanos y vecinos usan el mismo movimiento, aceleración, giro, colisiones y ani
 
 El equipo de las palomas gana en cuanto cae el último humano. Si se agota el tiempo, proponemos que el equipo humano gane si al menos un superviviente ha completado su lista. Si quedan supervivientes pero ninguno terminó, la ronda acaba en empate. Así, esconderse toda la partida impide una victoria de las palomas, pero no da la victoria a los humanos.
 
+## Tres alternativas para la plaza
+
+Son tres opciones para elegir un primer mapa. Todas usan una superficie de prueba de 100 × 70 m. La ruta azul enlaza quiosco, buzón y banco para comparar el mismo encargo en las tres. El escaparate puede sustituir cualquiera de esos destinos. El recorrido violeta es un ejemplo de rutina vecinal que también puede imitar un humano. Los colores y las trayectorias solo aparecen en los planos.
+
+Las aberturas del perímetro sirven para que entren y salgan vecinos. Los edificios cierran el paso y las zonas rayadas permiten caminar bajo techo, interrumpen la visión desde arriba y bloquean picados. Una paloma que baje hasta la altura de un toldo aún puede mirar por los lados. Las flechas muestran ataques posibles contra un punto del recorrido, sin seguimiento automático.
+
+### Perspectiva individual y cobertura
+
+Cada jugador ve la partida desde su propio personaje. La vista cenital sirve para diseñar el nivel. La tercera persona es la hipótesis inicial y la cámara definitiva sigue abierta.
+
+![Sección del mercado con las cámaras de ambos equipos y la línea de visión que bloquea el toldo](planos/mercado-corte.png)
+
+Proponemos comprobar la marca desde los ojos de la paloma. Si el toldo corta esa línea, la señal queda inmóvil en la última posición visible durante tres segundos, aunque la cámara externa alcance a ver al peatón. Para el picado cuenta el volumen físico de la paloma. Repetir el mismo recorrido por el mercado con las tres configuraciones.
+
+| Humanos | Palomas | Qué observar |
+|---|---|---|
+| Tercera persona | Tercera persona | Comprobar que la cámara se acerca al cuerpo al pasar bajo toldos o al posarse junto a una pared, sin atravesar el techo. |
+| Tercera persona | Primera persona | Probar si la paloma puede juzgar la distancia de frenado y aterrizar en una cornisa sin perder de vista el cruce. |
+| Primera persona | Primera persona | Comprobar que un humano mirando el escaparate oye el picado con tiempo para reaccionar, incluso sin ver la sombra. |
+
+### A · La rotonda
+
+![Plaza abierta con una fuente central, jardines en las esquinas y dos rutas que convergen junto al banco](planos/plaza-1.png)
+
+El humano puede rodear la fuente por el norte para llegar antes al buzón o sumarse al paseo vecinal por el sur y dejar la carta para el final. Desde la cornisa este, la paloma tiene un picado limpio antes de que las rutas se mezclen. Si espera hasta el cruce, aumenta el riesgo de alcanzar a un inocente.
+
+**Prueba.** Registrar cuántas bajas consigue la paloma sin cambiar de percha. Si domina el anillo desde un único punto, desplazar un toldo hacia el paseo.
+
+### B · El mercado
+
+![Seis grupos de puestos, un pasillo bajo el toldo norte y un cruce expuesto camino del banco](planos/plaza-2.png)
+
+El humano bordea los puestos por debajo del toldo central norte. Puede salir hacia el buzón o quedarse mirando el género mientras pierde la marca. Desde el este, la paloma puede vigilar el cruce abierto, pero debe volver a identificar al peatón antes de lanzarse. Los vecinos que bajan al pasillo sur pasan junto al mismo banco.
+
+**Prueba.** Medir cuánto dura la pérdida de contacto visual frente a los tres segundos de la marca. Probar primero este plano porque permite ajustar esa ventana moviendo los toldos sin cambiar los destinos. Comparar una paloma con varias vigilando salidas distintas.
+
+### C · Las gemelas
+
+![Dos patios separados por edificios y un jardín con un paso cubierto al norte y otro descubierto al sur](planos/plaza-3.png)
+
+Tras echar la carta, el humano puede ir directamente al banco por el paso sur o regresar hacia el norte y mezclarse con los vecinos bajo la galería. Una paloma en la cornisa sur puede interceptar la salida rápida. Si el humano da el rodeo, tendrá que buscarlo en el otro patio o pedir ayuda.
+
+**Prueba.** Comparar el tiempo que tarda una paloma sola en recuperar al sospechoso con el de dos palomas que se reparten los patios. Si dos pueden bloquear ambos pasos toda la ronda, ensanchar las salidas o añadir una tercera conexión.
+
 ## Dos vías de desarrollo después del juego base
 
 La partida base debe poder jugarse sin compras ni roles especiales. Una vez probada, hay dos vías independientes que también pueden combinarse. La decisión sigue abierta.
