@@ -2,6 +2,10 @@
 
 Concepto elegido para December Jam · Título provisional
 
+**Primera versión.** Un solo mapa, **El mercado**, con tres recados por humano y sin roles especiales ni compras. La primera prueba usa cámara individual en tercera persona para ambos equipos. El estilo y la cámara definitivos quedan abiertos.
+
+[Ronda de ejemplo](#una-ronda-en-el-mercado) · [El cruce y el picado](#el-cruce-y-el-picado) · [Comparativa de cámaras](#el-mercado-desde-cuatro-cámaras) · [Seis estilos](#el-quiosco-en-seis-estilos)
+
 ## Plan de la fase 1 · Diseño jugable y visual
 
 Kratso coordina la [issue #4](https://github.com/Kratso/DecGameJam/issues/4). La entrega incluye este documento y sus ilustraciones, sin dependencias de Unity ni cambios en recursos compartidos. Las expansiones quedan para después del juego base.
@@ -25,13 +29,18 @@ Al empezar cada ronda se sortean de nuevo los roles respetando la cantidad elegi
 
 ## Primera prueba propuesta
 
-Una plaza, una paloma, cuatro humanos, veinte vecinos automáticos y tres minutos. Cada humano recibe tres recados aleatorios que puede completar en cualquier orden. Los vecinos usan los mismos recorridos, animaciones y puntos de interacción que los jugadores.
+Una paloma, cuatro humanos y veinte vecinos automáticos en El mercado durante tres minutos. Cada humano recibe tres recados aleatorios que puede completar en cualquier orden. Los vecinos usan los mismos recorridos, animaciones y puntos de interacción que los jugadores.
+
+### Jugar como humano
+
+En la primera prueba, muévete con WASD respecto a la cámara y usa el ratón para mirar alrededor sin girar al personaje. Pulsa E junto a un punto de interacción para incorporarte a la cola o iniciar el recado. Muévete para salir. Si interrumpes la acción antes de que cuente, tendrás que repetirla. Después de completarla puedes seguir actuando igual que los vecinos.
 
 | Recado | Qué puede delatar al humano | Cómo disimular |
 |---|---|---|
 | Comprar el periódico | Ir directo al quiosco en cuanto empieza la ronda | Esperar en la cola y pararse a leer |
-| Echar una carta | Cruzar la plaza en diagonal al quedar libre el buzón | Dar el rodeo por el paso de peatones |
+| Echar una carta | Cruzar la plaza en diagonal al quedar libre el buzón | Pasear bajo el toldo norte y acercarse con otro cliente |
 | Dar de comer a las palomas | Abandonar el banco en cuanto cuenta la tarea | Quedarse sentado aunque el reloj apriete |
+| Mirar el escaparate | Marcharse justo al cumplirse cuatro segundos | Esperar a que se mueva el grupo de al lado |
 
 ### Jugar como paloma
 
@@ -80,7 +89,9 @@ Variar los destinos y las pausas dentro de cada plan. Algunos vecinos deben comp
 
 ### Controles compartidos
 
-Humanos y vecinos usan el mismo movimiento, aceleración, giro, colisiones y animaciones. La cámara del humano puede mirar alrededor sin girar el cuerpo. Al pulsar interactuar, el mismo sistema alinea al personaje, lo coloca en la cola y ejecuta la acción. El humano puede salir moviéndose. Para disimular tras completar una tarea, la animación puede continuar hasta que decida irse.
+Humanos y vecinos usan la misma aceleración, giros, colisiones y animaciones. El mismo sistema los coloca en la cola y los alinea con cada objeto.
+
+Cuando cae un inocente, los vecinos cercanos interrumpen su actividad, se alejan del impacto y se mezclan con otros peatones antes de retomar sus planes. El jugador decide si los imita. El [ejemplo del cruce](#el-cruce-y-el-picado) muestra cómo una reacción automática y una decisión del jugador pueden parecer iguales.
 
 ### Cómo resolver el final
 
@@ -88,7 +99,9 @@ El equipo de las palomas gana en cuanto cae el último humano. Si se agota el ti
 
 ## Tres alternativas para la plaza
 
-Son tres opciones para elegir un primer mapa. Todas usan una superficie de prueba de 100 × 70 m. La ruta azul enlaza quiosco, buzón y banco para comparar el mismo encargo en las tres. El escaparate puede sustituir cualquiera de esos destinos. El recorrido violeta es un ejemplo de rutina vecinal que también puede imitar un humano. Los colores y las trayectorias solo aparecen en los planos.
+**Elegimos [El mercado](planos/plaza-2.png) para la primera versión.** En el mismo recorrido se pueden probar la pérdida de contacto bajo un toldo, la identificación entre vecinos y el picado en campo abierto. Mover los toldos permite ajustar la cobertura sin cambiar los recados. Con un solo mapa se pueden comparar las cámaras y el número de palomas manteniendo las mismas distancias. La rotonda y Las gemelas quedan como alternativas para estudiar, respectivamente, la vigilancia desde una sola percha y el reparto de zonas entre varias palomas.
+
+Los tres planos usan una superficie de prueba de 100 × 70 m, con el norte arriba. La ruta azul enlaza quiosco (1), buzón (2) y banco (3). El escaparate (4) puede sustituir cualquiera de esos destinos. La ruta violeta discontinua muestra una rutina vecinal que también puede imitar un humano. Los colores y las trayectorias solo aparecen en los planos.
 
 Las aberturas del perímetro sirven para que entren y salgan vecinos. Los edificios cierran el paso y las zonas rayadas permiten caminar bajo techo, interrumpen la visión desde arriba y bloquean picados. Una paloma que baje hasta la altura de un toldo aún puede mirar por los lados. Las flechas muestran ataques posibles contra un punto del recorrido, sin seguimiento automático.
 
@@ -114,7 +127,7 @@ Proponemos comprobar la marca desde los ojos de la paloma. Si el toldo corta esa
 
 ![Plaza abierta con una fuente central, jardines en las esquinas y dos rutas que convergen junto al banco](planos/plaza-1.png)
 
-El humano puede rodear la fuente por el norte para llegar antes al buzón o sumarse al paseo vecinal por el sur y dejar la carta para el final. Desde la cornisa este, la paloma tiene un picado limpio antes de que las rutas se mezclen. Si espera hasta el cruce, aumenta el riesgo de alcanzar a un inocente.
+**Ronda alternativa.** Tras comprar el periódico bajo el toldo oeste (1), el humano rodea la fuente por el norte y echa la carta (2). Desde la cornisa este, la paloma puede atacar al salir de la curva junto al jardín. Si espera, el humano se une a la ruta violeta que llega por el sur. Ya entre vecinos, da migas en el banco (3) durante cinco segundos y vuelve al paseo. Si sigue vivo al llegar a cero, gana su equipo.
 
 **Prueba.** Registrar cuántas bajas consigue la paloma sin cambiar de percha. Si domina el anillo desde un único punto, desplazar un toldo hacia el paseo.
 
@@ -122,15 +135,27 @@ El humano puede rodear la fuente por el norte para llegar antes al buzón o suma
 
 ![Seis grupos de puestos, un pasillo bajo el toldo norte y un cruce expuesto camino del banco](planos/plaza-2.png)
 
-El humano bordea los puestos por debajo del toldo central norte. Puede salir hacia el buzón o quedarse mirando el género mientras pierde la marca. Desde el este, la paloma puede vigilar el cruce abierto, pero debe volver a identificar al peatón antes de lanzarse. Los vecinos que bajan al pasillo sur pasan junto al mismo banco.
+#### Una ronda en el mercado
 
-**Prueba.** Medir cuánto dura la pérdida de contacto visual frente a los tres segundos de la marca. Probar primero este plano porque permite ajustar esa ventana moviendo los toldos sin cambiar los destinos. Comparar una paloma con varias vigilando salidas distintas.
+Abre el [plano del mercado](planos/plaza-2.png) y sigue la línea azul. Al humano de amarillo le han tocado periódico, carta y migas. Los tiempos indican cuánto queda de una ronda de ejemplo.
+
+| Reloj | Humano y vecinos | Paloma |
+|---|---|---|
+| 03:00 | El humano espera turno en el quiosco (1), recibe el periódico y lo hojea antes de irse. | Desde la percha norte vigila el primer pasillo y marca al de amarillo cuando sale a la vista. |
+| 02:34 | Gira al norte por el primer pasillo y luego al este bajo el toldo central de la fila norte. Se detiene a mirar un puesto. | La marca queda en la entrada hasta que el reloj indica 02:31. La paloma despega para buscarlo por el otro lado. |
+| 02:14 | Sale hacia el buzón (2), deja pasar a la vecina de rosa y echa la carta. Solo él ve que lleva dos recados. | Ve el sobre, una pista que también podría darle un vecino. Se posa en la cornisa este para vigilar el camino al banco. |
+| 01:54 | Del buzón baja hacia el sur entre el toldo central y el de la derecha. Frena junto a la vecina antes del cruce abierto. | Ya se ha lanzado hacia la punta de la flecha roja. Un tercer peatón entra en la trayectoria. |
+| 01:53 | Cae el vecino de azul. El humano y la vecina se separan con la multitud. | Regresa a una cornisa. Puede observar y marcar. Recupera el vuelo y el ataque cuando quedan 01:43. |
+| 01:20 | El humano vuelve al pasillo y se sienta en el banco (3), al sur del cruce. Da migas cinco segundos y se queda a leer. | Puede volver a atacar, pero ve a un lector más y sigue a otro sospechoso. |
+| 00:00 | El humano de amarillo sigue vivo con los tres recados hechos. Gana el equipo humano. | Haber marcado al superviviente no cuenta como eliminación. |
+
+**Prueba.** Medir cuánto dura la pérdida de contacto bajo el toldo frente a los tres segundos de la marca. Comparar una paloma con varias vigilando salidas distintas.
 
 #### El mercado desde cuatro cámaras
 
 Quedan 2:14. El peatón de la chaqueta amarilla lleva una carta al buzón azul. Una vecina con la compra cruza el pasillo. El humano puede ajustar el paso al de ella para mezclarse con los demás o adelantarse y quedar expuesto. Desde arriba, la paloma tiene que decidir si sigue observando o se arriesga a alcanzar a la vecina.
 
-Las imágenes son bocetos de cámara. La posición de los puestos y los peatones varía entre vistas. Para comparar los encuadres, toma como referencias el buzón, el banco y la torre del reloj.
+Las imágenes son bocetos de cámara. La posición de los puestos y los peatones varía entre vistas. Para comparar los encuadres, toma como referencias el buzón y la torre del reloj. El banco junto al buzón es decorativo en estos bocetos. Para seguir el recado de las migas, usa el banco (3) del plano.
 
 | Humano · Primera persona | Humano · Tercera persona |
 | --- | --- |
@@ -142,11 +167,25 @@ Las imágenes son bocetos de cámara. La posición de los puestos y los peatones
 | ![Visor con aumento de dos veces sobre el peatón de amarillo junto al buzón entre dos filas de toldos](mercado/paloma-1p.png) | ![Desde detrás de la paloma en vuelo se ve el pasillo abierto y a la vecina acercándose al recorrido del peatón](mercado/paloma-3p.png) |
 | El visor permite comprobar si el peatón lleva una carta. Un vecino automático también puede enviarla. | Las alas ayudan a estimar el espacio entre toldos, pero ocultan parte del suelo cercano. Conviene comprobar que la trayectoria sigue libre antes del picado. |
 
+#### El cruce y el picado
+
+En el [plano](planos/plaza-2.png), busca el giro de la línea violeta justo a la derecha de la flecha roja. El vecino de azul llega desde el este. En vez de girar directamente hacia el banco, se abre unos pasos para pasar por delante del grupo. Ese pequeño desvío lo coloca en el punto al que ya se dirige la paloma.
+
+| 01:54 · Pausa ante el cruce | 01:54 · Picado desde el este |
+|---|---|
+| ![El humano de amarillo y la vecina de rosa se detienen mientras un vecino de azul pasa por delante](mercado/pausa.png) | ![La paloma desciende hacia el círculo del suelo donde acaba de entrar el vecino de azul](mercado/picado.png) |
+| El vecino de azul se cruza. La vecina de rosa cede el paso y el humano decide hacer lo mismo al oír el aleteo. Desde arriba se ven dos peatones quietos. | La paloma anticipó que el de amarillo seguiría recto. El círculo señala el impacto previsto en el suelo. Tras soltar el botón ya no puede corregir el rumbo. |
+
+| 01:53 · Huida tras la baja | 01:50 · Bloqueo en la cornisa |
+|---|---|
+| ![Quedan plumas en el cruce. El humano huye hacia las manzanas y la vecina hacia las naranjas](mercado/huida.png) | ![La paloma observa la dispersión desde la cornisa. Quedan siete segundos de bloqueo y la opción de marcar sigue disponible](mercado/bloqueo.png) |
+| La paloma alcanza primero al vecino de azul. La vecina interrumpe su paseo y huye. El humano imita su reacción por el otro lado para confundirse con el grupo. | Han pasado tres de los diez segundos de penalización. El reloj de ronda sigue bajando. Si hubiera otra paloma, podría perseguir al grupo mientras su compañera marca. |
+
 ### C · Las gemelas
 
 ![Dos patios separados por edificios y un jardín con un paso cubierto al norte y otro descubierto al sur](planos/plaza-3.png)
 
-Tras echar la carta, el humano puede ir directamente al banco por el paso sur o regresar hacia el norte y mezclarse con los vecinos bajo la galería. Una paloma en la cornisa sur puede interceptar la salida rápida. Si el humano da el rodeo, tendrá que buscarlo en el otro patio o pedir ayuda.
+**Ronda alternativa.** El humano compra el periódico (1), cruza la ruta violeta junto a la fuente y echa la carta (2). La línea azul toma el paso sur, cuya salida vigila la paloma desde la cornisa sur. Al verla, el humano vuelve al cruce y se une a los vecinos bajo la galería norte. Sale al patio este, da migas en el banco (3) durante cinco segundos y vuelve con el grupo. Si la paloma lo pierde hasta que acaba el tiempo, gana el equipo humano.
 
 **Prueba.** Comparar el tiempo que tarda una paloma sola en recuperar al sospechoso con el de dos palomas que se reparten los patios. Si dos pueden bloquear ambos pasos toda la ronda, ensanchar las salidas o añadir una tercera conexión.
 
