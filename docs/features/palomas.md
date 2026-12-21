@@ -126,6 +126,22 @@ El humano bordea los puestos por debajo del toldo central norte. Puede salir hac
 
 **Prueba.** Medir cuánto dura la pérdida de contacto visual frente a los tres segundos de la marca. Probar primero este plano porque permite ajustar esa ventana moviendo los toldos sin cambiar los destinos. Comparar una paloma con varias vigilando salidas distintas.
 
+#### El mercado desde cuatro cámaras
+
+Quedan 2:14. El peatón de la chaqueta amarilla lleva una carta al buzón azul. Una vecina con la compra cruza el pasillo. El humano puede ajustar el paso al de ella para mezclarse con los demás o adelantarse y quedar expuesto. Desde arriba, la paloma tiene que decidir si sigue observando o se arriesga a alcanzar a la vecina.
+
+Las imágenes son bocetos de cámara. La posición de los puestos y los peatones varía entre vistas. Para comparar los encuadres, toma como referencias el buzón, el banco y la torre del reloj.
+
+| Humano · Primera persona | Humano · Tercera persona |
+| --- | --- |
+| ![Una mano sostiene el sobre frente al buzón azul mientras una vecina de rosa cruza el pasillo](mercado/humano-1p.png) | ![El peatón de chaqueta amarilla se acerca al buzón con la carta en la mano y una paloma en la farola](mercado/humano-3p.png) |
+| El sobre recuerda el recado. Al mirar hacia el buzón, la paloma queda en el borde superior de la vista. | Se ven la postura del personaje y la distancia que lo separa de la vecina. ¿En qué momento conviene frenar? |
+
+| Paloma · Primera persona | Paloma · Tercera persona |
+| --- | --- |
+| ![Visor con aumento de dos veces sobre el peatón de amarillo junto al buzón entre dos filas de toldos](mercado/paloma-1p.png) | ![Desde detrás de la paloma en vuelo se ve el pasillo abierto y a la vecina acercándose al recorrido del peatón](mercado/paloma-3p.png) |
+| El visor permite comprobar si el peatón lleva una carta. Un vecino automático también puede enviarla. | Las alas ayudan a estimar el espacio entre toldos, pero ocultan parte del suelo cercano. Conviene comprobar que la trayectoria sigue libre antes del picado. |
+
 ### C · Las gemelas
 
 ![Dos patios separados por edificios y un jardín con un paso cubierto al norte y otro descubierto al sur](planos/plaza-3.png)
