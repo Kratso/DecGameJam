@@ -154,6 +154,20 @@ Tras echar la carta, el humano puede ir directamente al banco por el paso sur o 
 
 Estos bocetos generados ilustran seis direcciones posibles. La elección sigue abierta. Para compararlas en Unity, usar la misma plaza, un esqueleto compartido para humanos y vecinos y las mismas animaciones de caminar, esperar y sentarse. Probar si desde una cornisa se puede seguir a alguien por su ropa y reconocer cuándo deja la cola sin que su aspecto revele quién lo controla.
 
+### El quiosco en seis estilos
+
+Las dos láminas muestran la misma cola en tercera persona. Cada estilo ocupa la misma posición en ambas. Los encuadres varían ligeramente entre bocetos.
+
+**Desde el humano.** El jugador de chaqueta roja espera detrás del vecino de camiseta a rayas. ¿En qué estilos se distinguen mejor el periódico que entrega el vendedor y la paloma sobre el toldo?
+
+![Seis vistas desde detrás del último cliente de la cola, con el banco y el buzón a la derecha](estilos/quiosco-humano.png)
+
+**Desde la paloma.** En American Dream, busca al último cliente de la cola y después al otro peatón de chaqueta roja que cruza la plaza. Localiza a ambos en BIRDWATCH. ¿Qué rasgos permiten distinguirlos desde la cornisa cuando el visor elimina el color?
+
+![Seis vistas desde detrás de la paloma posada en la cornisa, con la cola del quiosco a la izquierda](estilos/quiosco-paloma.png)
+
+En **American Dream** y **Saturday Morning** se puede seguir la ropa por su color. En **BIRDWATCH** cobran más importancia las franjas y el contraste. **Operation Breadcrumb** delimita las siluetas con contornos, **Pigeon Street** exagera las proporciones y **Corporate America** acerca los tonos de los peatones a los del pavimento. Para comparar los estilos en movimiento, hacer que los dos peatones se crucen camino del buzón y comprobar si la paloma consigue seguir al que salió de la cola.
+
 ### American Dream · Plaza ochentera
 
 ![Humano de chaqueta roja esperando en el quiosco con el buzón y el banco a la vista](estilos/american-dream.png)
