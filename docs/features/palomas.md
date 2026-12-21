@@ -106,6 +106,10 @@ Proponemos comprobar la marca desde los ojos de la paloma. Si el toldo corta esa
 | Tercera persona | Primera persona | Probar si la paloma puede juzgar la distancia de frenado y aterrizar en una cornisa sin perder de vista el cruce. |
 | Primera persona | Primera persona | Comprobar que un humano mirando el escaparate oye el picado con tiempo para reaccionar, incluso sin ver la sombra. |
 
+**El mismo quiosco desde cuatro cámaras.** Arriba se ve la cola desde el humano de chaqueta roja y abajo desde la paloma de la cornisa. La columna izquierda muestra la tercera persona y la derecha, la primera. Para comparar la configuración mixta, mirar arriba a la izquierda y abajo a la derecha.
+
+![En primera persona el vecino de delante tapa parte del quiosco y la paloma pierde la referencia de la cornisa](estilos/camaras.png)
+
 ### A · La rotonda
 
 ![Plaza abierta con una fuente central, jardines en las esquinas y dos rutas que convergen junto al banco](planos/plaza-1.png)
@@ -129,6 +133,46 @@ El humano bordea los puestos por debajo del toldo central norte. Puede salir hac
 Tras echar la carta, el humano puede ir directamente al banco por el paso sur o regresar hacia el norte y mezclarse con los vecinos bajo la galería. Una paloma en la cornisa sur puede interceptar la salida rápida. Si el humano da el rodeo, tendrá que buscarlo en el otro patio o pedir ayuda.
 
 **Prueba.** Comparar el tiempo que tarda una paloma sola en recuperar al sospechoso con el de dos palomas que se reparten los patios. Si dos pueden bloquear ambos pasos toda la ronda, ensanchar las salidas o añadir una tercera conexión.
+
+## Opciones de estilo visual
+
+Estos bocetos generados ilustran seis direcciones posibles. La elección sigue abierta. Para compararlas en Unity, usar la misma plaza, un esqueleto compartido para humanos y vecinos y las mismas animaciones de caminar, esperar y sentarse. Probar si desde una cornisa se puede seguir a alguien por su ropa y reconocer cuándo deja la cola sin que su aspecto revele quién lo controla.
+
+### American Dream · Plaza ochentera
+
+![Humano de chaqueta roja esperando en el quiosco con el buzón y el banco a la vista](estilos/american-dream.png)
+
+Las fachadas modulares, los peinados de una pieza y las prendas de colores planos permiten repetir modelos. Desde la cola, el jugador puede localizar su siguiente recado y vigilar a la paloma del tejado sin girar el cuerpo.
+
+### BIRDWATCH · Vigilancia retro
+
+![Visor verde de la paloma centrado en un hombre con maletín junto a la parada](estilos/birdwatch.png)
+
+El visor monocromo podría activarse al acercar la vista. Probar si se consigue seguir al mismo peatón al perder el color de la ropa. La parada ilustra una posible ampliación de la plaza.
+
+### Operation Breadcrumb · Cómic en 3D
+
+![Paloma en vuelo sobre una plaza de colores cálidos con siluetas delineadas](estilos/operation-breadcrumb.png)
+
+Los contornos finos y las sombras de bordes definidos separan a los vecinos del suelo. Comprobar si las alas tapan a quien cruza por debajo. El aviso «Esperar turno» corresponde al humano y se omitiría en esta vista.
+
+### Pigeon Street · Figuras de juguete
+
+![Vista desde detrás del banco con cinco palomas picoteando junto al quiosco](estilos/pigeon-street.png)
+
+Las manos redondas permiten lanzar migas con un gesto de brazo sin animar los dedos. El recado ya está marcado en la lista privada. La jugadora puede seguir alimentando a la bandada para disimular.
+
+### Corporate America · Plaza institucional
+
+![Paloma posada ante edificios de oficinas con dos peatones de ropa similar cerca del buzón](estilos/corporate-america.png)
+
+Las ventanas repetidas y la paleta apagada dan carácter a la plaza con pocas piezas. Desde la cornisa, intentar distinguir a dos vecinos vestidos igual por el recorrido que sigue cada uno.
+
+### Saturday Morning · Color arcade
+
+![Humano en chándal azul ante vecinos con cámaras y un ovni sobre el quiosco](estilos/saturday-morning.png)
+
+Los bloques de color distinguen las prendas sin texturas complejas. La escena muestra la mejora opcional Proyecto Blue Beam. Para compartir la animación de sacar fotos, cada personaje debería orientarse hacia el ovni antes de levantar la cámara. En el boceto varios miran en otra dirección.
 
 ## Dos vías de desarrollo después del juego base
 
