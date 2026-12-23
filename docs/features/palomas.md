@@ -15,7 +15,7 @@ Para aceptar la fase, el equipo debe poder comparar ejemplos visuales de los com
 ## Plan de la fase 2 · Cobertura, ropa y vecinos
 
 - **Responsable.** Kratso, en la [issue #4](https://github.com/Kratso/DecGameJam/issues/4). Parte de la fase 1 (PR #5) y solo cambia este documento. Sin recursos compartidos de Unity.
-- **Decidido por Kratso.** Algo debe sacar a los humanos de los toldos y combinarse con una forma de cambiar de aspecto tras esquivar un picado. El número de vecinos tiene un mínimo y varía entre lobbies y durante la ronda. El anfitrión ajusta el límite de bajas inocentes.
+- **Decidido por Kratso.** Algo debe sacar a los humanos de los toldos y combinarse con una forma de cambiar de aspecto tras esquivar un picado. El número de vecinos tiene un mínimo y varía entre lobbies y durante la ronda. Debe haber tantos vecinos y tanto movimiento que sea difícil seguir todas las entradas y salidas. El anfitrión ajusta el límite de bajas inocentes.
 - **Hipótesis para probar.** El mecanismo concreto de los toldos y los percheros, y todas las cifras.
 - **Aceptación.** Se puede explicar cómo sale un humano de un toldo, cuándo le sirve cambiarse, cuántos vecinos puede haber y qué ocurre al alcanzar el límite de bajas. Ejecutar `python tools/check_repository.py` y seguir la ronda de ejemplo en el plano.
 
@@ -38,7 +38,7 @@ El anfitrión también ajusta el **límite de bajas inocentes**, común a todas 
 
 ## Primera prueba propuesta
 
-Una paloma, cuatro humanos y [entre 20 y 28 vecinos automáticos](#número-de-vecinos) en El mercado durante tres minutos, con un límite de cuatro bajas inocentes. Cada humano recibe tres recados aleatorios que puede completar en cualquier orden. Los vecinos usan los mismos recorridos, animaciones y puntos de interacción que los jugadores.
+Una paloma, cuatro humanos y [entre 36 y 46 vecinos automáticos](#número-de-vecinos) en El mercado durante tres minutos, con un límite de cuatro bajas inocentes. Cada humano recibe tres recados aleatorios que puede completar en cualquier orden. Los vecinos usan los mismos recorridos, animaciones y puntos de interacción que los jugadores.
 
 ### Jugar como humano
 
@@ -108,22 +108,26 @@ Los toldos sirven para perder a la paloma y cambiarse, pero ninguno protege toda
 
 ### Número de vecinos
 
-El mínimo es de **cinco vecinos por cada humano que empieza la ronda** y el máximo propuesto es de siete. El mínimo no baja cuando muere un humano.
+La plaza debe tener tanta gente y tanto movimiento que seguir todas las entradas y salidas resulte difícil. El mínimo propuesto es de **20 vecinos más cuatro por cada humano que empieza la ronda**. El máximo suma otros diez. El mínimo no baja cuando muere un humano.
 
 | Reparto | Mínimo | Máximo |
 |---|---|---|
-| 1 paloma y 4 humanos | 20 | 28 |
-| 2 palomas y 6 humanos | 30 | 42 |
-| 3 palomas y 9 humanos | 45 | 63 |
+| 1 paloma y 4 humanos | 36 | 46 |
+| 2 palomas y 6 humanos | 44 | 54 |
+| 3 palomas y 9 humanos | 56 | 66 |
 
 - **Entre lobbies.** Cada partida sortea su cantidad inicial dentro del rango.
 - **Durante la ronda.** Cada 30 a 45 segundos se sortea una nueva cantidad. La plaza se llena o se vacía poco a poco por las aberturas del perímetro. Nadie aparece ni desaparece a la vista.
-- **Tras una baja inocente.** Entra un sustituto por una abertura, como mucho uno cada tres segundos en toda la plaza. El total puede quedar un momento por debajo del mínimo mientras llega.
+- **Tránsito constante.** Aunque el total no cambie, unos dos tercios de los vecinos están de paso y se quedan alrededor de 75 segundos. El resto permanece toda la ronda, para que quedarse no delate a los humanos. Entra alguien cada uno o dos segundos y sale otro a un ritmo parecido.
+- **Varias aberturas a la vez.** Las entradas y salidas se reparten entre las cuatro aberturas, a menudo en grupos de dos o tres que se separan dentro. Algunos vecinos salen y vuelven con la misma ropa.
+- **Tras una baja inocente.** Un sustituto se suma al tránsito. El total puede quedar un momento por debajo del mínimo mientras llega.
 - **Información.** Nadie ve el número de vecinos, para que no se pueda deducir cuántos humanos quedan contando peatones.
 
-**Riesgo por resolver.** Si los humanos nunca salen de la plaza, todo el que entra o sale por una abertura es un vecino seguro. En una simulación de ataques al azar sin límite de bajas, descartar a los recién llegados subió las victorias de tres palomas del 0,3 % al 12 % y las de dos del 2,5 % al 25 %. La simulación ignora los toldos, las esquivas y los cambios de ropa. Se propone que los humanos también puedan salir y volver por otra abertura a los pocos segundos. Queda por decidir.
+**Por qué hace falta tanto tránsito.** Con el rango anterior, de 20 a 28 vecinos para cuatro humanos, entraba alguien cada diez segundos. Una paloma podía recordar a casi todos y descartarlos. Ahora entraría alguien cada dos. En una simulación de ataques al azar sin límite de bajas, si cada paloma recuerda a cuatro recién llegados, gana entre el 0,5 % y el 1,7 % de las rondas según el reparto. Si los recordara a todos, ganaría entre el 15 % y el 97 %. La cifra de cuatro es un supuesto y la simulación ignora los toldos, las esquivas y los cambios de ropa.
 
-Antes de fijar el máximo, medir en Unity el rendimiento y la red con 63 vecinos y 12 jugadores.
+**Propuesta · Salir y volver.** El tránsito dificulta seguir a los recién llegados, pero quien entra sigue siendo un vecino seguro si los humanos no pueden salir. Se propone que un humano pueda salir por una abertura y vuelva por otra entre cinco y diez segundos después. Fuera no se le puede atacar, el regreso es automático y debe esperar 45 segundos para repetirlo. Así, entrar en la plaza deja de demostrar nada. Queda por confirmar.
+
+**Qué probar.** Pedir a la paloma que señale a los peatones que ha visto entrar y comprobar cuántos acierta. Si acierta casi siempre, aumentar el tránsito antes que el total. Si pierde a su sospechoso aunque no se esconda, reducirlo. Medir también en Unity el rendimiento y la red con 66 vecinos y 12 jugadores antes de fijar el máximo.
 
 ### Rutinas de los vecinos
 
