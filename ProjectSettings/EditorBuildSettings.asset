@@ -6,6 +6,9 @@ EditorBuildSettings:
   serializedVersion: 2
   m_Scenes:
   - enabled: 1
+    path: Assets/HumanosVsPalomas/Scenes/ElMercado.unity
+    guid: f3968aaf74bb2814c8a628abbd9d5ab7
+  - enabled: 0
     path: Assets/Rehearsal/Smoke.unity
     guid: 23ca83998c974b43a0d2d733482f6940
   m_configObjects: {}
