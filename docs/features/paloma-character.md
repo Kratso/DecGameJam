@@ -8,7 +8,7 @@ Have the first Paloma in the Unity project as a wind-up pigeon whose parts can m
 
 ## Dependencies and shared assets
 
-Only the new folder `Assets/Characters/Paloma01/`. `Assets/Characters.meta` is identical to the one in [#17](https://github.com/Kratso/DecGameJam/pull/17), so the two can merge in either order. No package, scene or ProjectSettings changes.
+Only the new folder `Assets/Characters/Paloma01/`. No package, scene or ProjectSettings changes.
 
 ## Phase 1 — Model import
 
