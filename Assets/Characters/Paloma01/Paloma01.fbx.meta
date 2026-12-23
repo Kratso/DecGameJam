@@ -1,0 +1,35 @@
+fileFormatVersion: 2
+guid: 68ddff0427904b08b9aec1f5f675f7a2
+ModelImporter:
+  serializedVersion: 24200
+  internalIDToNameTable: []
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Paloma01
+    second: {fileID: 2100000, guid: 2fca935a45c243a096130ea592d9a4db, type: 2}
+  materials:
+    materialImportMode: 2
+    materialName: 0
+    materialSearch: 1
+    materialLocation: 1
+  animations:
+    motionNodeName: 
+    clipAnimations: []
+    isReadable: 0
+  meshes:
+    globalScale: 1
+    useFileScale: 1
+    importBlendShapes: 0
+    importCameras: 0
+    importLights: 0
+  tangentSpace:
+    normalImportMode: 0
+    tangentImportMode: 3
+  importAnimation: 0
+  animationType: 0
+  avatarSetup: 0
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
