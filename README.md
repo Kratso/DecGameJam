@@ -1,8 +1,40 @@
-# December Jam
+# Humanos vs. Palomas
 
 Install the exact Unity Editor version in ProjectSettings/ProjectVersion.txt via Unity Hub. Clone with your own GitHub account and add the checkout to Unity Hub. Start Codex, Claude Code or Antigravity from the checkout root. The team's rules live in [AGENTS.md](AGENTS.md).
 
-Open Assets/Rehearsal/Smoke.unity and press Play. Confirm the Game view has a lit cube and the Console has no errors. In File → Build Profiles, select Windows, make sure Smoke is included and build to Builds/. Launch the executable and check the same view. For Windows builds on another OS, install the applicable Unity build module.
+## Start in El mercado
+
+1. Open the repository root with Unity **6000.6.7f1**. Open
+   [ElMercado.unity](Assets/HumanosVsPalomas/Scenes/ElMercado.unity) and press Play.
+   The fixed overview shows the first map at 16:9. This is a layout prototype.
+   Player controls, errands, NPCs and multiplayer are still to come.
+2. Select **El mercado** in the Hierarchy and inspect **Market Layout**.
+   Run **Humanos vs Palomas → Check market layout** to check references,
+   ground support and clearance. Look for the result in the Console.
+3. In **File → Build Profiles**, select Windows x64, keep ElMercado first
+   and enabled, and build to `Builds/`. Launch the player and compare the
+   view. Install the Windows build module if needed.
+
+### Develop against the scene
+
+Use the [game design](docs/features/palomas.md) and [market plan](docs/features/planos/plaza-2.png).
+The 100 × 70 m plaza is centered on the world origin. North is +Z, east is
++X and one unit is one meter. The crossing is open between two rows of
+three instances of `CoveredStalls`. Edit the prefab to change all six.
+
+Under `Assets/HumanosVsPalomas/`, keep game scripts in `Runtime/` and
+editor tools in `Editor/`. Reference the scene's [MarketLayout](Assets/HumanosVsPalomas/Runtime/MarketLayout.cs)
+for four human starts, four rooftop perches and the interaction poses for
+Quiosco, Buzón, Banco and Escaparate. Each pose sits on its supporting
+surface and faces the intended direction. Move an errand's parent to keep
+the prop and its interaction pose together.
+
+## Team rehearsal
+
+Open [Smoke.unity](Assets/Rehearsal/Smoke.unity) separately and press Play.
+Confirm the Game view has a lit cube and the Console has no errors. For the
+rehearsal build, use a Windows build profile with **Override Global Scene List**
+and only Smoke enabled. Keep the global scene list for El mercado.
 
 Install Python 3 and run the same repository check as GitHub Actions:
 

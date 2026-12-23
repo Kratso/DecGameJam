@@ -4,13 +4,20 @@ Concepto elegido para December Jam · Título provisional
 
 **Primera versión.** Un solo mapa, **El mercado**, con tres recados por humano y sin roles especiales ni compras. La primera prueba usa cámara individual en tercera persona para ambos equipos. El estilo y la cámara definitivos quedan abiertos.
 
-[Ronda de ejemplo](#una-ronda-en-el-mercado) · [El cruce y el picado](#el-cruce-y-el-picado) · [Comparativa de cámaras](#el-mercado-desde-cuatro-cámaras) · [Seis estilos](#el-quiosco-en-seis-estilos)
+[Ronda de ejemplo](#una-ronda-en-el-mercado) · [Toldos y cambio de ropa](#toldos-que-se-recogen-y-cambio-de-ropa) · [Número de vecinos](#número-de-vecinos) · [El cruce y el picado](#el-cruce-y-el-picado) · [Comparativa de cámaras](#el-mercado-desde-cuatro-cámaras) · [Seis estilos](#el-quiosco-en-seis-estilos)
 
 ## Plan de la fase 1 · Diseño jugable y visual
 
 Kratso coordina la [issue #4](https://github.com/Kratso/DecGameJam/issues/4). La entrega incluye este documento y sus ilustraciones, sin dependencias de Unity ni cambios en recursos compartidos. Las expansiones quedan para después del juego base.
 
 Para aceptar la fase, el equipo debe poder comparar ejemplos visuales de los comportamientos de humanos, vecinos y palomas y seguir una ronda en el plano de cada mapa propuesto. Al revisar, abrir el Markdown en GitHub, comprobar las imágenes y localizar un recado, una ruta de camuflaje y un punto de ataque. Ejecutar también `python tools/check_repository.py`.
+
+## Plan de la fase 2 · Cobertura, ropa y vecinos
+
+- **Responsable.** Kratso, en la [issue #4](https://github.com/Kratso/DecGameJam/issues/4). Parte de la fase 1 (PR #5) y solo cambia este documento. Sin recursos compartidos de Unity.
+- **Decidido por Kratso.** Algo debe sacar a los humanos de los toldos y combinarse con una forma de cambiar de aspecto tras esquivar un picado. El número de vecinos tiene un mínimo y varía entre lobbies y durante la ronda. Debe haber tantos vecinos y tanto movimiento que sea difícil seguir todas las entradas y salidas. El anfitrión ajusta el límite de bajas inocentes.
+- **Hipótesis para probar.** El mecanismo concreto de los toldos y los percheros, y todas las cifras.
+- **Aceptación.** Se puede explicar cómo sale un humano de un toldo, cuándo le sirve cambiarse, cuántos vecinos puede haber y qué ocurre al alcanzar el límite de bajas. Ejecutar `python tools/check_repository.py` y seguir la ronda de ejemplo en el plano.
 
 ## Premisa
 
@@ -22,6 +29,8 @@ Cada lobby admite hasta **12 jugadores**. Los vecinos automáticos no ocupan pla
 
 Al empezar cada ronda se sortean de nuevo los roles respetando la cantidad elegida. El resto de jugadores interpreta a vecinos de la plaza. Para probar el equilibrio, empezar con una paloma para 5 jugadores, dos para 8 y tres para 12. El anfitrión puede elegir otras proporciones.
 
+El anfitrión también ajusta el **límite de bajas inocentes**, común a todas las palomas. Puede elegir un número o jugar sin límite. Valor inicial propuesto: una baja por humano al empezar, es decir, 4, 6 y 9 en los repartos anteriores. Todos ven el límite antes de empezar.
+
 ## La ronda
 
 - **Humanos.** Cada uno recibe una lista de recados. Tiene que completarlos y seguir vivo cuando se acabe el tiempo. Terminar pronto le permite elegir dónde pasar desapercibido, pero sigue en peligro.
@@ -29,7 +38,7 @@ Al empezar cada ronda se sortean de nuevo los roles respetando la cantidad elegi
 
 ## Primera prueba propuesta
 
-Una paloma, cuatro humanos y veinte vecinos automáticos en El mercado durante tres minutos. Cada humano recibe tres recados aleatorios que puede completar en cualquier orden. Los vecinos usan los mismos recorridos, animaciones y puntos de interacción que los jugadores.
+Una paloma, cuatro humanos y [entre 36 y 46 vecinos automáticos](#número-de-vecinos) en El mercado durante tres minutos, con un límite de cuatro bajas inocentes. Cada humano recibe tres recados aleatorios que puede completar en cualquier orden. Los vecinos usan los mismos recorridos, animaciones y puntos de interacción que los jugadores.
 
 ### Jugar como humano
 
@@ -58,9 +67,9 @@ El ciclo de caza consiste en elegir un puesto de observación, seguir a un sospe
 | Picado al vacío o contra un obstáculo | Tres segundos para recuperarse sin poder atacar. |
 | Vecino automático eliminado | Regreso a una cornisa y diez segundos sin volar ni atacar. Puede observar y marcar. Los vecinos cercanos huyen y se mezclan. |
 
-El reloj sigue corriendo. La inmovilización solo afecta a la responsable. Con varias palomas, comprobar si pueden alternarse para barrer la plaza. Si ocurre, probar un presupuesto común de bajas civiles que haga perder al equipo al agotarse. Compararlo con el reinicio individual antes de combinar castigos.
+El reloj sigue corriendo. La inmovilización solo afecta a la responsable. Cada inocente muerto suma en un contador común visible para todos. Al alcanzar el límite del anfitrión, las palomas pierden la ronda. Con varias palomas, comprobar si aun así pueden alternarse para barrer la plaza.
 
-**Prueba de equilibrio.** Jugar una ronda atacando al azar y otra siguiendo sospechosos, tanto con una paloma como con tres. Registrar bajas correctas, inocentes muertos, tiempo entre ataques y resultado. Con tres palomas y diez segundos de bloqueo individual, el equipo podría matar hasta unos dieciocho inocentes por minuto si ignoramos el tiempo de vuelo. Revisar también si la plaza pierde tanta población que los últimos humanos se quedan sin cobertura.
+**Prueba de equilibrio.** Jugar una ronda atacando al azar y otra siguiendo sospechosos, tanto con una paloma como con tres. Registrar bajas correctas, inocentes muertos, tiempo entre ataques y resultado. Con tres palomas y diez segundos de bloqueo individual, el equipo podría matar hasta unos dieciocho inocentes por minuto si ignoramos el tiempo de vuelo y el anfitrión juega sin límite. Comparar el límite propuesto con una ronda sin límite. Revisar también si la plaza pierde tanta población que los últimos humanos se quedan sin cobertura.
 
 ### Cómo mezclarse con los vecinos
 
@@ -76,6 +85,49 @@ La paloma ve qué hace cada peatón. Solo el humano ve si esa acción cuenta par
 | Fuente | Llenar una botella | Beben allí o se llevan la botella y siguen andando. |
 
 Empezar con quiosco, buzón, banco y escaparate. Sortear tres puntos distintos por persona. Dejar el autobús y la fuente para ampliar la plaza. Los tiempos son hipótesis para probar. El progreso individual se muestra en privado, sin destellos, sonidos de éxito públicos ni objetos que identifiquen al jugador.
+
+### Toldos que se recogen y cambio de ropa
+
+Los toldos sirven para perder a la paloma y cambiarse, pero ninguno protege toda la ronda.
+
+**Los toldos se turnan.** Hay cuatro abiertos y dos recogidos. Cada 20 segundos se recoge uno abierto y se despliega otro. Cinco segundos antes, el tendero gira la manivela y la lona tiembla, señales que perciben ambos equipos. El orden cambia en cada ronda. Los vecinos que estén debajo terminan lo que hacen, se van a otro punto o se quedan mirando el puesto al descubierto, así que salir no delata a nadie. En el plano, entre dos toldos contiguos hay unos 11 m al descubierto de este a oeste y unos 13 m de norte a sur.
+
+**Los percheros están bajo techo.** Hay uno en los toldos noroeste, noreste y sur central. Con E, el peatón tarda tres segundos en cambiarse de chaqueta y gorro. Si se mueve antes, no cambia nada. Con el toldo recogido, su perchero no funciona. Cada humano puede usar cada perchero una vez por ronda.
+
+- El nuevo conjunto siempre coincide con el de algún vecino presente. La complexión y la forma de andar no cambian. El periódico o la carta se guardan al cambiarse.
+- Algunos vecinos también se cambian. Salir con otra ropa es una pista, no una prueba.
+- La marca sigue sus reglas normales. Si ninguna paloma ve al peatón, desaparece a los tres segundos y no vuelve con la ropa nueva. Una paloma que baje a mirar por un lado puede ver el cambio y conservarla.
+
+**Después de esquivar.** Un picado fallado deja a la paloma tres segundos sin atacar, aunque sigue mirando. El humano aprovecha para llegar a un toldo abierto con perchero, se cambia y sale con otros peatones. Si sale solo, la paloma puede deducir quién es. Si espera demasiado, el toldo se recoge.
+
+| Qué probar | Si falla |
+|---|---|
+| Contar los segundos seguidos que pasa cada humano bajo techo y cuántos ganan saltando de un toldo a otro. | Dejar solo tres toldos abiertos o acortar el turno. |
+| Comprobar cuántas veces la paloma recupera a quien se cambió. | Si es casi siempre, pasar más vecinos bajo los toldos con perchero. Si es casi nunca, quitar un perchero. |
+| Comprobar si alguien usa los árboles como refugio fijo. | Permitir picados desde los lados de la copa. |
+
+### Número de vecinos
+
+La plaza debe tener tanta gente y tanto movimiento que seguir todas las entradas y salidas resulte difícil. El mínimo propuesto es de **20 vecinos más cuatro por cada humano que empieza la ronda**. El máximo suma otros diez. El mínimo no baja cuando muere un humano.
+
+| Reparto | Mínimo | Máximo |
+|---|---|---|
+| 1 paloma y 4 humanos | 36 | 46 |
+| 2 palomas y 6 humanos | 44 | 54 |
+| 3 palomas y 9 humanos | 56 | 66 |
+
+- **Entre lobbies.** Cada partida sortea su cantidad inicial dentro del rango.
+- **Durante la ronda.** Cada 30 a 45 segundos se sortea una nueva cantidad. La plaza se llena o se vacía poco a poco por las aberturas del perímetro. Nadie aparece ni desaparece a la vista.
+- **Tránsito constante.** Aunque el total no cambie, unos dos tercios de los vecinos están de paso y se quedan alrededor de 75 segundos. El resto permanece toda la ronda, para que quedarse no delate a los humanos. Entra alguien cada uno o dos segundos y sale otro a un ritmo parecido.
+- **Varias aberturas a la vez.** Las entradas y salidas se reparten entre las cuatro aberturas, a menudo en grupos de dos o tres que se separan dentro. Algunos vecinos salen y vuelven con la misma ropa.
+- **Tras una baja inocente.** Un sustituto se suma al tránsito. El total puede quedar un momento por debajo del mínimo mientras llega.
+- **Información.** Nadie ve el número de vecinos, para que no se pueda deducir cuántos humanos quedan contando peatones.
+
+**Por qué hace falta tanto tránsito.** Con el rango anterior, de 20 a 28 vecinos para cuatro humanos, entraba alguien cada diez segundos. Una paloma podía recordar a casi todos y descartarlos. Ahora entraría alguien cada dos. En una simulación de ataques al azar sin límite de bajas, si cada paloma recuerda a cuatro recién llegados, gana entre el 0,5 % y el 1,7 % de las rondas según el reparto. Si los recordara a todos, ganaría entre el 15 % y el 97 %. La cifra de cuatro es un supuesto y la simulación ignora los toldos, las esquivas y los cambios de ropa.
+
+**Propuesta · Salir y volver.** El tránsito dificulta seguir a los recién llegados, pero quien entra sigue siendo un vecino seguro si los humanos no pueden salir. Se propone que un humano pueda salir por una abertura y vuelva por otra entre cinco y diez segundos después. Fuera no se le puede atacar, el regreso es automático y debe esperar 45 segundos para repetirlo. Así, entrar en la plaza deja de demostrar nada. Queda por confirmar.
+
+**Qué probar.** Pedir a la paloma que señale a los peatones que ha visto entrar y comprobar cuántos acierta. Si acierta casi siempre, aumentar el tránsito antes que el total. Si pierde a su sospechoso aunque no se esconda, reducirlo. Medir también en Unity el rendimiento y la red con 66 vecinos y 12 jugadores antes de fijar el máximo.
 
 ### Rutinas de los vecinos
 
@@ -95,7 +147,7 @@ Cuando cae un inocente, los vecinos cercanos interrumpen su actividad, se alejan
 
 ### Cómo resolver el final
 
-El equipo de las palomas gana en cuanto cae el último humano. Si se agota el tiempo, proponemos que el equipo humano gane si al menos un superviviente ha completado su lista. Si quedan supervivientes pero ninguno terminó, la ronda acaba en empate. Así, esconderse toda la partida impide una victoria de las palomas, pero no da la victoria a los humanos.
+El equipo de las palomas gana en cuanto cae el último humano y pierde en cuanto alcanza el límite de bajas inocentes. Decide lo que ocurra primero. Si se agota el tiempo, proponemos que el equipo humano gane si al menos un superviviente ha completado su lista. Si quedan supervivientes pero ninguno terminó, la ronda acaba en empate. Así, esconderse toda la partida impide una victoria de las palomas, pero no da la victoria a los humanos.
 
 ## Tres alternativas para la plaza
 
@@ -103,7 +155,7 @@ El equipo de las palomas gana en cuanto cae el último humano. Si se agota el ti
 
 Los tres planos usan una superficie de prueba de 100 × 70 m, con el norte arriba. La ruta azul enlaza quiosco (1), buzón (2) y banco (3). El escaparate (4) puede sustituir cualquiera de esos destinos. La ruta violeta discontinua muestra una rutina vecinal que también puede imitar un humano. Los colores y las trayectorias solo aparecen en los planos.
 
-Las aberturas del perímetro sirven para que entren y salgan vecinos. Los edificios cierran el paso y las zonas rayadas permiten caminar bajo techo, interrumpen la visión desde arriba y bloquean picados. Una paloma que baje hasta la altura de un toldo aún puede mirar por los lados. Las flechas muestran ataques posibles contra un punto del recorrido, sin seguimiento automático.
+Las aberturas del perímetro sirven para que entren y salgan vecinos. Los edificios cierran el paso y las zonas rayadas permiten caminar bajo techo, interrumpen la visión desde arriba y bloquean picados. En El mercado, solo lo hacen mientras el toldo está abierto. Los planos los muestran todos abiertos. Una paloma que baje hasta la altura de un toldo aún puede mirar por los lados. Las flechas muestran ataques posibles contra un punto del recorrido, sin seguimiento automático.
 
 ### Perspectiva individual y cobertura
 
@@ -146,8 +198,9 @@ Abre el [plano del mercado](planos/plaza-2.png) y sigue la línea azul. Al human
 | 02:14 | Sale hacia el buzón (2), deja pasar a la vecina de rosa y echa la carta. Solo él ve que lleva dos recados. | Ve el sobre, una pista que también podría darle un vecino. Se posa en la cornisa este para vigilar el camino al banco. |
 | 01:54 | Del buzón baja hacia el sur entre el toldo central y el de la derecha. Frena junto a la vecina antes del cruce abierto. | Ya se ha lanzado hacia la punta de la flecha roja. Un tercer peatón entra en la trayectoria. |
 | 01:53 | Cae el vecino de azul. El humano y la vecina se separan con la multitud. | Regresa a una cornisa. Puede observar y marcar. Recupera el vuelo y el ataque cuando quedan 01:43. |
-| 01:20 | El humano vuelve al pasillo y se sienta en el banco (3), al sur del cruce. Da migas cinco segundos y se queda a leer. | Puede volver a atacar, pero ve a un lector más y sigue a otro sospechoso. |
-| 00:00 | El humano de amarillo sigue vivo con los tres recados hechos. Gana el equipo humano. | Haber marcado al superviviente no cuenta como eliminación. |
+| 01:46 | El humano llega al toldo sur central, se cambia la chaqueta amarilla por una verde en el perchero y espera a que salga otro cliente. | Desde la cornisa ve entrar a alguien de amarillo. Cuando salen dos clientes, ninguno lleva esa chaqueta. |
+| 01:20 | El humano, ahora de verde, vuelve al pasillo y se sienta en el banco (3), al sur del cruce. Da migas cinco segundos y se queda a leer. | Puede volver a atacar, pero ve a un lector más y sigue a otro sospechoso. |
+| 00:00 | El humano que empezó de amarillo sigue vivo con los tres recados hechos. Gana el equipo humano. | Haber marcado al superviviente no cuenta como eliminación. |
 
 **Prueba.** Medir cuánto dura la pérdida de contacto bajo el toldo frente a los tres segundos de la marca. Comparar una paloma con varias vigilando salidas distintas.
 
@@ -265,7 +318,7 @@ Los humanos ganan chapas por recados. Las palomas ganan créditos de vigilancia 
 | Perk | Efecto | Qué puede observar la paloma |
 |---|---|---|
 | Gorro de papel de aluminio | Durante 10 segundos, los escáneres no registran tu movimiento. | Sigues a la vista y el gorro brilla al sol. |
-| Reptilianos | En una cabina, mudas de piel y sales con otra apariencia de vecino. | La cabina se ilumina durante el cambio. |
+| Reptilianos | En una cabina, mudas de piel y sales con otra apariencia de vecino. Revisar qué aporta frente a los percheros del juego base. | La cabina se ilumina durante el cambio. |
 | Efecto Mandela | Al salir de un comercio, un doble automático sale detrás de ti y sigue una ruta distinta. | Ambos lleváis la misma ropa. Una pareja de palomas puede seguir las dos pistas. |
 | Tierra plana | Entras por una alcantarilla y sales por la del borde opuesto del mapa. | La tapa de destino empieza a vibrar antes de que aparezcas. |
 
@@ -300,6 +353,15 @@ En un lobby con una sola paloma, cualquiera de las tres especialidades debe perm
 Probar cuatro partidas con el mismo grupo, mapa, duración y reparto numérico. Usar las cuatro variantes de la tabla y mantener el sorteo entre rondas. Para empezar, incluir un rol especial por equipo (agente de correos y controladora de tráfico) y una perk por equipo (efecto Mandela y MK-Ultra). Dar saldo suficiente para probarlas desde la primera partida con tienda.
 
 En la variante combinada, por ejemplo, el agente de correos puede dejar un doble al salir del quiosco para despistar a la paloma que vigila el camino al buzón. La controladora puede cerrar el paso y observar cuál de los dos respeta el semáforo. El humano aún puede esperar en rojo y mantener el engaño.
+
+## Propuestas sin decidir
+
+Salen de la revisión de mecánicas y no forman parte de las reglas.
+
+- Salir por una abertura tras acabar los recados, o recibir recados nuevos, para que el final de la ronda tenga objetivo.
+- Hacer que algunos vecinos también reaccionen al aleteo, para que una paloma no descubra humanos fingiendo picados.
+- Añadir un segundo buzón y un segundo banco, o adelantar la fuente. Con tres recados de cuatro puntos, todo humano pasa por el buzón o por el banco.
+- Dar algo que hacer a los humanos eliminados, como observar o controlar a un vecino sin poder ayudar a su equipo.
 
 ## Qué observar al jugar
 

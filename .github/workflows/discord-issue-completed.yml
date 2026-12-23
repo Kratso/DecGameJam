@@ -47,7 +47,11 @@ jobs:
           request = Request(
               f"{webhook}?wait=true",
               data=json.dumps(message).encode("utf-8"),
-              headers={"Content-Type": "application/json"},
+              headers={
+                  "Content-Type": "application/json",
+                  # Discord can refuse Python's default client name with a 403.
+                  "User-Agent": "DiscordBot (https://github.com/Kratso/DecGameJam, 1.0)",
+              },
               method="POST",
           )
           try:
