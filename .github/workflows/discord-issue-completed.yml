@@ -1,0 +1,60 @@
+name: Notify Discord of completed issues
+
+on:
+  issues:
+    types: [closed]
+
+permissions: {}
+
+jobs:
+  notify:
+    if: github.event.issue.state_reason == 'completed'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Post the completed issue
+        env:
+          DISCORD_ISSUE_WEBHOOK_URL: ${{ secrets.DISCORD_ISSUE_WEBHOOK_URL }}
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import re
+          from pathlib import Path
+          from urllib.error import HTTPError, URLError
+          from urllib.request import Request, urlopen
+
+          webhook = os.environ.get("DISCORD_ISSUE_WEBHOOK_URL", "").strip()
+          if not webhook:
+              raise SystemExit("Set the DISCORD_ISSUE_WEBHOOK_URL repository secret.")
+          if not re.fullmatch(r"https://discord\.com/api/webhooks/\d+/[A-Za-z0-9_-]+", webhook):
+              raise SystemExit("DISCORD_ISSUE_WEBHOOK_URL must be a Discord webhook URL.")
+
+          event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8"))
+          issue = event["issue"]
+          title = issue["title"]
+          if len(title) > 105:
+              title = title[:104] + "…"
+
+          message = {
+              "allowed_mentions": {"parse": []},
+              "embeds": [{
+                  "title": f"Completed #{issue['number']} · {title}",
+                  "url": issue["html_url"],
+              }],
+          }
+          request = Request(
+              f"{webhook}?wait=true",
+              data=json.dumps(message).encode("utf-8"),
+              headers={"Content-Type": "application/json"},
+              method="POST",
+          )
+          try:
+              with urlopen(request, timeout=15):
+                  print("Discord accepted the issue notification.")
+          except HTTPError as error:
+              raise SystemExit(f"Discord returned HTTP {error.code}.") from None
+          except (URLError, TimeoutError):
+              raise SystemExit("Could not confirm delivery to Discord.") from None
+          PY
