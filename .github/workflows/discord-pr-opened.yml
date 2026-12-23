@@ -1,17 +1,19 @@
 name: Notify Discord of new pull requests
 
 on:
-  pull_request_target:
+  pull_request:
     types: [opened]
 
 permissions: {}
 
 jobs:
   notify:
+    # Fork PRs cannot read the webhook secret.
+    if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
-      # This job has a secret even for fork PRs. Never check out or run PR code.
+      # This job has a secret. Never check out or run PR code.
       - name: Post the new pull request
         env:
           DISCORD_ISSUE_WEBHOOK_URL: ${{ secrets.DISCORD_ISSUE_WEBHOOK_URL }}
@@ -46,7 +48,11 @@ jobs:
           request = Request(
               f"{webhook}?wait=true",
               data=json.dumps(message).encode("utf-8"),
-              headers={"Content-Type": "application/json"},
+              headers={
+                  "Content-Type": "application/json",
+                  # Discord refuses Python's default client name with a 403.
+                  "User-Agent": "DiscordBot (https://github.com/Kratso/DecGameJam, 1.0)",
+              },
               method="POST",
           )
           try:
