@@ -70,8 +70,8 @@ Transform:
   m_GameObject: {fileID: 3324564946174247163}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0.05, z: 0}
-  m_LocalScale: {x: 16, y: 0.14, z: 8}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 16, y: 0.1, z: 8}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 1818424844782437812}
@@ -182,8 +182,8 @@ Transform:
   m_GameObject: {fileID: 1192220473648326339}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0.06, z: -4.1}
-  m_LocalScale: {x: 16.4, y: 0.18, z: 0.2}
+  m_LocalPosition: {x: 0, y: 0.02, z: -4.1}
+  m_LocalScale: {x: 16.4, y: 0.12, z: 0.2}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 1818424844782437812}
@@ -294,8 +294,8 @@ Transform:
   m_GameObject: {fileID: 565967643260013608}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0.06, z: 4.1}
-  m_LocalScale: {x: 16.4, y: 0.18, z: 0.2}
+  m_LocalPosition: {x: 0, y: 0.02, z: 4.1}
+  m_LocalScale: {x: 16.4, y: 0.12, z: 0.2}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 1818424844782437812}
@@ -406,8 +406,8 @@ Transform:
   m_GameObject: {fileID: 1368823069201353972}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: -8.1, y: 0.06, z: 0}
-  m_LocalScale: {x: 0.2, y: 0.18, z: 8}
+  m_LocalPosition: {x: -8.1, y: 0.02, z: 0}
+  m_LocalScale: {x: 0.2, y: 0.12, z: 8}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 1818424844782437812}
@@ -518,8 +518,8 @@ Transform:
   m_GameObject: {fileID: 2955214495536269540}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 8.1, y: 0.06, z: 0}
-  m_LocalScale: {x: 0.2, y: 0.18, z: 8}
+  m_LocalPosition: {x: 8.1, y: 0.02, z: 0}
+  m_LocalScale: {x: 0.2, y: 0.12, z: 8}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 1818424844782437812}

@@ -33,7 +33,10 @@ and working clothes racks are out of scope.
 
 ## The maps
 
-Previews drawn from the scene files outside Unity. Lighting differs in the Editor.
+Previews drawn from the scene files outside Unity, with its Gamma colours approximated.
+
+All three scenes use softer sun and ambient light than the first El mercado. In Unity, the
+old values turned sunlit paving almost white.
 
 | Map | What it tests | Walkable area under cover |
 |---|---|---|
