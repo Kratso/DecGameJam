@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace HumanosVsPalomas
 {
-    /// <summary>Feet-level poses for spawning and interacting in El mercado. Forward faces the target.</summary>
+    /// <summary>Feet-level poses for spawning and interacting in a map scene. Forward faces the target.</summary>
     [DisallowMultipleComponent]
     public sealed class MarketLayout : MonoBehaviour
     {

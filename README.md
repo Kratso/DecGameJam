@@ -9,7 +9,7 @@ Install the exact Unity Editor version in ProjectSettings/ProjectVersion.txt via
    The fixed overview shows the first map at 16:9. This is a layout prototype.
    Player controls, errands, NPCs and multiplayer are still to come.
 2. Select **El mercado** in the Hierarchy and inspect **Market Layout**.
-   Run **Humanos vs Palomas → Check market layout** to check references,
+   Run **Humanos vs Palomas → Check map layout** to check references,
    ground support and clearance. Look for the result in the Console.
 3. In **File → Build Profiles**, select Windows x64, keep ElMercado first
    and enabled, and build to `Builds/`. Launch the player and compare the
@@ -28,6 +28,14 @@ for four human starts, four rooftop perches and the interaction poses for
 Quiosco, Buzón, Banco and Escaparate. Each pose sits on its supporting
 surface and faces the intended direction. Move an errand's parent to keep
 the prop and its interaction pose together.
+
+### Compare the other maps
+
+Open [LaRotonda](Assets/HumanosVsPalomas/Scenes/LaRotonda.unity) or
+[LasGemelas](Assets/HumanosVsPalomas/Scenes/LasGemelas.unity). They use the same
+100 × 70 m plaza, `MarketLayout` component and check as El mercado. Neither is in the
+build scene list yet. Decoration for each map is one prefab in `Prefabs/Dressing/`, so
+props can change without locking the scene. See the [map plan](docs/features/map-layouts.md).
 
 ## Team rehearsal
 

@@ -9,24 +9,33 @@ namespace HumanosVsPalomas.Editor
 {
     public static class MarketChecks
     {
-        const string ScenePath = "Assets/HumanosVsPalomas/Scenes/ElMercado.unity";
+        const string FirstScene = "Assets/HumanosVsPalomas/Scenes/ElMercado.unity";
+        static readonly string[] ScenePaths =
+        {
+            FirstScene,
+            "Assets/HumanosVsPalomas/Scenes/LaRotonda.unity",
+            "Assets/HumanosVsPalomas/Scenes/LasGemelas.unity",
+        };
 
-        public static void VerifySavedScene()
+        public static void VerifySavedScenes()
         {
             if (!Application.isBatchMode)
                 throw new InvalidOperationException("Use the menu command to check the open scene.");
 
             var first = EditorBuildSettings.scenes.FirstOrDefault(scene => scene.enabled);
-            Require(first?.path == ScenePath, "ElMercado must be the first enabled build scene.");
-            EditorSceneManager.OpenScene(ScenePath);
-            VerifyOpenScene();
+            Require(first?.path == FirstScene, "ElMercado must be the first enabled build scene.");
+            foreach (var path in ScenePaths)
+            {
+                EditorSceneManager.OpenScene(path);
+                VerifyOpenScene();
+            }
         }
 
-        [MenuItem("Humanos vs Palomas/Check market layout")]
+        [MenuItem("Humanos vs Palomas/Check map layout")]
         static void VerifyOpenScene()
         {
             var scene = EditorSceneManager.GetActiveScene();
-            Require(scene.path == ScenePath, "Open ElMercado before checking the layout.");
+            Require(ScenePaths.Contains(scene.path), "Open one of the map scenes before checking the layout.");
             var objects = scene.GetRootGameObjects()
                 .SelectMany(root => root.GetComponentsInChildren<Transform>(true)).ToArray();
             foreach (var item in objects)
@@ -59,7 +68,7 @@ namespace HumanosVsPalomas.Editor
                 Require(!Physics.CheckCapsule(point + Vector3.up * 0.4f, point + Vector3.up * 1.5f, 0.3f),
                     $"Blocked pose at {pose.name} ({point}).");
             }
-            Debug.Log($"El mercado passed with {market.HumanStarts.Count} human starts, " +
+            Debug.Log($"{scene.name} passed with {market.HumanStarts.Count} human starts, " +
                 $"{market.PigeonPerches.Count} perches and {errands.Length} errands.");
         }
 
