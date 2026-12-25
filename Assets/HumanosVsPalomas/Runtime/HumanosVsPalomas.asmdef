@@ -1,0 +1,10 @@
+{
+    "name": "HumanosVsPalomas",
+    "rootNamespace": "HumanosVsPalomas",
+    "references": [
+        "com.rlabrecque.steamworks.net",
+        "Unity.Netcode.Runtime",
+        "Unity.Networking.Transport",
+        "Unity.Collections"
+    ]
+}
