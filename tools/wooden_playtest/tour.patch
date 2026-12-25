@@ -1,0 +1,167 @@
+diff --git a/Assets/HumanosVsPalomas/Runtime/TeamTest.cs b/Assets/HumanosVsPalomas/Runtime/TeamTest.cs
+index f3899ff25784a8012f8e018114230514c99aac8c..3dbe683a3932d94c6dc25a8d0ba97a15a29b3cf0 100644
+--- a/Assets/HumanosVsPalomas/Runtime/TeamTest.cs
++++ b/Assets/HumanosVsPalomas/Runtime/TeamTest.cs
+@@ -1,0 +2 @@ using UnityEngine;
++using UnityEngine.SceneManagement;
+@@ -34,2 +35,13 @@ namespace HumanosVsPalomas
+-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+-        static void Begin()
++        static readonly string[] Plazas = { "El mercado", "La rotonda", "Las gemelas" };
++        static Team carriedTeam;
++        bool changing;
++
++        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
++        static void Install()
++        {
++            carriedTeam = Team.None;
++            SceneManager.sceneLoaded -= Begin;
++            SceneManager.sceneLoaded += Begin;
++        }
++
++        static void Begin(Scene scene, LoadSceneMode mode)
+@@ -45 +57,6 @@ namespace HumanosVsPalomas
+-            view = Camera.main.gameObject.AddComponent<ThirdPersonCamera>();
++            var camera = Camera.main;
++            camera.backgroundColor = new Color(.64f, .8f, .86f);
++            camera.allowHDR = false;
++            camera.allowMSAA = true;
++            QualitySettings.antiAliasing = 4;
++            view = camera.gameObject.AddComponent<ThirdPersonCamera>();
+@@ -50,0 +68,15 @@ namespace HumanosVsPalomas
++            if (carriedTeam != Team.None)
++                Choose(carriedTeam);
++            else
++                ShowMenu(true);
++            carriedTeam = Team.None;
++        }
++
++        public void Travel(int index)
++        {
++            if (changing || index == gameObject.scene.buildIndex)
++                return;
++            changing = true;
++            carriedTeam = MenuOpen ? Team.None : Current;
++            Time.timeScale = 1;
++            SceneManager.LoadScene(index);
+@@ -53 +85,6 @@ namespace HumanosVsPalomas
+-        void OnDestroy() => ShowMenu(true);
++        void OnDestroy()
++        {
++            Time.timeScale = 1;
++            Cursor.lockState = CursorLockMode.None;
++            Cursor.visible = true;
++        }
+@@ -56,0 +94,8 @@ namespace HumanosVsPalomas
++            if (changing)
++                return;
++            for (int i = 0; i < Plazas.Length; i++)
++                if (Input.GetKeyDown((KeyCode)((int)KeyCode.F1 + i)))
++                {
++                    Travel(i);
++                    return;
++                }
+@@ -101,0 +147 @@ namespace HumanosVsPalomas
++            player.GetComponent<Animator>().cullingMode = AnimatorCullingMode.AlwaysAnimate;
+@@ -107,0 +154 @@ namespace HumanosVsPalomas
++            Time.timeScale = MenuOpen ? 0 : 1;
+@@ -117 +164 @@ namespace HumanosVsPalomas
+-            float scale = Screen.height / 720f;
++            float scale = Mathf.Min(Screen.height / 720f, Screen.width / 820f);
+@@ -120,0 +168,3 @@ namespace HumanosVsPalomas
++            {
++                GUI.matrix = Matrix4x4.TRS(new Vector3(0, (Screen.height - 720 * scale) / 2, 0),
++                    Quaternion.identity, Vector3.one * scale);
+@@ -121,0 +172 @@ namespace HumanosVsPalomas
++            }
+@@ -128,11 +179,43 @@ namespace HumanosVsPalomas
+-            var title = new GUIStyle(GUI.skin.label)
+-                { fontSize = 26, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
+-            var button = new GUIStyle(GUI.skin.button) { fontSize = 20, fontStyle = FontStyle.Bold };
+-            var help = new GUIStyle(GUI.skin.label) { fontSize = 15 };
+-
+-            var panel = new Rect(width / 2 - 320, 170, 640, 380);
+-            DrawPanel(panel);
+-            GUI.Label(new Rect(panel.x, panel.y + 18, panel.width, 36), "Choose your team", title);
+-            DrawTeam(new Rect(panel.x + 24, panel.y + 72, 284, 220), "1 · Human", Team.Human, HumanControls.Help);
+-            DrawTeam(new Rect(panel.x + 332, panel.y + 72, 284, 220), "2 · Paloma", Team.Paloma, PigeonControls.Help);
+-            if (player && GUI.Button(new Rect(panel.x + 220, panel.y + 322, 200, 40), "Tab · Back", button))
++            float x = (width - 748) / 2;
++            var cream = new Color32(255, 242, 210, 255);
++            var gold = new Color32(255, 203, 111, 255);
++            var teal = new Color32(27, 91, 83, 255);
++            var red = new Color32(160, 62, 42, 255);
++            var center = new GUIStyle(GUI.skin.label)
++                { fontSize = 17, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
++            void Fill(Rect area, Color color)
++            {
++                GUI.color = color;
++                GUI.DrawTexture(area, Texture2D.whiteTexture);
++                GUI.color = Color.white;
++            }
++            void Caption(Rect area, string value, int size, Color color)
++            {
++                center.fontSize = size;
++                center.normal.textColor = color;
++                GUI.Label(area, value, center);
++            }
++            bool Button(Rect area, string value, Color color)
++            {
++                Fill(area, area.Contains(Event.current.mousePosition) ? Color.Lerp(color, Color.white, .13f) : color);
++                Caption(area, value, 18, cream);
++                return GUI.Button(area, GUIContent.none, GUIStyle.none);
++            }
++
++            Fill(new Rect(x, 89, 748, 542), new Color32(17, 47, 46, 247));
++            Fill(new Rect(x, 89, 748, 5), gold);
++            Caption(new Rect(x, 110, 748, 28), "HUMANOS  VS  PALOMAS", 15, gold);
++            Caption(new Rect(x, 136, 748, 51), "Explore the wooden plazas", 32, cream);
++            for (int i = 0; i < Plazas.Length; i++)
++            {
++                bool here = i == gameObject.scene.buildIndex;
++                var area = new Rect(x + 28 + i * 234, 205, 224, 52);
++                if (Button(area, $"F{i + 1}   {Plazas[i]}", here ? teal : new Color32(45, 70, 67, 255)))
++                    Travel(i);
++                if (here)
++                    Fill(new Rect(area.x, area.yMax - 4, area.width, 4), gold);
++            }
++
++            Card(x + 28, "1   Human", Team.Human, HumanControls.Help, red);
++            Card(x + 384, "2   Pigeon", Team.Paloma, PigeonControls.Help, teal);
++            if (player && Button(new Rect(x + 28, 561, 216, 45), "Tab   Resume", teal))
+@@ -139,0 +223,4 @@ namespace HumanosVsPalomas
++            if (!player)
++                Caption(new Rect(x + 22, 561, 454, 45), "Select a plaza, then choose a character.", 16, gold);
++            if (Button(new Rect(x + 556, 561, 164, 45), "Quit", new Color32(58, 76, 69, 255)))
++                Application.Quit();
+@@ -141 +228 @@ namespace HumanosVsPalomas
+-            void DrawTeam(Rect area, string label, Team team, string keys)
++            void Card(float left, string name, Team team, string help, Color color)
+@@ -143 +230,2 @@ namespace HumanosVsPalomas
+-                if (GUI.Button(new Rect(area.x, area.y, area.width, 60), label, button))
++                Fill(new Rect(left, 279, 336, 258), new Color32(249, 235, 205, 255));
++                if (Button(new Rect(left, 279, 336, 58), name, color))
+@@ -145 +233,5 @@ namespace HumanosVsPalomas
+-                GUI.Label(new Rect(area.x + 6, area.y + 72, area.width - 6, area.height - 60), keys, help);
++                var keys = new GUIStyle(GUI.skin.label) { fontSize = 16, alignment = TextAnchor.MiddleLeft };
++                keys.normal.textColor = new Color32(24, 53, 49, 255);
++                int row = 0;
++                foreach (string line in help.Split('\n'))
++                    GUI.Label(new Rect(left + 18, 349 + row++ * 25, 306, 25), line, keys);
+@@ -153,2 +245,3 @@ namespace HumanosVsPalomas
+-            DrawPanel(new Rect(12, 12, 300, 32));
+-            GUI.Label(new Rect(22, 16, 290, 26), $"{Current}   Tab  change team", text);
++            DrawPanel(new Rect(12, 12, 438, 32));
++            GUI.Label(new Rect(23, 16, 418, 26),
++                $"{Plazas[gameObject.scene.buildIndex]}    /    {(Current == Team.Human ? "Human" : "Pigeon")}      Tab  menu      F1–F3  switch map", text);
+diff --git a/ProjectSettings/EditorBuildSettings.asset b/ProjectSettings/EditorBuildSettings.asset
+index f7dd71fb0c9eb4409175593029e6788c0f12a645..8185087b0c95cb658d030acee8e527c005a17795 100644
+--- a/ProjectSettings/EditorBuildSettings.asset
++++ b/ProjectSettings/EditorBuildSettings.asset
+@@ -10,0 +11,6 @@ EditorBuildSettings:
++  - enabled: 1
++    path: Assets/HumanosVsPalomas/Scenes/LaRotonda.unity
++    guid: 5142f0aa4b0ed4c5fa531f2a9867e48e
++  - enabled: 1
++    path: Assets/HumanosVsPalomas/Scenes/LasGemelas.unity
++    guid: 35be562906bca8428163b8fdca7dedbd
