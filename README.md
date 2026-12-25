@@ -7,7 +7,7 @@ Install the exact Unity Editor version in ProjectSettings/ProjectVersion.txt via
 1. Open the repository root with Unity **6000.6.7f1**. Open
    [ElMercado.unity](Assets/HumanosVsPalomas/Scenes/ElMercado.unity) and press Play.
    The fixed overview shows the first map at 16:9. This is a layout prototype.
-   Player controls, errands, NPCs and multiplayer are still to come.
+   Pick a team to [move around](docs/features/player-movement.md). Errands, NPCs and multiplayer are still to come.
 2. Select **El mercado** in the Hierarchy and inspect **Market Layout**.
    Run **Humanos vs Palomas → Check market layout** to check references,
    ground support and clearance. Look for the result in the Console.

@@ -1,0 +1,82 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace HumanosVsPalomas
+{
+    /// <summary>Keyboard and mouse for a paloma player.</summary>
+    [DisallowMultipleComponent, RequireComponent(typeof(PigeonMotor))]
+    public sealed class PigeonControls : MonoBehaviour
+    {
+        public const string Help = "WASD  fly or walk\nSpace  take off and climb\nCtrl  descend and land\n" +
+            "E  perch when close\nHold left click  aim, release to dive\nShift  run on the ground\nMouse  look around";
+
+        const float AimDistance = 60;
+
+        public ThirdPersonCamera View { get; set; }
+        public IReadOnlyList<Transform> Perches { get; set; }
+        public Transform ImpactMarker { get; set; }
+        public Transform PerchInReach { get; private set; }
+        PigeonMotor motor;
+
+        void Awake() => motor = GetComponent<PigeonMotor>();
+
+        void OnDisable()
+        {
+            motor.Move(Vector3.zero, 0, false);
+            motor.StopAiming();
+            PerchInReach = null;
+            if (ImpactMarker)
+                ImpactMarker.gameObject.SetActive(false);
+        }
+
+        void Update()
+        {
+            if (Input.GetKeyDown(KeyCode.Space))
+                motor.TakeOff();
+            float climb = (Input.GetKey(KeyCode.Space) ? 1 : 0) - (Input.GetKey(KeyCode.LeftControl) ? 1 : 0);
+            motor.Move(View.ToWorld(Input.GetAxisRaw("Horizontal"), Input.GetAxisRaw("Vertical")),
+                climb, Input.GetKey(KeyCode.LeftShift));
+
+            PerchInReach = NearestPerch();
+            if (PerchInReach && Input.GetKeyDown(KeyCode.E))
+                motor.TryPerch(PerchInReach);
+
+            bool hit = false;
+            if (Input.GetMouseButton(0))
+            {
+                hit = motor.Aim(AimPoint(), out var point);
+                if (hit)
+                    ImpactMarker.position = point + Vector3.up * 0.03f;
+            }
+            else if (Input.GetMouseButtonUp(0))
+                motor.ReleaseDive();
+            ImpactMarker.gameObject.SetActive(hit);
+        }
+
+        Vector3 AimPoint()
+        {
+            // Start level with the paloma so its own collider and anything behind it never count.
+            var eye = View.transform;
+            var origin = eye.position + eye.forward * (Vector3.Distance(eye.position, View.Pivot) + 0.5f);
+            return Physics.Raycast(origin, eye.forward, out var hit, AimDistance)
+                ? hit.point
+                : origin + eye.forward * AimDistance;
+        }
+
+        Transform NearestPerch()
+        {
+            Transform best = null;
+            float bestDistance = float.MaxValue;
+            foreach (var perch in Perches)
+            {
+                float distance = (perch.position - transform.position).sqrMagnitude;
+                if (distance < bestDistance && motor.CanReach(perch))
+                {
+                    best = perch;
+                    bestDistance = distance;
+                }
+            }
+            return best;
+        }
+    }
+}
