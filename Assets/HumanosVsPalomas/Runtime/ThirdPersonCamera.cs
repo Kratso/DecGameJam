@@ -9,10 +9,32 @@ namespace HumanosVsPalomas
         const float Radius = 0.15f;
 
         Transform target;
+        Pose overview;
+        bool orthographic;
+        float fieldOfView, near;
         float height, distance, reach, yaw, pitch;
 
         public float Yaw => yaw;
         public Vector3 Pivot => target.position + Vector3.up * height;
+
+        void Awake()
+        {
+            var lens = GetComponent<Camera>();
+            overview = new Pose(transform.position, transform.rotation);
+            orthographic = lens.orthographic;
+            fieldOfView = lens.fieldOfView;
+            near = lens.nearClipPlane;
+        }
+
+        internal void Overview()
+        {
+            target = null;
+            transform.SetPositionAndRotation(overview.position, overview.rotation);
+            var lens = GetComponent<Camera>();
+            lens.orthographic = orthographic;
+            lens.fieldOfView = fieldOfView;
+            lens.nearClipPlane = near;
+        }
 
         public void Follow(Transform character, float pivotHeight, float orbitDistance)
         {

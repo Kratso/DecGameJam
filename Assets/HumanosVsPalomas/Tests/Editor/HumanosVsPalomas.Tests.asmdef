@@ -1,0 +1,6 @@
+{
+    "name": "HumanosVsPalomas.Tests",
+    "references": ["HumanosVsPalomas", "Unity.Netcode.Runtime", "Unity.Collections"],
+    "includePlatforms": ["Editor"],
+    "optionalUnityReferences": ["TestAssemblies"]
+}

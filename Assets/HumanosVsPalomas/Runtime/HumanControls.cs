@@ -11,15 +11,32 @@ namespace HumanosVsPalomas
         public ThirdPersonCamera View { get; set; }
         HumanMotor motor;
 
-        void Awake() => motor = GetComponent<HumanMotor>();
-        void OnDisable() => motor.Move(Vector3.zero, false);
+        PlazaAvatar online;
+
+        void Awake()
+        {
+            motor = GetComponent<HumanMotor>();
+            online = GetComponent<PlazaAvatar>();
+        }
+
+        void OnDisable()
+        {
+            if (online) online.StopInput();
+            else motor.Move(Vector3.zero, false);
+        }
 
         void Update()
         {
-            motor.Move(View.ToWorld(Input.GetAxisRaw("Horizontal"), Input.GetAxisRaw("Vertical")),
-                Input.GetKey(KeyCode.LeftShift));
-            if (Input.GetKeyDown(KeyCode.Space))
-                motor.Jump();
+            var direction = View.ToWorld(Input.GetAxisRaw("Horizontal"), Input.GetAxisRaw("Vertical"));
+            bool run = Input.GetKey(KeyCode.LeftShift);
+            if (online)
+                online.Drive(direction, 0, run);
+            else
+                motor.Move(direction, run);
+            if (!Input.GetKeyDown(KeyCode.Space))
+                return;
+            if (online) online.ActRpc(PlazaAvatar.Action.Jump, default);
+            else motor.Jump();
         }
     }
 }

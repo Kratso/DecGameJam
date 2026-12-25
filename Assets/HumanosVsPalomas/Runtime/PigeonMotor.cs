@@ -86,13 +86,27 @@ namespace HumanosVsPalomas
         }
 
         /// <summary>Settles at once, for spawning on a perch.</summary>
-        public void PerchAt(Transform target)
+        public void PerchAt(Transform target) => PerchAt(target, target.position);
+
+        internal void PerchAt(Transform target, Vector3 position)
         {
             perch = target;
             body.enabled = false;
-            transform.SetPositionAndRotation(target.position, target.rotation);
+            transform.SetPositionAndRotation(position, target.rotation);
             Settle();
         }
+
+        // A disabled replica still needs to trace the aiming ring and show
+        // the perch and recovery prompts. Only the host moves the body.
+        internal void ShowState(Mode mode, Transform target, float recovery, float animationSpeed)
+        {
+            Current = mode;
+            perch = target;
+            recoverUntil = Time.time + recovery;
+            animator.speed = animationSpeed;
+        }
+
+        internal Transform Perch => perch;
 
         /// <summary>Flies to a perch in reach. Returns false when it is too far away or blocked.</summary>
         public bool TryPerch(Transform target)

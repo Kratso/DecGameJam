@@ -17,12 +17,19 @@ namespace HumanosVsPalomas
         public Transform ImpactMarker { get; set; }
         public Transform PerchInReach { get; private set; }
         PigeonMotor motor;
+        PlazaAvatar online;
+        Vector3 target;
 
-        void Awake() => motor = GetComponent<PigeonMotor>();
+        void Awake()
+        {
+            motor = GetComponent<PigeonMotor>();
+            online = GetComponent<PlazaAvatar>();
+        }
 
         void OnDisable()
         {
-            motor.Move(Vector3.zero, 0, false);
+            if (online) online.StopInput();
+            else motor.Move(Vector3.zero, 0, false);
             motor.StopAiming();
             PerchInReach = null;
             if (ImpactMarker)
@@ -32,24 +39,41 @@ namespace HumanosVsPalomas
         void Update()
         {
             if (Input.GetKeyDown(KeyCode.Space))
-                motor.TakeOff();
-            float climb = (Input.GetKey(KeyCode.Space) ? 1 : 0) - (Input.GetKey(KeyCode.LeftControl) ? 1 : 0);
-            motor.Move(View.ToWorld(Input.GetAxisRaw("Horizontal"), Input.GetAxisRaw("Vertical")),
-                climb, Input.GetKey(KeyCode.LeftShift));
-
-            PerchInReach = NearestPerch();
-            if (PerchInReach && Input.GetKeyDown(KeyCode.E))
-                motor.TryPerch(PerchInReach);
-
-            bool hit = false;
-            if (Input.GetMouseButton(0))
             {
-                hit = motor.Aim(AimPoint(), out var point);
+                if (online) online.ActRpc(PlazaAvatar.Action.Jump, default);
+                else motor.TakeOff();
+            }
+            float climb = (Input.GetKey(KeyCode.Space) ? 1 : 0) - (Input.GetKey(KeyCode.LeftControl) ? 1 : 0);
+            var direction = View.ToWorld(Input.GetAxisRaw("Horizontal"), Input.GetAxisRaw("Vertical"));
+            bool run = Input.GetKey(KeyCode.LeftShift);
+
+            PerchInReach = NearestPerch(motor, Perches);
+            if (PerchInReach && Input.GetKeyDown(KeyCode.E))
+            {
+                if (online) online.ActRpc(PlazaAvatar.Action.Perch, default);
+                else motor.TryPerch(PerchInReach);
+            }
+
+            bool aim = Input.GetMouseButton(0);
+            bool hit = false;
+            if (aim)
+            {
+                target = AimPoint();
+                hit = motor.Aim(target, out var point);
                 if (hit)
                     ImpactMarker.position = point + Vector3.up * 0.03f;
             }
             else if (Input.GetMouseButtonUp(0))
-                motor.ReleaseDive();
+            {
+                if (online)
+                {
+                    online.ActRpc(PlazaAvatar.Action.Dive, target);
+                    motor.StopAiming();
+                }
+                else motor.ReleaseDive();
+            }
+            if (online) online.Drive(direction, climb, run, aim, target);
+            else motor.Move(direction, climb, run);
             ImpactMarker.gameObject.SetActive(hit);
         }
 
@@ -63,13 +87,13 @@ namespace HumanosVsPalomas
                 : origin + eye.forward * AimDistance;
         }
 
-        Transform NearestPerch()
+        internal static Transform NearestPerch(PigeonMotor motor, IReadOnlyList<Transform> perches)
         {
             Transform best = null;
             float bestDistance = float.MaxValue;
-            foreach (var perch in Perches)
+            foreach (var perch in perches)
             {
-                float distance = (perch.position - transform.position).sqrMagnitude;
+                float distance = (perch.position - motor.transform.position).sqrMagnitude;
                 if (distance < bestDistance && motor.CanReach(perch))
                 {
                     best = perch;

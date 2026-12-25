@@ -3,8 +3,7 @@ using UnityEngine;
 namespace HumanosVsPalomas
 {
     /// <summary>
-    /// Test menu for trying both teams. It starts by itself in any scene with a MarketLayout, so no map
-    /// has to be edited. Delete Resources/TeamTest.prefab to turn it off.
+    /// Camera, local controls and the menu for any scene with a MarketLayout.
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class TeamTest : MonoBehaviour
@@ -25,18 +24,20 @@ namespace HumanosVsPalomas
         Transform marker;
         GameObject player;
         MonoBehaviour controls;
+        PlazaMenu menu;
         int humanSpawns, pigeonSpawns;
 
+        internal PlazaSession Session { get; private set; }
         public Team Current { get; private set; }
         public bool MenuOpen { get; private set; } = true;
         public GameObject Player => player;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
-        static void Begin()
+        internal static void Begin()
         {
             var layout = FindAnyObjectByType<MarketLayout>();
             var prefab = layout ? Resources.Load<TeamTest>("TeamTest") : null;
-            if (prefab)
+            if (prefab && !FindAnyObjectByType<TeamTest>())
                 Instantiate(prefab).layout = layout;
         }
 
@@ -48,18 +49,33 @@ namespace HumanosVsPalomas
             BuildWall("West", new Vector3(-HalfWidth - 0.5f, 0, 0), new Vector3(1, WallHeight, HalfDepth * 2));
             BuildWall("North", new Vector3(0, 0, HalfDepth + 0.5f), new Vector3(HalfWidth * 2, WallHeight, 1));
             BuildWall("South", new Vector3(0, 0, -HalfDepth - 0.5f), new Vector3(HalfWidth * 2, WallHeight, 1));
+            Session = new GameObject("Plaza session").AddComponent<PlazaSession>();
+            Session.Setup(this, layout);
+            menu = new PlazaMenu(this, Session);
+            ShowMenu(true);
         }
 
-        void OnDestroy() => ShowMenu(true);
+        void OnDestroy()
+        {
+            if (Session)
+                Destroy(Session.gameObject);
+            Cursor.lockState = CursorLockMode.None;
+            Cursor.visible = true;
+        }
 
         void Update()
         {
             if (Input.GetKeyDown(KeyCode.Tab) || Input.GetKeyDown(KeyCode.Escape))
                 ShowMenu(!MenuOpen);
-            if (Input.GetKeyDown(KeyCode.Alpha1))
-                Choose(Team.Human);
-            else if (Input.GetKeyDown(KeyCode.Alpha2))
-                Choose(Team.Paloma);
+            if (!Session.Online && !menu.Editing)
+            {
+                if (Input.GetKeyDown(KeyCode.Alpha1))
+                    Choose(Team.Human);
+                else if (Input.GetKeyDown(KeyCode.Alpha2))
+                    Choose(Team.Paloma);
+            }
+            if (Session.InRound && Input.GetKeyDown(KeyCode.M))
+                Session.Voice.Muted = !Session.Voice.Muted;
             if (!MenuOpen)
                 view.Look(Input.GetAxisRaw("Mouse X") * mouseSensitivity,
                     -Input.GetAxisRaw("Mouse Y") * mouseSensitivity);
@@ -68,18 +84,33 @@ namespace HumanosVsPalomas
         /// <summary>Replaces the current character with one on the chosen team, at that team's next start.</summary>
         public void Choose(Team team)
         {
-            if (player)
-            {
-                player.SetActive(false);
-                Destroy(player);
-            }
-
-            Current = team;
+            if (Session.Online)
+                return;
+            EndLocalPlay();
+            Session.Message = "";
             if (team == Team.Human)
             {
                 var start = layout.HumanStarts[humanSpawns++ % layout.HumanStarts.Count];
-                var motor = Instantiate(human, start.position, start.rotation);
-                player = motor.gameObject;
+                Attach(Instantiate(human, start.position, start.rotation).gameObject, team);
+            }
+            else
+            {
+                var start = layout.PigeonPerches[pigeonSpawns++ % layout.PigeonPerches.Count];
+                var motor = Instantiate(pigeon, start.position, start.rotation);
+                motor.PerchAt(start);
+                Attach(motor.gameObject, team);
+            }
+        }
+
+        internal void PlayOnline(PlazaAvatar avatar) =>
+            Attach(avatar.gameObject, avatar.IsPigeon ? Team.Paloma : Team.Human);
+
+        void Attach(GameObject character, Team team)
+        {
+            player = character;
+            Current = team;
+            if (team == Team.Human)
+            {
                 var input = player.AddComponent<HumanControls>();
                 input.View = view;
                 controls = input;
@@ -87,10 +118,6 @@ namespace HumanosVsPalomas
             }
             else
             {
-                var start = layout.PigeonPerches[pigeonSpawns++ % layout.PigeonPerches.Count];
-                var motor = Instantiate(pigeon, start.position, start.rotation);
-                motor.PerchAt(start);
-                player = motor.gameObject;
                 var input = player.AddComponent<PigeonControls>();
                 input.View = view;
                 input.Perches = layout.PigeonPerches;
@@ -101,76 +128,41 @@ namespace HumanosVsPalomas
             ShowMenu(false);
         }
 
-        void ShowMenu(bool open)
+        internal void EndLocalPlay()
+        {
+            ShowMenu(true);
+            if (player && !player.TryGetComponent<PlazaAvatar>(out _))
+            {
+                player.SetActive(false);
+                Destroy(player);
+            }
+            player = null;
+            Current = Team.None;
+            controls = null;
+            view.Overview();
+        }
+
+        internal void PauseControls()
+        {
+            if (!MenuOpen)
+                ShowMenu(true);
+        }
+
+        internal void ShowMenu(bool open)
         {
             // There is nothing to return to until a team is chosen.
             MenuOpen = open || !player;
             if (controls)
                 controls.enabled = !MenuOpen;
+            if (MenuOpen)
+                Session.Voice.StopTalking();
             Cursor.lockState = MenuOpen ? CursorLockMode.None : CursorLockMode.Locked;
             Cursor.visible = MenuOpen;
         }
 
         void OnGUI()
         {
-            // Lay out for a 720p screen and scale to the real one.
-            float scale = Screen.height / 720f;
-            GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1));
-            float width = Screen.width / scale;
-            if (MenuOpen)
-                DrawMenu(width);
-            else
-                DrawHud(width);
-        }
-
-        void DrawMenu(float width)
-        {
-            var title = new GUIStyle(GUI.skin.label)
-                { fontSize = 26, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
-            var button = new GUIStyle(GUI.skin.button) { fontSize = 20, fontStyle = FontStyle.Bold };
-            var help = new GUIStyle(GUI.skin.label) { fontSize = 15 };
-
-            var panel = new Rect(width / 2 - 320, 170, 640, 380);
-            DrawPanel(panel);
-            GUI.Label(new Rect(panel.x, panel.y + 18, panel.width, 36), "Choose your team", title);
-            DrawTeam(new Rect(panel.x + 24, panel.y + 72, 284, 220), "1 · Human", Team.Human, HumanControls.Help);
-            DrawTeam(new Rect(panel.x + 332, panel.y + 72, 284, 220), "2 · Paloma", Team.Paloma, PigeonControls.Help);
-            if (player && GUI.Button(new Rect(panel.x + 220, panel.y + 322, 200, 40), "Tab · Back", button))
-                ShowMenu(false);
-
-            void DrawTeam(Rect area, string label, Team team, string keys)
-            {
-                if (GUI.Button(new Rect(area.x, area.y, area.width, 60), label, button))
-                    Choose(team);
-                GUI.Label(new Rect(area.x + 6, area.y + 72, area.width - 6, area.height - 60), keys, help);
-            }
-        }
-
-        void DrawHud(float width)
-        {
-            var text = new GUIStyle(GUI.skin.label) { fontSize = 15 };
-            var prompt = new GUIStyle(text) { fontSize = 20, alignment = TextAnchor.MiddleCenter };
-            DrawPanel(new Rect(12, 12, 300, 32));
-            GUI.Label(new Rect(22, 16, 290, 26), $"{Current}   Tab  change team", text);
-
-            if (!(controls is PigeonControls input))
-                return;
-            var motor = input.GetComponent<PigeonMotor>();
-            string message = motor.RecoveryLeft > 0 ? $"Recovering  {motor.RecoveryLeft:0.0}"
-                : motor.Current == PigeonMotor.Mode.Perch ? "Space  take off"
-                : input.PerchInReach ? "E  perch" : null;
-            if (message == null)
-                return;
-            DrawPanel(new Rect(width / 2 - 110, 640, 220, 40));
-            GUI.Label(new Rect(width / 2 - 110, 640, 220, 40), message, prompt);
-        }
-
-        static void DrawPanel(Rect area)
-        {
-            var color = GUI.color;
-            GUI.color = new Color(0.08f, 0.1f, 0.12f, 0.8f);
-            GUI.DrawTexture(area, Texture2D.whiteTexture);
-            GUI.color = color;
+            menu?.Draw(controls as PigeonControls);
         }
 
         void BuildWall(string side, Vector3 position, Vector3 size)

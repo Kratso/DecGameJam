@@ -43,7 +43,12 @@ namespace HumanosVsPalomas
         {
             if (body.isGrounded && !animator.IsInTransition(0) &&
                 animator.GetCurrentAnimatorStateInfo(0).shortNameHash == Ground)
-                animator.SetTrigger(JumpTrigger);
+            {
+                if (TryGetComponent<Unity.Netcode.Components.NetworkAnimator>(out var sync) && sync.IsSpawned)
+                    sync.SetTrigger(JumpTrigger);
+                else
+                    animator.SetTrigger(JumpTrigger);
+            }
         }
 
         void Update()

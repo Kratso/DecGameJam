@@ -1,0 +1,413 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1001 &2262431633950327070
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: 177609971385573302, guid: 5f40443f49523654aba3f11fcb0dde8e, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: -0
+      objectReference: {fileID: 0}
+    - target: {fileID: 177609971385573302, guid: 5f40443f49523654aba3f11fcb0dde8e, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 177609971385573302, guid: 5f40443f49523654aba3f11fcb0dde8e, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 177609971385573302, guid: 5f40443f49523654aba3f11fcb0dde8e, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 177609971385573302, guid: 5f40443f49523654aba3f11fcb0dde8e, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 177609971385573302, guid: 5f40443f49523654aba3f11fcb0dde8e, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: -0
+      objectReference: {fileID: 0}
+    - target: {fileID: 177609971385573302, guid: 5f40443f49523654aba3f11fcb0dde8e, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: -0
+      objectReference: {fileID: 0}
+    - target: {fileID: 177609971385573302, guid: 5f40443f49523654aba3f11fcb0dde8e, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 177609971385573302, guid: 5f40443f49523654aba3f11fcb0dde8e, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 177609971385573302, guid: 5f40443f49523654aba3f11fcb0dde8e, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 665741094057755916, guid: 5f40443f49523654aba3f11fcb0dde8e, type: 3}
+      propertyPath: m_Name
+      value: OnlinePigeon
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 665741094057755916, guid: 5f40443f49523654aba3f11fcb0dde8e, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 7255308028023916864}
+    - targetCorrespondingSourceObject: {fileID: 665741094057755916, guid: 5f40443f49523654aba3f11fcb0dde8e, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 3445424181641332686}
+    - targetCorrespondingSourceObject: {fileID: 665741094057755916, guid: 5f40443f49523654aba3f11fcb0dde8e, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 4310109394727691867}
+    - targetCorrespondingSourceObject: {fileID: 665741094057755916, guid: 5f40443f49523654aba3f11fcb0dde8e, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 4355736735892137100}
+  m_SourcePrefab: {fileID: 100100000, guid: 5f40443f49523654aba3f11fcb0dde8e, type: 3}
+--- !u!1 &1610294611556041746 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 665741094057755916, guid: 5f40443f49523654aba3f11fcb0dde8e, type: 3}
+  m_PrefabInstance: {fileID: 2262431633950327070}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &7255308028023916864
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1610294611556041746}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d5a57f767e5e46a458fc5d3c628d0cbb, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Unity.Netcode.Runtime::Unity.Netcode.NetworkObject
+  GlobalObjectIdHash: 2736027825
+  InScenePlacedSourceGlobalObjectIdHash: 0
+  m_InScenePlacedDisabledByDefault: 0
+  DeferredDespawnTick: 0
+  Ownership: 1
+  AlwaysReplicateAsRoot: 0
+  SynchronizeTransform: 1
+  m_InScenePlaced: 0
+  ActiveSceneSynchronization: 0
+  SceneMigrationSynchronization: 1
+  SpawnWithObservers: 1
+  DontDestroyWithOwner: 0
+  AutoObjectParentSync: 1
+  SyncOwnerTransformWhenParented: 1
+  AllowOwnerToParent: 0
+--- !u!114 &3445424181641332686
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1610294611556041746}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e96cb6065543e43c4a752faaa1468eb1, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Unity.Netcode.Runtime::Unity.Netcode.Components.NetworkTransform
+  ShowTopMostFoldoutHeaderGroup: 1
+  NetworkTransformExpanded: 0
+  AutoOwnerAuthorityTickOffset: 1
+  PositionInterpolationType: 0
+  RotationInterpolationType: 0
+  ScaleInterpolationType: 0
+  PositionLerpSmoothing: 1
+  PositionMaxInterpolationTime: 0.1
+  RotationLerpSmoothing: 1
+  RotationMaxInterpolationTime: 0.1
+  ScaleLerpSmoothing: 1
+  ScaleMaxInterpolationTime: 0.1
+  AuthorityMode: 0
+  TickSyncChildren: 0
+  UseUnreliableDeltas: 1
+  SyncPositionX: 1
+  SyncPositionY: 1
+  SyncPositionZ: 1
+  SyncRotAngleX: 1
+  SyncRotAngleY: 1
+  SyncRotAngleZ: 1
+  SyncScaleX: 0
+  SyncScaleY: 0
+  SyncScaleZ: 0
+  PositionThreshold: 0.008
+  RotAngleThreshold: 0.25
+  ScaleThreshold: 0.01
+  UseQuaternionSynchronization: 0
+  UseQuaternionCompression: 0
+  UseHalfFloatPrecision: 1
+  InLocalSpace: 0
+  SwitchTransformSpaceWhenParented: 0
+  Interpolate: 1
+  SlerpPosition: 0
+--- !u!114 &4310109394727691867
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1610294611556041746}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e8d0727d5ae3244e3b569694d3912374, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Unity.Netcode.Runtime::Unity.Netcode.Components.NetworkAnimator
+  ShowTopMostFoldoutHeaderGroup: 1
+  NetworkAnimatorExpanded: 0
+  AuthorityMode: 0
+  m_Animator: {fileID: 6223149063972170778}
+  TransitionStateInfoList:
+  - IsCrossFadeExit: 0
+    Layer: 0
+    OriginatingState: -1605138850
+    DestinationState: 1686183056
+    TransitionDuration: 0.093
+    TriggerNameHash: 1686183056
+    TransitionIndex: 2
+  - IsCrossFadeExit: 0
+    Layer: 0
+    OriginatingState: -1605138850
+    DestinationState: -968467121
+    TransitionDuration: 0.093
+    TriggerNameHash: -968467121
+    TransitionIndex: 3
+  - IsCrossFadeExit: 0
+    Layer: 0
+    OriginatingState: -1605138850
+    DestinationState: 820337089
+    TransitionDuration: 0.093
+    TriggerNameHash: 820337089
+    TransitionIndex: 4
+  - IsCrossFadeExit: 0
+    Layer: 0
+    OriginatingState: -1605138850
+    DestinationState: 866648894
+    TransitionDuration: 0.062
+    TriggerNameHash: 866648894
+    TransitionIndex: 5
+  - IsCrossFadeExit: 0
+    Layer: 0
+    OriginatingState: -1605138850
+    DestinationState: -1013216585
+    TransitionDuration: 0.093
+    TriggerNameHash: -1013216585
+    TransitionIndex: 6
+  - IsCrossFadeExit: 0
+    Layer: 0
+    OriginatingState: -1605138850
+    DestinationState: 1731316177
+    TransitionDuration: 0.093
+    TriggerNameHash: 1731316177
+    TransitionIndex: 7
+  - IsCrossFadeExit: 0
+    Layer: 0
+    OriginatingState: -1605138850
+    DestinationState: 931510065
+    TransitionDuration: 0.093
+    TriggerNameHash: 931510065
+    TransitionIndex: 8
+  - IsCrossFadeExit: 0
+    Layer: 0
+    OriginatingState: -1605138850
+    DestinationState: -1872168509
+    TransitionDuration: 0.093
+    TriggerNameHash: -1872168509
+    TransitionIndex: 9
+  - IsCrossFadeExit: 0
+    Layer: 0
+    OriginatingState: -1605138850
+    DestinationState: -449490811
+    TransitionDuration: 0.098
+    TriggerNameHash: -449490811
+    TransitionIndex: 10
+  - IsCrossFadeExit: 0
+    Layer: 0
+    OriginatingState: 1808254291
+    DestinationState: 72802964
+    TransitionDuration: 0.068
+    TriggerNameHash: 72802964
+    TransitionIndex: 1
+  - IsCrossFadeExit: 0
+    Layer: 0
+    OriginatingState: 1808254291
+    DestinationState: 12581414
+    TransitionDuration: 0.068
+    TriggerNameHash: 12581414
+    TransitionIndex: 2
+  - IsCrossFadeExit: 0
+    Layer: 0
+    OriginatingState: 1808254291
+    DestinationState: 1866593180
+    TransitionDuration: 0.084
+    TriggerNameHash: 1866593180
+    TransitionIndex: 3
+  - IsCrossFadeExit: 0
+    Layer: 0
+    OriginatingState: 1808254291
+    DestinationState: 914991998
+    TransitionDuration: 0.076
+    TriggerNameHash: 914991998
+    TransitionIndex: 4
+  - IsCrossFadeExit: 0
+    Layer: 0
+    OriginatingState: 1808254291
+    DestinationState: -449490811
+    TransitionDuration: 0.098
+    TriggerNameHash: -449490811
+    TransitionIndex: 6
+  - IsCrossFadeExit: 0
+    Layer: 0
+    OriginatingState: 153482222
+    DestinationState: 914991998
+    TransitionDuration: 0.071
+    TriggerNameHash: 914991998
+    TransitionIndex: 0
+  - IsCrossFadeExit: 0
+    Layer: 0
+    OriginatingState: 153482222
+    DestinationState: -449490811
+    TransitionDuration: 0.098
+    TriggerNameHash: -449490811
+    TransitionIndex: 3
+  - IsCrossFadeExit: 0
+    Layer: 0
+    OriginatingState: 914991998
+    DestinationState: -449490811
+    TransitionDuration: 0.098
+    TriggerNameHash: -449490811
+    TransitionIndex: 0
+  - IsCrossFadeExit: 0
+    Layer: 0
+    OriginatingState: 730489913
+    DestinationState: -449490811
+    TransitionDuration: 0.098
+    TriggerNameHash: -449490811
+    TransitionIndex: 0
+  - IsCrossFadeExit: 0
+    Layer: 0
+    OriginatingState: -1476046121
+    DestinationState: 1686183056
+    TransitionDuration: 0.105
+    TriggerNameHash: 1686183056
+    TransitionIndex: 2
+  - IsCrossFadeExit: 0
+    Layer: 0
+    OriginatingState: -1476046121
+    DestinationState: -968467121
+    TransitionDuration: 0.105
+    TriggerNameHash: -968467121
+    TransitionIndex: 3
+  - IsCrossFadeExit: 0
+    Layer: 0
+    OriginatingState: -1476046121
+    DestinationState: 914991998
+    TransitionDuration: 0.154
+    TriggerNameHash: 914991998
+    TransitionIndex: 4
+  - IsCrossFadeExit: 0
+    Layer: 0
+    OriginatingState: -1476046121
+    DestinationState: -449490811
+    TransitionDuration: 0.098
+    TriggerNameHash: -449490811
+    TransitionIndex: 5
+  AnimatorParameterEntries:
+    ParameterEntries:
+    - name: Speed
+      NameHash: -823668238
+      Synchronize: 1
+      ParameterType: 1
+    - name: Airborne
+      NameHash: -910879650
+      Synchronize: 1
+      ParameterType: 4
+    - name: FlightMode
+      NameHash: -1249552277
+      Synchronize: 1
+      ParameterType: 1
+    - name: Perched
+      NameHash: 1485890393
+      Synchronize: 1
+      ParameterType: 4
+    - name: Aiming
+      NameHash: 1191575797
+      Synchronize: 1
+      ParameterType: 4
+    - name: Scan
+      NameHash: 1686183056
+      Synchronize: 1
+      ParameterType: 9
+    - name: Mark
+      NameHash: -968467121
+      Synchronize: 1
+      ParameterType: 9
+    - name: Peck
+      NameHash: 820337089
+      Synchronize: 1
+      ParameterType: 9
+    - name: Hop
+      NameHash: 866648894
+      Synchronize: 1
+      ParameterType: 9
+    - name: Preen
+      NameHash: -1013216585
+      Synchronize: 1
+      ParameterType: 9
+    - name: Ruffle
+      NameHash: 1731316177
+      Synchronize: 1
+      ParameterType: 9
+    - name: WindUp
+      NameHash: 931510065
+      Synchronize: 1
+      ParameterType: 9
+    - name: Celebrate
+      NameHash: -1872168509
+      Synchronize: 1
+      ParameterType: 9
+    - name: BankLeft
+      NameHash: 72802964
+      Synchronize: 1
+      ParameterType: 9
+    - name: BankRight
+      NameHash: 12581414
+      Synchronize: 1
+      ParameterType: 9
+    - name: MarkAir
+      NameHash: 1866593180
+      Synchronize: 1
+      ParameterType: 9
+    - name: Dive
+      NameHash: 914991998
+      Synchronize: 1
+      ParameterType: 9
+    - name: Stunned
+      NameHash: -449490811
+      Synchronize: 1
+      ParameterType: 9
+  AnimatorParametersExpanded: 0
+--- !u!114 &4355736735892137100
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1610294611556041746}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: aa9d4afcdb0648c8802468e7afa2e363, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: HumanosVsPalomas::HumanosVsPalomas.PlazaAvatar
+  ShowTopMostFoldoutHeaderGroup: 1
+--- !u!95 &6223149063972170778 stripped
+Animator:
+  m_CorrespondingSourceObject: {fileID: 5276200676532874500, guid: 5f40443f49523654aba3f11fcb0dde8e, type: 3}
+  m_PrefabInstance: {fileID: 2262431633950327070}
+  m_PrefabAsset: {fileID: 0}

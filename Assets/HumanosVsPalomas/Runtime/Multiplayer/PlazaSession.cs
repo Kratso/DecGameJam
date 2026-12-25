@@ -1,0 +1,247 @@
+using System;
+using System.Collections.Generic;
+using Steamworks;
+using Unity.Netcode;
+using UnityEngine;
+
+namespace HumanosVsPalomas
+{
+    internal sealed class PlazaSession : MonoBehaviour
+    {
+        public const int Capacity = 12;
+        public const uint TickRate = 30;
+        public const ushort Protocol = 1;
+        public enum Phase { Offline, Opening, Connecting, Connected, Leaving }
+
+        public readonly Dictionary<ulong, PlazaAvatar> Avatars = new();
+        public MarketLayout Layout { get; private set; }
+        public PlazaAvatar Human { get; private set; }
+        public PlazaAvatar Pigeon { get; private set; }
+        public NetworkManager Manager { get; private set; }
+        public ProximityVoice Voice { get; private set; }
+        public SteamLobby Steam { get; private set; }
+        public PlazaRoom Room { get; set; }
+        public Phase State { get; private set; }
+        public string Message { get; set; } = "";
+        public bool Online => State != Phase.Offline;
+        public bool InRound => Room && Room.Playing;
+
+        TeamTest game;
+        GameObject roomPrefab;
+        SteamTransport sockets;
+        bool background;
+        float deadline;
+
+        public void Setup(TeamTest controller, MarketLayout layout)
+        {
+            game = controller;
+            Layout = layout;
+            background = Application.runInBackground;
+            Steam = new SteamLobby(layout.gameObject.scene.name);
+            Steam.Ready += StartSteam;
+            Steam.Failed += Leave;
+            Steam.MemberLeft += id => sockets?.MemberLeft(id);
+            Steam.Invitation += Invitation;
+            Voice = new ProximityVoice(this);
+
+            if (SteamLobby.TryInvite(Environment.GetCommandLineArgs(), out ulong invite))
+                Invitation(invite);
+            else if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("SteamAppId")) && Steam.Connect())
+                Steam.ReadLaunchInvite();
+        }
+
+        public void Host()
+        {
+            if (Online) return;
+            Open("Creating Steam lobby…");
+            Steam.Host();
+        }
+
+        public void Join(string text)
+        {
+            if (Online) return;
+            if (!SteamLobby.TryLobbyId(text, out ulong id))
+            {
+                Message = "Enter the Steam lobby ID from the host.";
+                return;
+            }
+            Open("Joining Steam lobby…");
+            Steam.Join(id);
+        }
+
+        void Invitation(ulong id)
+        {
+            if (!Online)
+                Join(id.ToString());
+            else if (id != Steam.Id)
+                Message = "Leave this lobby before accepting another invite.";
+        }
+
+        void Open(string text)
+        {
+            Message = text;
+            game.EndLocalPlay();
+            Application.runInBackground = true;
+            State = Phase.Opening;
+            deadline = Time.unscaledTime + 20;
+        }
+
+        void StartSteam(bool host)
+        {
+            if (!sockets)
+                sockets = gameObject.AddComponent<SteamTransport>();
+            sockets.Lobby = Steam;
+            StartSession(host, sockets);
+        }
+
+        // Transport injection keeps the exact same room, actors and voice path
+        // available to the standalone test pair without a second Steam account.
+        internal void StartSession(bool host, NetworkTransport transport)
+        {
+            if (State == Phase.Offline)
+                Open("");
+            if (State != Phase.Opening)
+                return;
+            State = Phase.Connecting;
+            deadline = Time.unscaledTime + 25;
+            Message = "Connecting to the plaza…";
+            if (!Manager)
+            {
+                roomPrefab = Resources.Load<GameObject>("PlazaRoom");
+                Human = Resources.Load<PlazaAvatar>("OnlineHuman");
+                Pigeon = Resources.Load<PlazaAvatar>("OnlinePigeon");
+                if (!roomPrefab || !Human || !Pigeon)
+                {
+                    Leave("Online character assets are missing. Check the game installation.");
+                    return;
+                }
+                Manager = gameObject.AddComponent<NetworkManager>();
+                Manager.NetworkConfig = new NetworkConfig
+                {
+                    ProtocolVersion = Protocol, TickRate = TickRate, EnableSceneManagement = false,
+                    ConnectionApproval = true, EnsureNetworkVariableLengthSafety = true
+                };
+                Manager.AddNetworkPrefab(roomPrefab);
+                Manager.AddNetworkPrefab(Human.gameObject);
+                Manager.AddNetworkPrefab(Pigeon.gameObject);
+                Manager.ConnectionApprovalCallback = Approve;
+                Manager.OnClientStopped += Stopped;
+                Manager.OnTransportFailure += TransportFailed;
+            }
+            Manager.NetworkConfig.NetworkTransport = transport;
+            if (!(host ? Manager.StartHost() : Manager.StartClient()))
+            {
+                Leave("Could not start the connection. Please retry.");
+                return;
+            }
+            if (host)
+                Instantiate(roomPrefab).GetComponent<NetworkObject>().Spawn(true);
+            Voice.Begin();
+        }
+
+        void Approve(NetworkManager.ConnectionApprovalRequest request, NetworkManager.ConnectionApprovalResponse response)
+        {
+            ulong id = request.ClientNetworkId;
+            response.CreatePlayerObject = false;
+            response.Approved = id == NetworkManager.ServerClientId ||
+                !InRound && Manager.ConnectedClientsIds.Count < Capacity &&
+                (Steam.Id == 0 || Steam.Accepting && Steam.HasMember(SteamId(id)));
+            if (!response.Approved)
+                response.Reason = "Lobby closed or full.";
+        }
+
+        public ulong SteamId(ulong id) => Steam.Id == 0 ? 0 :
+            id == NetworkManager.ServerClientId ? Steam.Owner : Manager.GetTransportIdFromClientId(id);
+
+        public bool SetOpen(bool open)
+        {
+            if (Steam.Id == 0 || Steam.SetOpen(open))
+                return true;
+            Leave("Steam lost the lobby. Please try again.");
+            return false;
+        }
+
+        internal void AddAvatar(PlazaAvatar avatar)
+        {
+            Avatars.Add(avatar.OwnerClientId, avatar);
+            if (avatar.IsOwner)
+                game.PlayOnline(avatar);
+        }
+
+        internal void RemoveAvatar(PlazaAvatar avatar)
+        {
+            Avatars.Remove(avatar.OwnerClientId);
+            Voice.RemoveAvatar(avatar.OwnerClientId);
+            if (game && game.Player == avatar.gameObject)
+                game.EndLocalPlay();
+        }
+
+        void Update()
+        {
+            Steam.Tick();
+            if (State == Phase.Connecting && Room && Manager.IsConnectedClient)
+            {
+                State = Phase.Connected;
+                Message = "";
+            }
+            if ((State == Phase.Opening || State == Phase.Connecting) && Time.unscaledTime >= deadline)
+                Leave("Connection timed out. Ask the host for a new invite.");
+            if (State == Phase.Leaving && (!Manager || !Manager.ShutdownInProgress && !Manager.IsListening))
+            {
+                Steam.Leave();
+                Avatars.Clear();
+                Room = null;
+                State = Phase.Offline;
+                Application.runInBackground = background;
+            }
+            if (Steam.OverlayOpen || !Application.isFocused)
+                game.PauseControls();
+            if (State == Phase.Connected)
+                Voice.Tick(InRound && !game.MenuOpen && Application.isFocused && !Steam.OverlayOpen);
+        }
+
+        void OnApplicationFocus(bool focused)
+        {
+            if (!focused)
+                Voice?.StopTalking();
+        }
+
+        void TransportFailed() => Leave("Connection failed. Check Steam and try again.");
+
+        void Stopped(bool wasHost)
+        {
+            if (State != Phase.Leaving)
+                Leave(wasHost ? "Lobby closed." : "Disconnected from the host. You can rejoin from the menu.");
+        }
+
+        public void Leave(string reason = "")
+        {
+            if (State == Phase.Leaving)
+                return;
+            Message = reason;
+            if (!Online)
+                return;
+            State = Phase.Leaving;
+            Voice.End();
+            if (game)
+                game.EndLocalPlay();
+            if (Manager && Manager.IsListening && !Manager.ShutdownInProgress)
+                Manager.Shutdown();
+        }
+
+        void OnDestroy()
+        {
+            Voice?.End();
+            if (Manager)
+            {
+                Manager.OnClientStopped -= Stopped;
+                Manager.OnTransportFailure -= TransportFailed;
+                if (Manager.IsListening && !Manager.ShutdownInProgress)
+                    Manager.Shutdown(true);
+            }
+            if (sockets) sockets.Shutdown();
+            Steam?.Dispose();
+            Application.runInBackground = background;
+        }
+    }
+}
