@@ -14,6 +14,7 @@ namespace HumanosVsPalomas
             public string kind;
             public int round, seq, sampleMs, seed, scene;
             public Body[] avatars;
+            public Pedestrian[] people;
             public bool enabled;
             public int target, count;
             public LookCount[] histogram;
@@ -31,6 +32,14 @@ namespace HumanosVsPalomas
         [Serializable] sealed class Visitor
         {
             public string local, look, action;
+            public int[] cm;
+        }
+
+        // What the host published. No field says which one is a player.
+        [Serializable] sealed class Pedestrian
+        {
+            public int id, gen, hold;
+            public string look;
             public int[] cm;
         }
 
@@ -65,7 +74,7 @@ namespace HumanosVsPalomas
             ++round;
             seq = 0;
             actors.Clear();
-            foreach (var avatar in session.Avatars.Values.OrderBy(a => a.NetworkObjectId))
+            foreach (var avatar in session.Avatars.Values.Where(a => a.IsPigeon).OrderBy(a => a.NetworkObjectId))
                 actors.Add(avatar, $"v{actors.Count + 1}");
         }
 
@@ -77,8 +86,7 @@ namespace HumanosVsPalomas
         Body Avatar(PlazaAvatar avatar) => new()
         {
             actor = actors[avatar], gen = 1, cm = Centimetres(avatar.transform.position),
-            look = avatar.IsPigeon ? "Paloma01" : "Human01",
-            mode = avatar.IsPigeon ? avatar.GetComponent<PigeonMotor>().Current.ToString() : "Pedestrian"
+            look = "Paloma01", mode = avatar.GetComponent<PigeonMotor>().Current.ToString()
         };
 
         // Walker names have a local spawn suffix. Only export a known prefab look.
@@ -98,15 +106,20 @@ namespace HumanosVsPalomas
 
         public void Record(string kind, PlazaSession session = null)
         {
-            var walkers = crowd.People.Select(Observe).ToArray();
+            var walkers = crowd.People.Where(w => !w.Guided).Select(Observe).ToArray();
             var row = new Checkpoint
             {
                 kind = kind, round = round, seq = ++seq,
                 sampleMs = Mathf.RoundToInt(Time.realtimeSinceStartup * 1000),
                 seed = settings.seed, scene = crowd.gameObject.scene.buildIndex,
-                avatars = session ? session.Avatars.Values.Select(Avatar)
+                avatars = session ? session.Avatars.Values.Where(a => a.IsPigeon).Select(Avatar)
                     .OrderBy(a => a.actor).ToArray() : Array.Empty<Body>(),
-                enabled = crowd.isActiveAndEnabled, target = crowd.Target, count = walkers.Length,
+                people = session ? session.Street.Bodies().OrderBy(b => b.body.Id).Select(b => new Pedestrian
+                {
+                    id = b.body.Id, gen = b.body.Generation, hold = (int)b.body.Hold,
+                    look = settings.neighbours[b.body.Look].name, cm = Centimetres(b.transform.position)
+                }).ToArray() : Array.Empty<Pedestrian>(),
+                enabled = crowd.isActiveAndEnabled && crowd.Running, target = crowd.Target, count = walkers.Length,
                 histogram = walkers.GroupBy(w => w.look).OrderBy(g => g.Key, StringComparer.Ordinal)
                     .Select(g => new LookCount { look = g.Key, count = g.Count() }).ToArray(),
                 walkers = walkers,

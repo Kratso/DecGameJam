@@ -12,13 +12,8 @@ namespace HumanosVsPalomas
         volatile float pan;
         float lastPacket;
 
-        public static VoiceSpeaker Create(PlazaAvatar avatar)
-        {
-            var origin = new GameObject("Proximity voice");
-            origin.transform.SetParent(avatar.transform, false);
-            origin.transform.localPosition = Vector3.up * (avatar.IsPigeon ? 0.25f : 1.5f);
-            return origin.AddComponent<VoiceSpeaker>();
-        }
+        /// <summary>Speech from a point in the plaza. It is not attached to a body, which would give it away.</summary>
+        public static VoiceSpeaker Create() => new GameObject("Proximity voice").AddComponent<VoiceSpeaker>();
 
         void Awake()
         {

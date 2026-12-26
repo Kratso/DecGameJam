@@ -102,19 +102,34 @@ namespace HumanosVsPalomas
             }
 
             playing.Value = true;
+            var humans = new System.Collections.Generic.List<PlazaAvatar>();
+            var starts = session.Crowd ? session.Crowd.Starts(Count - Pigeons) : null;
             for (int i = 0; i < order.Length; ++i)
             {
                 bool bird = i < Pigeons;
                 int index = bird ? i : i - Pigeons;
-                var pose = SpawnPose(session.Layout, bird, index);
+                var pose = !bird && starts != null && index < starts.Count ? starts[index] :
+                    SpawnPose(session.Layout, bird, index);
                 var avatar = Instantiate(bird ? session.Pigeon : session.Human, pose.position, pose.rotation);
                 if (bird)
                     avatar.GetComponent<PigeonMotor>().PerchAt(session.Perches[index]);
-                avatar.NetworkObject.SpawnAsPlayerObject(order[i], true);
+                if (bird)
+                {
+                    avatar.NetworkObject.SpawnAsPlayerObject(order[i], true);
+                    continue;
+                }
+                // NGO shows every player object to every client. An owned object stays between
+                // the host and its player, so nobody else can learn which pedestrian it moves.
+                ulong owner = order[i];
+                avatar.NetworkObject.CheckObjectVisibility = id => id == NetworkManager.ServerClientId || id == owner;
+                avatar.NetworkObject.SpawnWithOwnership(owner, true);
+                humans.Add(avatar);
             }
+            if (session.Crowd)
+                session.Street.OpenRound(session.Crowd, humans);
         }
 
-        // Four starts in El mercado. Spread the next two groups out along
+        // The roof starts, and a fallback for humans on a map without a crowd. Four starts in El mercado. Spread the next two groups out along
         // the street or roof edge while retaining each authored facing.
         internal static Pose SpawnPose(MarketLayout layout, bool bird, int index)
         {
@@ -133,6 +148,7 @@ namespace HumanosVsPalomas
             if (!IsServer || !Playing)
                 return;
             playing.Value = false;
+            session.Street.Close();
             foreach (var avatar in new System.Collections.Generic.List<PlazaAvatar>(session.Avatars.Values))
                 if (avatar && avatar.IsSpawned)
                     avatar.NetworkObject.Despawn();

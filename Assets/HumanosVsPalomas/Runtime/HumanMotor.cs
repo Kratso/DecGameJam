@@ -23,6 +23,7 @@ namespace HumanosVsPalomas
         Vector3 direction, velocity;
         bool running;
         float fall;
+        Transform worn;
 
         void Awake()
         {
@@ -36,6 +37,22 @@ namespace HumanosVsPalomas
             worldDirection.y = 0;
             direction = Vector3.ClampMagnitude(worldDirection, 1);
             running = run;
+        }
+
+        /// <summary>Moves and animates a separate visible body. This object keeps only the collider.</summary>
+        internal void Wear(Animator visible)
+        {
+            animator = visible;
+            worn = visible.transform;
+        }
+
+        /// <summary>Continues from a spot and a walking pace after somebody else moved the body.</summary>
+        internal void Resume(Vector3 position, Quaternion rotation, Vector3 pace)
+        {
+            transform.SetPositionAndRotation(position, rotation);
+            direction = Vector3.zero;
+            velocity = pace;
+            fall = 0;
         }
 
         /// <summary>Plays the jump in place. The clip lifts the body, so the collider stays on the ground.</summary>
@@ -73,6 +90,11 @@ namespace HumanosVsPalomas
                 ? speed / WalkClipSpeed
                 : 1 + Mathf.InverseLerp(WalkClipSpeed, RunClipSpeed, speed);
             animator.SetFloat(Speed, blend, 0.08f, dt);
+            if (worn)
+                // Neighbours stand on the pavement itself, without the controller's skin.
+                worn.SetPositionAndRotation(new Vector3(transform.position.x,
+                    PlazaPaths.Height(new Vector3(transform.position.x, 0, transform.position.z)),
+                    transform.position.z), transform.rotation);
         }
     }
 }

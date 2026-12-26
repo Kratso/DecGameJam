@@ -1,4 +1,4 @@
-"""Compare local market observations. Never join walkers by index or by local alias."""
+"""Check that both players see the host's street, and an empty plaza between rounds."""
 from collections import Counter
 import json
 import math
@@ -11,13 +11,15 @@ PROJECT = Path(__file__).resolve().parents[2]
 RECEIPTS = PROJECT / "Builds" / "market-a-requests"
 STAGES = (
     ("initial", "joined"),
-    ("spawned", "walked", "flying", "moved", "settled", "lobby"),
+    ("spawned", "walked", "flying", "moved", "settled", "street-errand", "lobby"),
     ("redrawn", "departure", "rejoined", "offline", "rehosted"),
     ("fresh-draw", "offline-again", "solo"),
 )
 EXPECTED = [(r, i, name) for r, group in enumerate(STAGES) for i, name in enumerate(group, 1)]
 BIRD = {"spawned": "Perch", "walked": "Perch", "flying": "Fly", "moved": "Ground",
-        "settled": "Ground", "redrawn": "Perch", "fresh-draw": "Perch"}
+        "settled": "Ground", "street-errand": "Perch", "redrawn": "Perch", "fresh-draw": "Perch"}
+STREET_CM = 3
+SOLO = {"initial", "offline", "offline-again", "solo"}  # The guest has also left by "departure".
 
 
 def remember(checkout, request):
@@ -77,8 +79,18 @@ def position_ok(body):
     return isinstance(cm, list) and len(cm) == 3 and all(type(n) is int for n in cm)
 
 
-def crowd_ok(row):
-    return (row["enabled"] is True and 36 <= row["target"] <= 46 and row["count"] > 0
+def solo(row, side):
+    return row["kind"] in SOLO or side == "guest" and row["kind"] == "departure"
+
+
+def crowd_ok(row, side):
+    """One local crowd in solo play, the host's in a round, and none for a guest or in the lobby."""
+    playing = row["kind"] in BIRD
+    if not (solo(row, side) or playing and side == "host"):
+        return row["enabled"] is False and row["count"] == 0 and not row["walkers"] and playing == bool(row["people"])
+    low = 24 if playing else 36  # One human starts these rounds. The solo preset stands for four.
+    return (row["enabled"] is True and low <= row["target"] <= low + 10 and row["count"] > 0
+            and playing == bool(row["people"])
             and all(map(position_ok, row["walkers"]))
             and len(row["histogram"]) == len({entry["look"] for entry in row["histogram"]})
             and len(row["walkers"]) == row["count"] == len({w["local"] for w in row["walkers"]})
@@ -89,10 +101,24 @@ def crowd_ok(row):
                     for line, capacity in zip(row["lines"], (4, 3, 2, 3))))
 
 
+def street(row):
+    return {(p["id"], p["gen"]): (p["look"], p["hold"]) for p in row["people"]}
+
+
+def street_error(a, b):
+    """The sampled host stands still, so nothing but rounding may differ."""
+    left, right = street(a), street(b)
+    if len(left) != len(a["people"]) or left != right:
+        return "public street", sorted(left.items() - right.items()), sorted(right.items() - left.items())
+    for x, y in zip(a["people"], b["people"]):
+        if not (position_ok(x) and position_ok(y)) or math.dist(x["cm"], y["cm"]) > STREET_CM:
+            return f"pedestrian {x['id']} position", x["cm"], y["cm"]
+
+
 def compare(host, guest, seed):
-    """Require the same applied session. Later crowd differences are measurements."""
+    """Require the same session and the same street at every checkpoint."""
     last = None
-    first = {}
+    farthest = people = 0
     drift = {}
     for i, expected in enumerate(EXPECTED):
         a = host[i] if i < len(host) else None
@@ -111,9 +137,7 @@ def compare(host, guest, seed):
             fail("actor or draw", bodies(a), bodies(b))
         if kind in BIRD:
             ids = [(actor, gen) for actor, gen, _, _ in bodies(a)]
-            if (ids != [("v1", 1), ("v2", 1)] or
-                    sorted((v["look"], v["mode"]) for v in a["avatars"]) !=
-                    [("Human01", "Pedestrian"), ("Paloma01", BIRD[kind])]):
+            if ids != [("v1", 1)] or [(v["look"], v["mode"]) for v in a["avatars"]] != [("Paloma01", BIRD[kind])]:
                 fail("wrong draw or motion", bodies(a), bodies(b))
         elif a["avatars"]:
             fail("surviving avatar", bodies(a), bodies(b))
@@ -125,16 +149,23 @@ def compare(host, guest, seed):
                 drift[x["actor"]] = round(distance, 2)
                 if distance > 25:
                     fail(f"{x['actor']} settled drift {distance:.1f} cm", x["cm"], y["cm"])
-        if not crowd_ok(a) or not crowd_ok(b):
+        if not crowd_ok(a, "host") or not crowd_ok(b, "guest"):
             fail("invalid crowd", (a["enabled"], a["count"]), (b["enabled"], b["count"]))
-        for field, x, y in differences(a, b):
-            if seed and i == 0:
+        # The host's own neighbours plus its one human are what everybody sees.
+        if kind in BIRD and len(a["people"]) != a["count"] + 1:
+            fail("published street", len(a["people"]), a["count"] + 1)
+        wrong = street_error(a, b)
+        if wrong:
+            fail(*wrong)
+        people = max(people, len(a["people"]))
+        farthest = max([farthest, *(math.dist(x["cm"], y["cm"]) for x, y in zip(a["people"], b["people"]))])
+        if seed and i == 0:
+            for field, x, y in differences(a, b):
                 fail("seeded initial " + field, x, y)
-            first.setdefault(field, {"stage": kind, "host": x, "guest": y, "last": last})
         last = expected
     if len(host) != len(EXPECTED) or len(guest) != len(EXPECTED):
         fail("extra checkpoint", len(host), len(guest))
-    return {"checkpoints": len(EXPECTED), "settledCm": drift, "firstDifferences": first}
+    return {"checkpoints": len(EXPECTED), "settledCm": drift, "people": people, "streetCm": round(farthest, 2)}
 
 
 def read(directory, side):
@@ -149,10 +180,7 @@ def check_pair(directory, metadata):
     host, guest = (read(directory, side) for side in ("host", "guest"))
     summary = compare(host, guest, metadata["seed"])
     print(f"Run {metadata['run']}, seed {metadata['seed']}, {summary['checkpoints']} checkpoints matched.")
-    print(f"Initial crowd host={host[0]['count']} guest={guest[0]['count']}")
-    for field, diff in summary["firstDifferences"].items():
-        print(f"First crowd {field} difference at {diff['stage']}: "
-              f"host={diff['host']}, guest={diff['guest']}, last match={diff['last']}")
+    print(f"Shared street of up to {summary['people']} pedestrians. Largest difference {summary['streetCm']} cm.")
     return summary
 
 

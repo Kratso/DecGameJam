@@ -128,7 +128,7 @@ def exercise(args):
         cut = False
         next_check = 0
         started = time.monotonic()
-        deadline = started + 160
+        deadline = started + 260
         while any(p.poll() is None for p in peers):
             if time.monotonic() > deadline or any(p.poll() not in (0, None) for p in peers):
                 break
@@ -180,6 +180,7 @@ def exercise(args):
         failed = False
         draws = []
         positions = []
+        shown = []
         retries = 0
         for i, peer in enumerate(peers):
             report = directory / f"{i}.log"
@@ -187,8 +188,9 @@ def exercise(args):
             records = [line for line in log.splitlines() if line.startswith("PLAZA ")]
             print(f"Process {i} (exit {peer.poll()})")
             if not args.baseline:
-                print(*records, sep="\n")
+                print(*(line for line in records if ":" not in line or not line.startswith("PLAZA street ")), sep="\n")
             retries += sum(line.startswith("PLAZA retry ") for line in records)
+            shown.append(streets(log))
             draws.append([line for line in records if line.startswith("PLAZA draw")])
             for line in records:
                 if line.startswith("PLAZA settled "):
@@ -212,8 +214,39 @@ def exercise(args):
         print(f"Maximum settled human position difference {drift:.1f} cm")
         if drift > 25:
             raise SystemExit("Human replicas diverged after stopping.")
+        stages, people, worst = compare_streets(shown)
+        print(f"Same street on {args.players} players at {stages} checkpoints. "
+              f"Up to {people} pedestrians, largest difference {worst:.1f} cm")
         if args.baseline:
             baseline.record_success(directory, metadata, summary, retries)
+
+
+def streets(log):
+    """Map each checkpoint to the published pedestrians: identity, look and pose, then position in cm."""
+    result = {}
+    for line in log.splitlines():
+        if line.startswith("PLAZA street ") and ":" in line:
+            _, _, stage, *people = line.split()
+            result[stage] = {name: tuple(map(int, at.split(","))) for name, at in (p.split(":") for p in people)}
+    return result
+
+
+def compare_streets(peers):
+    """Every peer must show the host's street. Return the number of checkpoints, people and the largest error."""
+    host = peers[0]
+    if not host or any(set(p) != set(host) for p in peers):
+        raise SystemExit("A player missed a street checkpoint.")
+    worst = 0
+    for i, peer in enumerate(peers[1:], 1):
+        for stage, people in host.items():
+            if people.keys() != peer[stage].keys():
+                raise SystemExit(f"Player {i} shows a different street at {stage}: "
+                                 f"host only {sorted(people.keys() - peer[stage].keys())}, "
+                                 f"guest only {sorted(peer[stage].keys() - people.keys())}")
+            worst = max([worst, *(math.dist(at, peer[stage][name]) for name, at in people.items())])
+    if worst > baseline.STREET_CM:
+        raise SystemExit(f"Pedestrians differ by up to {worst:.1f} cm.")
+    return len(host), max(map(len, host.values())), worst
 
 
 def stop(process):

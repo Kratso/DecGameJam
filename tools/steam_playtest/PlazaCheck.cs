@@ -17,7 +17,7 @@ namespace HumanosVsPalomas
         TeamTest game;
         PlazaSession session;
         UnityTransport transport;
-        int index, clients;
+        int index, clients, draws;
         string folder;
         MarketTrace trace;
         bool Host => index == 0;
@@ -30,7 +30,8 @@ namespace HumanosVsPalomas
         static void ConfigureCrowd()
         {
             var args = Environment.GetCommandLineArgs();
-            if (!args.Contains("-plazaCheck") || !args.Contains("-baseline")) return;
+            // A person playing solo keeps the preset. Only diagnostic runs can choose a seed.
+            if (!args.Contains("-plazaCheck")) return;
             int seed = Array.IndexOf(args, "-crowdSeed");
             if (seed >= 0)
                 Resources.Load<CrowdSettings>("PlazaCrowd").seed = int.Parse(args[seed + 1]);
@@ -61,9 +62,9 @@ namespace HumanosVsPalomas
             throw new InvalidOperationException(description);
         }
 
-        IEnumerator Until(Func<bool> ready, string condition)
+        IEnumerator Until(Func<bool> ready, string condition, float seconds = 30)
         {
-            float end = Now + 30;
+            float end = Now + seconds;
             while (!ready())
             {
                 Require(Now < end, $"timeout {condition}, {session.State} {session.Message}");
@@ -71,10 +72,36 @@ namespace HumanosVsPalomas
             }
         }
 
-        // Files only synchronize test stages. All gameplay and voice state travels over NGO.
+        // Files synchronize test stages. They also tell the guests which bodies are players, because the game
+        // never does. All gameplay and voice state travels over NGO.
         IEnumerator Barrier(string stage, bool sample = false)
         {
-            if (sample) trace?.Record(stage, session);
+            if (sample)
+            {
+                bool round = session.InRound;
+                if (round)
+                {
+                    // Stop time on the host alone. It keeps publishing, so every peer settles on one street.
+                    yield return Barrier(stage + "-ready");
+                    if (Host) Time.timeScale = 0;
+                    yield return new WaitForSecondsRealtime(1.2f);
+                    yield return Barrier(stage + "-still");
+                    Debug.Log($"PLAZA street {stage} " + string.Join(" ", session.Street.Bodies().Select(b =>
+                        $"{b.body.Id}.{b.body.Generation}.{b.body.Look}.{(int)b.body.Hold}:" +
+                        $"{Mathf.RoundToInt(b.transform.position.x * 100)},{Mathf.RoundToInt(b.transform.position.z * 100)}")));
+                }
+                else if (session.Online)
+                    Require(session.Street.Count == 0 && !session.Crowd.Running && session.Crowd.People.Count == 0 &&
+                        !GameObject.Find("Street"), "empty plaza between rounds");
+                else
+                    Require(session.Crowd.Running && session.Crowd.People.Count > 0, "solo crowd");
+                trace?.Record(stage, session);
+                if (round)
+                {
+                    yield return Barrier(stage + "-sampled");
+                    Time.timeScale = 1;
+                }
+            }
             File.WriteAllText(FileFor(stage, index), "");
             yield return Until(() => Enumerable.Range(0, clients).All(i => File.Exists(FileFor(stage, i))), stage);
         }
@@ -132,11 +159,11 @@ namespace HumanosVsPalomas
             if (trace != null) yield return new WaitForSecondsRealtime(.65f);
             // Compare settled coordinates in the verifier before the host
             // teleports anyone for the voice exercise. No peer reads the logs.
-            var final = session.Avatars.OrderBy(p => p.Key).Where(p => !p.Value.IsPigeon)
-                .Select(p => p.Value.transform.position)
+            var final = Humans().Select(t => t.position)
                 .Select(p => $"{Mathf.RoundToInt(p.x * 100)},{Mathf.RoundToInt(p.z * 100)}");
             Debug.Log("PLAZA settled " + string.Join(" ", final));
             yield return Barrier("settled", true);
+            yield return LeaveAndReturn();
             yield return Voice();
             yield return Barrier("voice");
             if (Host) session.Room.ReturnToLobby();
@@ -243,7 +270,7 @@ namespace HumanosVsPalomas
                 session.Voice.SendFrame(tone);
                 yield return new WaitForSecondsRealtime(.018f);
             }
-            Require(session.Avatars.Keys.Any(session.Voice.Hearing), "active voice before loss");
+            Require(Peers().Any(session.Voice.Hearing), "active voice before loss");
             // When all peers reach this barrier the UDP runner cuts both
             // directions. Nobody sends a disconnect or requests a normal leave.
             yield return Barrier("partition");
@@ -282,8 +309,20 @@ namespace HumanosVsPalomas
 
         IEnumerator Spawned(int pigeons)
         {
-            yield return Until(() => session.InRound && game.Player && session.Avatars.Count == clients, "draw");
-            Require(session.Avatars.Values.Count(a => a.IsPigeon) == pigeons, "wrong team count");
+            yield return Until(() => session.InRound && game.Player && session.Street.Count > 0 &&
+                session.Avatars.Values.Count(a => a.IsPigeon) == pigeons, "draw");
+            // A guest holds the birds and itself. It has no object, owner or count for any other human.
+            Require(session.Avatars.Count == (Host ? clients : pigeons + (Mine.IsPigeon ? 0 : 1)) &&
+                session.Manager.SpawnManager.SpawnedObjects.Count == session.Avatars.Count + 1, "private human control");
+            if (Host)
+            {
+                Require(session.Street.Count >= 20 + 5 * (clients - pigeons), "population");
+                TellHumans();
+            }
+            yield return Barrier("told" + ++draws);
+            Require(Humans().Length == clients - pigeons, "every human is a pedestrian");
+            Require(Mine.IsPigeon || Mine.Shown && !Mine.GetComponentsInChildren<Renderer>().Any(r => r.enabled),
+                "player sees the public body");
             Require(Mine.gameObject == game.Player && Mine.IsOwner, "camera target");
             yield return Until(() => session.Avatars.Values.Where(a => a.IsPigeon)
                 .Select(a => a.ReservedPerch).Where(p => p).Distinct().Count() == pigeons, "unique roof spots");
@@ -300,29 +339,102 @@ namespace HumanosVsPalomas
             if (trace != null)
             {
                 Require(FindObjectsByType<PlazaRoom>().Length == 1 &&
-                    FindObjectsByType<PlazaAvatar>().Length == clients &&
+                    FindObjectsByType<PlazaAvatar>().Length == session.Avatars.Count &&
                     session.Avatars.Values.Count(a => a.IsOwner) == 1, "unique room, avatars and local binding");
                 trace.Draw(session);
             }
             game.PauseControls();
-            string roles = string.Join(",", session.Avatars.OrderBy(p => p.Key)
-                .Select(p => $"{p.Key}={(p.Value.IsPigeon ? "P" : "H")}"));
-            Debug.Log($"PLAZA draw objects={session.Manager.SpawnManager.SpawnedObjects.Count} roles={roles}");
+            string birds = string.Join(",", session.Avatars.Where(p => p.Value.IsPigeon).Select(p => p.Key).OrderBy(k => k));
+            Debug.Log($"PLAZA draw round={session.Street.Round} birds={birds}");
+        }
+
+        // Written by the host for the test alone, in client order.
+        void TellHumans()
+        {
+            var ids = session.Avatars.Where(p => !p.Value.IsPigeon).OrderBy(p => p.Key)
+                .Select(p => session.Street.Bodies().Single(b => b.transform == p.Value.Shown).body);
+            File.WriteAllText(Path.Combine(folder, "humans"), string.Join(" ", ids.Select(b => $"{b.Id}.{b.Generation}")));
+        }
+
+        Transform[] Humans() => File.ReadAllText(Path.Combine(folder, "humans")).Split(' ')
+            .Select(id => id.Split('.').Select(byte.Parse).ToArray())
+            .Select(id => session.Street.Find(id[0], id[1])).Where(t => t).ToArray();
+
+        IEnumerator LeaveAndReturn()
+        {
+            // The others stand by the north stalls. The first human leaves by the south street.
+            Arrange(false);
+            var before = File.ReadAllText(Path.Combine(folder, "humans"));
+            ulong traveller = Enumerable.Range(0, clients).Select(i => (ulong)i)
+                .FirstOrDefault(id => session.Avatars.TryGetValue(id, out var a) && !a.IsPigeon);
+            if (Host)
+            {
+                var controller = session.Avatars[traveller].GetComponent<CharacterController>();
+                controller.enabled = false;
+                controller.transform.position = new Vector3(0, 0, -31.5f);
+                controller.enabled = true;
+                File.WriteAllText(Path.Combine(folder, "traveller"), traveller.ToString());
+            }
+            yield return new WaitForSecondsRealtime(.8f);
+            yield return Barrier("at-street");
+            var old = Humans()[0];
+            bool me = Me == ulong.Parse(File.ReadAllText(Path.Combine(folder, "traveller")));
+            Require(old && PlazaCrowd.StreetAt(old.position) == 1, "street opening");
+            if (me)
+            {
+                Require(Mine.ToDo == PlazaAvatar.Tasks.Street && Mine.Done == 0 && Mine.CanLeave, "street errand offered");
+                // A bird or a neighbour can be in the way. A person would try again too.
+                float end = Now + 60;
+                bool away = false;
+                while (Mine.Done == 0)
+                {
+                    Require(Now < end, $"street errand {Mine.Outing.Stage} {Mine.Outing.Note}");
+                    if (Mine.CanLeave) Mine.ActRpc(PlazaAvatar.Action.Street, default);
+                    if (Mine.Away)
+                    {
+                        away = true;
+                        Require(!Mine.Shown || !Host, "body left behind");
+                    }
+                    yield return null;
+                }
+                yield return Until(() => Mine.Shown, "new body");
+                Require(away && Mine.Outing.Stage == PlazaAvatar.Stage.None && !Mine.CanLeave &&
+                    PlazaCrowd.Inside(Mine.Shown.position), "control after the return");
+                var from = Mine.Shown.position;
+                float until = Now + 1.2f;
+                while (Now < until)
+                {
+                    Mine.Drive(-from.normalized, 0, false);
+                    yield return null;
+                }
+                Mine.StopInput();
+                yield return new WaitForSecondsRealtime(.3f);
+                Require(Vector3.Distance(from, Mine.Shown.position) > .3f, "walk after the return");
+                File.WriteAllText(FileFor("returned", 0), "");
+            }
+            else
+                yield return Until(() => File.Exists(FileFor("returned", 0)), "a traveller", 75);
+            if (Host) TellHumans();
+            yield return new WaitForSecondsRealtime(.4f);
+            yield return Barrier("street-errand", true);
+            var after = File.ReadAllText(Path.Combine(folder, "humans"));
+            Require(before.Split(' ')[0] != after.Split(' ')[0] && !old && Humans().Length == clients - 1,
+                "a new pedestrian for the same player");
+            Debug.Log("PLAZA street errand completed");
         }
 
         IEnumerator Walk()
         {
-            var human = session.Avatars.Values.Single(a => !a.IsPigeon);
-            var t = human.transform;
+            var t = Humans().Single();
             var start = t.position;
             var direction = t.forward;
             float until = Now + 1;
             while (Now < until)
             {
-                if (human.IsOwner) human.Drive(direction, 0, false);
+                if (!Mine.IsPigeon) Mine.Drive(direction, 0, false);
                 yield return null;
             }
-            if (human.IsOwner) human.StopInput();
+            if (!Mine.IsPigeon) Mine.StopInput();
             yield return Barrier("walk-stop");
             yield return new WaitForSecondsRealtime(.55f);
             var stopped = t.position;
@@ -335,23 +447,20 @@ namespace HumanosVsPalomas
 
         IEnumerator Move()
         {
-            var initial = session.Avatars.ToDictionary(p => p.Key, p => p.Value.transform.position);
-            var direction = Mine.transform.forward;
-            if (Mine.IsPigeon) Mine.ActRpc(PlazaAvatar.Action.Jump, default);
-            bool jumped = false;
-            var sawJump = new HashSet<ulong>();
+            var bird = session.Avatars.Values.Single(a => a.IsPigeon);
+            var movers = Humans().Append(bird.transform).ToArray();
+            var initial = movers.Select(t => t.position).ToArray();
+            var direction = Mine.Shown.forward;
+            // A human's jump would give them away. The host must ignore it.
+            Mine.ActRpc(PlazaAvatar.Action.Jump, default);
+            int jump = Animator.StringToHash("Jump");
             float start = Now;
             while (Now - start < 2)
             {
                 Mine.Drive(direction, Mine.IsPigeon ? .4f : 0, true);
-                if (!Mine.IsPigeon && !jumped && Now - start > .6f)
-                {
-                    Mine.ActRpc(PlazaAvatar.Action.Jump, default);
-                    jumped = true;
-                }
-                foreach (var p in session.Avatars)
-                    if (!p.Value.IsPigeon && p.Value.GetComponent<Animator>().GetCurrentAnimatorStateInfo(0).shortNameHash ==
-                        Animator.StringToHash("Jump")) sawJump.Add(p.Key);
+                foreach (var t in movers)
+                    Require(t == bird.transform || t.GetComponent<Animator>().GetCurrentAnimatorStateInfo(0)
+                        .shortNameHash != jump, "human jumped online");
                 yield return null;
             }
             Mine.StopInput();
@@ -369,14 +478,12 @@ namespace HumanosVsPalomas
             }
             else
                 yield return new WaitForSecondsRealtime(.55f);
-            float shortest = session.Avatars.Min(p => Vector3.Distance(initial[p.Key], p.Value.transform.position));
-            var bird = session.Avatars.Values.Single(a => a.IsPigeon);
-            string movements = string.Join(", ", session.Avatars.Select(p =>
-                $"{p.Key} moved {Vector3.Distance(initial[p.Key], p.Value.transform.position):F2}"));
+            var distances = movers.Select((t, i) => Vector3.Distance(initial[i], t.position)).ToArray();
+            float shortest = distances.Min();
+            string movements = string.Join(", ", distances.Select(d => d.ToString("F2")));
             Debug.Log($"PLAZA distances {movements}");
             Require(shortest > 1 && bird.GetComponent<PigeonMotor>().Current == PigeonMotor.Mode.Fly,
                 $"movement {movements} bird {bird.GetComponent<PigeonMotor>().Current}");
-            Require(sawJump.Count == clients - 1, $"jump clips {sawJump.Count}");
             Require(bird.GetComponent<Animator>().GetBool("Airborne"), "wing animation");
             yield return Barrier("flying", true);
             if (Mine.IsPigeon)
@@ -397,7 +504,7 @@ namespace HumanosVsPalomas
                 yield return null;
             }
             if (Mine.IsPigeon) Mine.StopInput();
-            Debug.Log($"PLAZA motion moved={clients} minimum={shortest:F2} jumps={sawJump.Count} dive=True recovery=True landed=True");
+            Debug.Log($"PLAZA motion moved={clients} minimum={shortest:F2} dive=True recovery=True landed=True");
         }
 
         void Arrange(bool far)
@@ -424,34 +531,37 @@ namespace HumanosVsPalomas
 
         IEnumerator InvalidVoice(float[] tone)
         {
-            // A valid mono frame falsely attributed to someone else, a short
-            // message, an oversized message and a frame with the wrong duration.
+            // A valid mono frame that names another speaker, a short message, an
+            // oversized message and a frame with the wrong duration.
             if (index == 1)
             {
-                var other = session.Avatars.Values.FirstOrDefault(a => !a.IsOwner && a.OwnerClientId != 0);
                 using var encoder = new Opus.Encoder();
                 var packet = new byte[Opus.MaxBytes];
                 int size = encoder.Encode(tone, packet);
                 for (int i = 0; i < 4; ++i)
                 {
                     using var writer = new FastBufferWriter(200, Allocator.Temp);
-                    writer.WriteValueSafe(i == 0 ? (other ? other : session.Avatars[0]).NetworkObjectId : Mine.NetworkObjectId);
-                    if (i != 1) writer.WriteValueSafe((ushort)1);
+                    if (i == 0) writer.WriteValueSafe(0ul);
+                    if (i == 1) writer.WriteByteSafe(1);
+                    else writer.WriteValueSafe((ushort)1);
                     if (i == 0) writer.WriteBytesSafe(packet, size);
                     if (i == 2) writer.WriteBytesSafe(new byte[Opus.MaxBytes + 1], Opus.MaxBytes + 1);
                     if (i == 3) writer.WriteByteSafe(0x80);
-                    session.Manager.CustomMessagingManager.SendNamedMessage("hvp.voice.v1", 0, writer, NetworkDelivery.ReliableSequenced);
+                    session.Manager.CustomMessagingManager.SendNamedMessage(ProximityVoice.Channel, 0, writer, NetworkDelivery.ReliableSequenced);
                 }
             }
             float end = Now + .65f;
             while (Now < end)
             {
-                Require(!session.Avatars.Keys.Any(session.Voice.Hearing), "unexpected voice from invalid message");
+                Require(!Peers().Any(session.Voice.Hearing), "unexpected voice from invalid message");
                 yield return null;
             }
             yield return Barrier("invalid");
             Debug.Log("PLAZA invalid voice silent");
         }
+
+        ulong[] Peers() => Enumerable.Range(0, session.Room.Count).Select(i => session.Room[i].ClientId)
+            .Where(id => id != Me).ToArray();
 
         static float[] Tone()
         {
@@ -466,7 +576,7 @@ namespace HumanosVsPalomas
             Arrange(false);
             yield return new WaitForSecondsRealtime(.65f);
             yield return Barrier("near");
-            var peers = session.Avatars.Keys.Where(id => id != Me).ToArray();
+            var peers = Peers();
             var bird = session.Avatars.Values.Single(a => a.IsPigeon);
             var motor = bird.GetComponent<PigeonMotor>();
             yield return Until(() => motor.Current == PigeonMotor.Mode.Perch, "arrived on roof");

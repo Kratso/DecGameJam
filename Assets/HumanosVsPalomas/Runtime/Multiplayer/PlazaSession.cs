@@ -9,10 +9,13 @@ namespace HumanosVsPalomas
     {
         public const int Capacity = 12;
         public const uint TickRate = 30;
-        public const ushort Protocol = 1;
+        public const ushort Protocol = 2;
         public enum Phase { Offline, Opening, Connecting, Connected, Leaving }
 
+        /// <summary>By client. The host has everybody. A guest has the birds and its own human.</summary>
         public readonly Dictionary<ulong, PlazaAvatar> Avatars = new();
+        public PlazaStreet Street { get; private set; }
+        public PlazaCrowd Crowd { get; private set; }
         public MarketLayout Layout { get; private set; }
         public PlazaAvatar Human { get; private set; }
         public PlazaAvatar Pigeon { get; private set; }
@@ -43,6 +46,8 @@ namespace HumanosVsPalomas
             Steam.MemberLeft += id => sockets?.MemberLeft(id);
             Steam.Invitation += Invitation;
             Voice = new ProximityVoice(this);
+            Street = new PlazaStreet(this);
+            Crowd = layout.GetComponent<PlazaCrowd>();
 
             if (SteamLobby.TryInvite(Environment.GetCommandLineArgs(), out ulong invite))
                 Invitation(invite);
@@ -79,9 +84,14 @@ namespace HumanosVsPalomas
                 Message = "Leave this lobby before accepting another invite.";
         }
 
+        // A diagnostic build can run a second session beside the player's. Solo play belongs to the first.
+        bool Primary => game && game.Session == this;
+
         void Open(string text)
         {
             Message = text;
+            if (Primary && Crowd)
+                Crowd.Close();
             game.EndLocalPlay();
             Application.runInBackground = true;
             State = Phase.Opening;
@@ -140,6 +150,7 @@ namespace HumanosVsPalomas
             if (host)
                 Instantiate(roomPrefab).GetComponent<NetworkObject>().Spawn(true);
             Voice.Begin();
+            Street.Begin();
         }
 
         // Give each rooftop start its own return point. Only the additional
@@ -195,22 +206,31 @@ namespace HumanosVsPalomas
 
         internal void AddAvatar(PlazaAvatar avatar)
         {
-            Avatars.Add(avatar.OwnerClientId, avatar);
+            Avatars.Add(avatar.Player, avatar);
             if (avatar.IsOwner)
                 game.PlayOnline(avatar);
         }
 
         internal void RemoveAvatar(PlazaAvatar avatar)
         {
-            Avatars.Remove(avatar.OwnerClientId);
-            Voice.RemoveAvatar(avatar.OwnerClientId);
+            Avatars.Remove(avatar.Player);
+            Voice.RemoveAvatar(avatar.Player);
             if (game && game.Player == avatar.gameObject)
                 game.EndLocalPlay();
         }
 
+        internal void Follow(PlazaAvatar avatar, Transform body)
+        {
+            if (game && game.Player == avatar.gameObject)
+                game.Follow(body);
+        }
+
+        void LateUpdate() => Street?.Pose();
+
         void Update()
         {
             Steam.Tick();
+            Street.Tick();
             if (State == Phase.Connecting && Room && Manager.IsConnectedClient)
             {
                 State = Phase.Connected;
@@ -225,6 +245,8 @@ namespace HumanosVsPalomas
                 Room = null;
                 State = Phase.Offline;
                 Application.runInBackground = background;
+                if (Primary && Crowd)
+                    Crowd.Open();
             }
             if (!game)
                 return;
@@ -257,6 +279,7 @@ namespace HumanosVsPalomas
                 return;
             State = Phase.Leaving;
             Voice.End();
+            Street.End();
             if (game)
                 game.EndLocalPlay();
             if (Manager && Manager.IsListening && !Manager.ShutdownInProgress)
@@ -266,6 +289,7 @@ namespace HumanosVsPalomas
         void OnDestroy()
         {
             Voice?.End();
+            Street?.End();
             if (Manager)
             {
                 Manager.OnClientStopped -= Stopped;

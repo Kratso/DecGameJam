@@ -3,11 +3,21 @@ using UnityEngine;
 
 namespace HumanosVsPalomas
 {
-    // CharacterControllers simulate on the host. A guest owns only the input
-    // RPCs and its camera. NetworkTransform and NetworkAnimator present the result.
+    // CharacterControllers simulate on the host. A guest owns only the input RPCs and its camera.
+    // NetworkTransform and NetworkAnimator present the birds. A human's object exists only on the host and
+    // for its player, and stays invisible. Everybody sees the human through PlazaStreet, like any neighbour.
     internal sealed class PlazaAvatar : NetworkBehaviour
     {
-        internal enum Action : byte { Jump, Perch, Dive }
+        internal enum Action : byte { Jump, Perch, Dive, Street }
+        internal enum Stage : byte { None, Leaving, Away, Returning }
+        internal enum Note : byte { None, Watched, Blocked }
+        // The player's private list. Other errands need their own player actions first.
+        [System.Flags] internal enum Tasks : byte { None, Street = 1 }
+
+        // Seconds out of sight, before any street will do, between two trips and after a failed one.
+        const float ShortestAway = 5, LongestAway = 10, AnyStreet = 5, Rest = 45, Retry = 3;
+        // Somebody can stand in the way for as long as they like. Give the player back their legs.
+        const float LongestWalk = 25;
 
         // Hold the most recent direction for at most six network ticks.
         const float InputTimeout = 6f / PlazaSession.TickRate;
@@ -27,14 +37,57 @@ namespace HumanosVsPalomas
             }
         }
 
+        // How a trip out of the plaza is going. Until is the return or the end of the rest, in server time.
+        internal struct Trip : INetworkSerializable
+        {
+            public Stage Stage;
+            public Note Note;
+            public float Until;
+
+            public void NetworkSerialize<T>(BufferSerializer<T> s) where T : IReaderWriter
+            {
+                s.SerializeValue(ref Stage);
+                s.SerializeValue(ref Note);
+                s.SerializeValue(ref Until);
+            }
+        }
+
+        static NetworkVariable<T> Private<T>() => new(default, NetworkVariableReadPermission.Owner);
+
         readonly NetworkVariable<Flight> flight = new();
+        // Nobody else receives a human's object at all. The permission is a second lock.
+        readonly NetworkVariable<ushort> actor = Private<ushort>();
+        readonly NetworkVariable<Trip> trip = Private<Trip>();
+        readonly NetworkVariable<Tasks> tasks = Private<Tasks>(), done = Private<Tasks>();
         PlazaSession session;
         HumanMotor human;
         PigeonMotor bird;
         Animator animator;
         float nextSend, expires = float.PositiveInfinity;
         ushort sent, received;
+        PlazaCrowd crowd;
+        Walker guide;
+        int leftBy;
+        bool credit, following;
+        float walking;
         public bool IsPigeon => bird;
+        // NGO can hand an object to the host before it despawns after a disconnect.
+        internal ulong Player { get; private set; }
+        /// <summary>The visible body on the host. It keeps its look for the whole round.</summary>
+        internal GameObject Body { get; private set; }
+        internal int Look { get; private set; }
+        internal Trip Outing => trip.Value;
+        internal Tasks ToDo => tasks.Value;
+        internal Tasks Done => done.Value;
+        internal bool Away => trip.Value.Stage == Stage.Away;
+        internal float Left => trip.Value.Until - (float)NetworkManager.ServerTime.Time;
+        internal Vector3 Ear => transform.position + Vector3.up * (bird ? .25f : 1.5f);
+        /// <summary>What this computer shows for the player, or null while they are away.</summary>
+        internal Transform Shown => bird ? transform : !IsServer ?
+            session.Street.Find((byte)actor.Value, (byte)(actor.Value >> 8)) :
+            Body && Body.activeSelf ? Body.transform : null;
+        internal bool CanLeave => human && trip.Value.Stage == Stage.None && Left <= 0 && Shown &&
+            PlazaCrowd.StreetAt(Shown.position) >= 0;
         internal Transform ReservedPerch => bird ? bird.Perch : null;
         internal Transform NearestPerch() => PigeonControls.NearestPerch(bird, session.Perches, session);
 
@@ -45,11 +98,13 @@ namespace HumanosVsPalomas
             bird = GetComponent<PigeonMotor>();
             animator = GetComponent<Animator>();
             animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+            Player = OwnerClientId;
             if (!IsServer)
             {
                 if (human) human.enabled = false;
                 if (bird) bird.enabled = false;
                 GetComponent<CharacterController>().enabled = false;
+                if (human) HideSeat();
             }
             if (bird)
             {
@@ -69,6 +124,126 @@ namespace HumanosVsPalomas
             flight.OnValueChanged -= DisplayFlight;
             if (session)
                 session.RemoveAvatar(this);
+        }
+
+        void HideSeat()
+        {
+            foreach (var part in GetComponentsInChildren<Renderer>(true))
+                part.enabled = false;
+        }
+
+        /// <summary>Puts the player into a neighbour's body on the host.</summary>
+        internal void Dress(PlazaCrowd plaza, int look, Transform parent)
+        {
+            crowd = plaza;
+            Look = look;
+            var p = transform.position;
+            p.y = 0;
+            Body = Instantiate(plaza.Cast[look], p + Vector3.up * PlazaPaths.Height(p), transform.rotation, parent);
+            Body.name = "Pedestrian";
+            // Aim and camera sweeps pass through neighbours. They must pass through players too.
+            Body.layer = gameObject.layer = 2;
+            HideSeat();
+            human.Wear(Body.GetComponent<Animator>());
+            tasks.Value = Tasks.Street;
+        }
+
+        /// <summary>The round is over. PlazaStreet destroys the body.</summary>
+        internal void Undress()
+        {
+            if (!Body)
+                return;
+            human.enabled = false;
+            Body = null;
+            guide = null;
+        }
+
+        internal void Bind(byte id, byte generation) => actor.Value = (ushort)(id | generation << 8);
+
+        void Update()
+        {
+            if (!IsSpawned || !human)
+                return;
+            if (IsServer && Body && Time.deltaTime > 0)
+                Travel();
+            if (!IsOwner)
+                return;
+            // Hold the last view while the body is out of the plaza or still on its way here.
+            var shown = Shown;
+            if (shown || following)
+                session.Follow(this, shown);
+            following |= shown;
+        }
+
+        void Set(Stage stage, float seconds = 0, Note note = Note.None) => trip.Value = new Trip
+        {
+            Stage = stage, Note = note, Until = (float)NetworkManager.ServerTime.Time + seconds
+        };
+
+        void LeaveByStreet()
+        {
+            if (!Body || trip.Value.Stage != Stage.None || Left > 0)
+                return;
+            var at = transform.position;
+            at.y = 0;
+            leftBy = PlazaCrowd.StreetAt(at);
+            if (leftBy < 0)
+                return;
+            guide = crowd.LeadOut(Body, Look, at);
+            if (guide == null)
+            {
+                Set(Stage.None, 0, Note.Blocked);
+                return;
+            }
+            GetComponent<CharacterController>().enabled = human.enabled = false;
+            walking = 0;
+            credit = true;
+            Set(Stage.Leaving);
+        }
+
+        // The same walk, exits and entrances as a neighbour, one leg at a time.
+        void Travel()
+        {
+            var stage = trip.Value.Stage;
+            if (stage == Stage.None)
+                return;
+            if (stage == Stage.Away)
+            {
+                if (Left > 0)
+                    return;
+                guide = crowd.LeadIn(Body, Look, leftBy, Left < -AnyStreet);
+                if (guide == null)
+                    return;
+                walking = 0;
+                Set(Stage.Returning);
+            }
+            transform.SetPositionAndRotation(Body.transform.position, Body.transform.rotation);
+            walking += Time.deltaTime;
+            if (stage == Stage.Leaving && (guide.AtExit || walking > LongestWalk))
+            {
+                if (guide.AtExit && !crowd.Seen(guide.Position, this))
+                {
+                    crowd.Release(guide);
+                    guide = null;
+                    Body.SetActive(false);
+                    Set(Stage.Away, Random.Range(ShortestAway, LongestAway));
+                    return;
+                }
+                credit = false;
+                Set(Stage.Returning, 0, guide.AtExit ? Note.Watched : Note.Blocked);
+                crowd.TurnBack(guide);
+            }
+            else if (stage == Stage.Returning && (PlazaCrowd.Inside(guide.Position) || guide.State != Activity.Walking))
+            {
+                var pace = guide.Velocity;
+                crowd.Release(guide);
+                guide = null;
+                human.Resume(transform.position, transform.rotation, pace);
+                GetComponent<CharacterController>().enabled = human.enabled = true;
+                if (credit)
+                    done.Value |= Tasks.Street;
+                Set(Stage.None, credit ? Rest : Retry, trip.Value.Note);
+            }
         }
 
         void LateUpdate()
@@ -183,9 +358,12 @@ namespace HumanosVsPalomas
                 return;
             switch (action)
             {
-                case Action.Jump:
-                    if (human) human.Jump();
-                    else bird.TakeOff();
+                // Neighbours never jump. Online, neither do the people hiding among them.
+                case Action.Jump when bird:
+                    bird.TakeOff();
+                    break;
+                case Action.Street when human:
+                    LeaveByStreet();
                     break;
                 case Action.Perch when bird:
                     // Reserve the point as soon as the approach starts.

@@ -105,6 +105,9 @@ namespace HumanosVsPalomas
         internal void PlayOnline(PlazaAvatar avatar) =>
             Attach(avatar.gameObject, avatar.IsPigeon ? Team.Paloma : Team.Human);
 
+        /// <summary>Points the camera at the body everybody sees. Null holds the last view.</summary>
+        internal void Follow(Transform body) => view.Retarget(body);
+
         void Attach(GameObject character, Team team)
         {
             player = character;

@@ -9,13 +9,14 @@ namespace HumanosVsPalomas
         const float Radius = 0.15f;
 
         Transform target;
+        Vector3 last;
         Pose overview;
         bool orthographic;
         float fieldOfView, near;
         float height, distance, reach, yaw, pitch;
 
         public float Yaw => yaw;
-        public Vector3 Pivot => target.position + Vector3.up * height;
+        public Vector3 Pivot => (target ? target.position : last) + Vector3.up * height;
 
         void Awake()
         {
@@ -51,6 +52,9 @@ namespace HumanosVsPalomas
             pitch = 15;
         }
 
+        /// <summary>Moves the orbit to another body without turning the view. Null holds the last view.</summary>
+        internal void Retarget(Transform character) => target = character;
+
         public void Look(float yawDelta, float pitchDelta)
         {
             yaw = Mathf.Repeat(yaw + yawDelta, 360);
@@ -65,6 +69,7 @@ namespace HumanosVsPalomas
         {
             if (!target)
                 return;
+            last = target.position;
             var rotation = Quaternion.Euler(pitch, yaw, 0);
             var back = rotation * Vector3.back;
             float free = Sweep.Cast(target, Pivot, Radius, back, distance, out var hit) ? hit.distance : distance;

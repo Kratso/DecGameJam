@@ -18,6 +18,7 @@ namespace HumanosVsPalomas
         int corner;
 
         public Vector3 Position { get; private set; }
+        public Vector3 Velocity => velocity;
 
         public bool PlansToStop(Vector3 point, float radius) =>
             State == Activity.Walking && (readNext || Destination == Errand.Stroll) && (goal - point).sqrMagnitude < radius * radius;
@@ -32,13 +33,18 @@ namespace HumanosVsPalomas
             return Quaternion.Angle(t.rotation, target) < 1;
         }
 
+        // Same walk and run clip speeds as the player. A hold in traffic settles back to idle.
+        internal static void Stride(Animator animator, float actual, float dt)
+        {
+            float blend = actual < .93f ? actual / .93f : 1 + Mathf.InverseLerp(.93f, 2.85f, actual);
+            animator.SetFloat(Speed, blend, .08f, dt);
+        }
+
         void Animate(Vector3 start, float dt)
         {
             velocity = (Position - start) / dt;
-            // Same walk and run clip speeds as the player. A hold in traffic settles back to idle.
             float actual = velocity.magnitude;
-            float blend = actual < .93f ? actual / .93f : 1 + Mathf.InverseLerp(.93f, 2.85f, actual);
-            animator.SetFloat(Speed, blend, .08f, dt);
+            Stride(animator, actual, dt);
             if (actual > 0)
                 Actor.transform.position = Position + Vector3.up * PlazaPaths.Height(Position);
         }
