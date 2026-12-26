@@ -127,6 +127,9 @@ namespace HumanosVsPalomas
             if (trace != null) yield return Walk();
             yield return Move();
             yield return Barrier("moved", true);
+            // The landing mode can arrive before NetworkTransform finishes interpolating.
+            // Keep the immediate pose above, then measure both replicas at rest.
+            if (trace != null) yield return new WaitForSecondsRealtime(.65f);
             // Compare settled coordinates in the verifier before the host
             // teleports anyone for the voice exercise. No peer reads the logs.
             var final = session.Avatars.OrderBy(p => p.Key).Where(p => !p.Value.IsPigeon)
@@ -288,6 +291,9 @@ namespace HumanosVsPalomas
             {
                 var controls = avatar.GetComponent<HumanControls>() || avatar.GetComponent<PigeonControls>();
                 Require(controls == avatar.IsOwner, "remote input enabled");
+                if (trace != null)
+                    Require(avatar.GetComponent<CharacterController>().enabled == (Host && !avatar.IsPigeon),
+                        "controller authority at spawn");
                 Require((avatar.IsPigeon ? (Behaviour)avatar.GetComponent<PigeonMotor>() :
                     avatar.GetComponent<HumanMotor>()).enabled == Host, "motor authority");
             }
@@ -296,9 +302,6 @@ namespace HumanosVsPalomas
                 Require(FindObjectsByType<PlazaRoom>().Length == 1 &&
                     FindObjectsByType<PlazaAvatar>().Length == clients &&
                     session.Avatars.Values.Count(a => a.IsOwner) == 1, "unique room, avatars and local binding");
-                Require(session.Avatars.Values.All(a => !a.GetComponent<CharacterController>().enabled ||
-                    Host) && session.Avatars.Values.Single(a => !a.IsPigeon)
-                    .GetComponent<CharacterController>().enabled == Host, "controller authority");
                 trace.Draw(session);
             }
             game.PauseControls();
