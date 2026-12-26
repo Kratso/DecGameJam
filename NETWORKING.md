@@ -129,3 +129,47 @@ For API verification, see the installed NGO package's
 Steamworks.NET declares its socket and lobby calls in
 `Runtime/autogen/isteamnetworkingsockets.cs` and `Runtime/autogen/isteammatchmaking.cs`.
 See [the playtest plan](docs/features/steam-multiplayer.md) for reproduction.
+
+## Verification record
+
+Unity 6000.6.7f1, commit `41d47d65b65d1176d30e8d51f05aece2193a944d`.
+The shared queue reported snapshot `8ba35b3ef0` for the regular player.
+
+| Request | Result |
+| --- | --- |
+| 112 | 12/12 Edit Mode tests, including native Opus, packet loss, panning, input validation and prefab references |
+| 113 | 5/5 Play Mode tests, including 22 start poses, busy roofs, microphone state with a fake device, solo play and rehosting |
+| 114 | Windows x64 player built, opened the scene and exited normally at 1280 × 720 without an App ID file and 1600 × 900 with a development ID |
+| 115 | Private Steam check, snapshot `33d18b7c4c`, one account and two managers in the same process |
+| 116 | Standalone group check, snapshot `82a6c892db`, 2 direct players and 3 and 12 players via the UDP impairment tool |
+
+The two-player run reported `isConnectedClient=True localClientId=0` and
+`isConnectedClient=True localClientId=1`. Both logs showed
+`roles=0=H,1=P` followed by `roles=0=P,1=H`. After the guest left and
+rejoined, it had client ID 2. Initial RTT was 44 ms. With three players
+and impairment it was 149 and 133 ms at the host.
+
+All 12 players also completed a run with 35–85 ms one-way delay and 1,152
+dropped datagrams. The host saw 11 jumps, flight, dive, recovery, landing
+and a return to a roof. The pigeon received 11 nearby voices, zero when
+muted, 10 after muting one peer and zero when distant. Forged and malformed
+messages were silent. Both team draws agreed, the guest rejoined with ID 12
+and every process returned to solo after host exit. The largest settled
+human position difference was 1 cm. Peak **offered UDP payload** per guest
+in one-second windows was 7.1 KiB/s up and 67.1 KiB/s down. This measures
+the local Unity Transport test, including synthetic voice. Steam relay
+overhead, real speech and other machines can change those figures.
+
+The private Steam player reported `P2P connection, approval and roster`,
+`bidirectional Opus`, `mute follows Steam identity` and `STEAM PASS`.
+Only the detached fixture permits the owner's connection to itself. It also
+verified cancellation, retry, rejection while locked, reopening and exit.
+
+Request 117 on `e307d11` added a test-only network cut, snapshot `9a1f8b799c`.
+The 3- and 12-player runs lost all traffic during a third round with active
+voice. Each host recovered its lobby, each guest returned to the menu and
+all voice sources stopped. The same player passed a normal two-player run.
+
+Still needed for live acceptance are invitations between distinct accounts,
+connectivity across machines and a conversation through real microphones.
+No Steam production App ID was supplied.
