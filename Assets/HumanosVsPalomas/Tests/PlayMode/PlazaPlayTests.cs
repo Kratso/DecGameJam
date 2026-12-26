@@ -239,6 +239,7 @@ namespace HumanosVsPalomas.PlayTests
             avatar.ActRpc(PlazaAvatar.Action.Interact, default);
             Assert.AreEqual(PlazaAvatar.Stage.Leaving, avatar.Outing.Stage);
             Assert.IsFalse(avatar.GetComponent<HumanMotor>().enabled);
+            // The test player draws over 1,000 frames a second. A walk from a standstill must start there too.
             var trail = new System.Text.StringBuilder();
             for (int i = 0; i < 30 && !avatar.Away; ++i)
             {
