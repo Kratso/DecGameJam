@@ -1,0 +1,30 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5501e64392dc4ef5a8acf5c80a884919, type: 3}
+  m_Name: PlazaCrowd
+  m_EditorClassIdentifier:
+  neighbours:
+  - {fileID: 4581754511065652252, guid: 9f2ebffafd9a59219db64ac207b6b174, type: 3}
+  - {fileID: 3011619210695923082, guid: ee7342477de15ab4ab9844654f4b477f, type: 3}
+  - {fileID: 1308707607291562022, guid: c5096888e9f75310b4b98e1ff7271c29, type: 3}
+  - {fileID: 5286016117427580754, guid: beadfaaaa1da537c8f7c64f12dfa1f3e, type: 3}
+  - {fileID: 5449155264029970622, guid: 70d916e3ca3151e4a62afc21ad3e1e06, type: 3}
+  - {fileID: 3618987667772441383, guid: 5829b195ac755512ab0d6daea7e7270a, type: 3}
+  - {fileID: 7276723913733215829, guid: 41891c68d26e5f9390bd0e495b911434, type: 3}
+  - {fileID: 7301370862565821131, guid: 3aa58755c5965c3eb170be40aadc07cd, type: 3}
+  - {fileID: 530248708916051610, guid: c8758d12fbf252b0979f78e36495c83f, type: 3}
+  - {fileID: 6725658870088777256, guid: 6f5edceec5b952eaba96b8d2732ca61b, type: 3}
+  - {fileID: 6182501243226306584, guid: 8cd5503c17af51f08438e2284f00a221, type: 3}
+  - {fileID: 991129402973433526, guid: bf5b0b5ae8c75ecfaa68b0f05b60c036, type: 3}
+  startingHumans: 4
+  seed: 0
+  fixedPopulation: 0

@@ -1,0 +1,342 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace HumanosVsPalomas
+{
+    enum Activity { Walking, InLine, SittingDown, Interacting, GettingUp, SteppingOut, Reading, Looking, Gone }
+
+    /// <summary>Short itineraries and the real animator transitions that complete each errand.</summary>
+    sealed partial class Walker
+    {
+        static readonly int Ground = Animator.StringToHash("Ground");
+        static readonly int Seated = Animator.StringToHash("Seated");
+        static readonly int Waiting = Animator.StringToHash("Waiting");
+        static readonly int Reading = Animator.StringToHash("Reading");
+        static readonly int Sitting = Animator.StringToHash("Sitting");
+        static readonly int[] Triggers =
+        {
+            Animator.StringToHash("BuyPaper"), Animator.StringToHash("PostLetter"),
+            Animator.StringToHash("Feed"), Animator.StringToHash("WindowShop")
+        };
+
+        readonly PlazaCrowd crowd;
+        readonly Animator animator;
+        ErrandProps props;
+        readonly Queue<Errand> plan = new(4);
+        readonly float pace, phase;
+        readonly bool regular;
+        Errand last = Errand.Stroll;
+        bool hurry, readNext, across;
+        float age, stay, elapsed, pause, blocked, speed, waitingFor;
+        Vector3 exit;
+
+        public readonly GameObject Actor;
+        public Errand Destination { get; private set; }
+        public Activity State { get; private set; }
+        public ErrandLine Line { get; private set; }
+        public bool AtExit => State == Activity.Gone;
+
+        public Walker(PlazaCrowd crowd, GameObject actor, Vector3 position, bool regular)
+        {
+            this.crowd = crowd;
+            this.regular = regular;
+            Actor = actor;
+            Position = position;
+            animator = actor.GetComponent<Animator>();
+            animator.cullingMode = AnimatorCullingMode.CullUpdateTransforms;
+            phase = crowd.Between(0, 1);
+            animator.Play("Base Layer.Ground", 0, phase);
+            pace = crowd.Between(1.13f, 1.59f);
+            // Block the player like another human. Camera sweeps and floor queries ignore this layer.
+            actor.layer = 2;
+            var body = actor.AddComponent<CapsuleCollider>();
+            body.center = new Vector3(0, .895f, 0);
+            body.height = 1.75f;
+            body.radius = .28f;
+        }
+
+        public void Begin(ErrandLine line, bool entering)
+        {
+            age = 0;
+            stay = entering ? crowd.Between(56, 90) : crowd.Between(12, 72);
+            plan.Clear();
+            if (line != null)
+            {
+                Destination = line.Kind;
+                Join(line);
+                Actor.transform.forward = line.Face;
+                if (line.Index(this) > 0 && phase > .45f)
+                {
+                    waitingFor = 4;
+                    animator.SetBool(Waiting, true);
+                    animator.Play("Base Layer.Market.Wait", 0, phase);
+                }
+            }
+            else
+            {
+                if (entering && crowd.Chance(.26f))
+                {
+                    across = true;
+                    if (crowd.Chance(.52f))
+                        plan.Enqueue(Errand.Post);
+                    plan.Enqueue(Errand.Leave);
+                }
+                else if (!entering && !regular && stay < 24)
+                    plan.Enqueue(Errand.Leave);
+                Next();
+                if (!entering && path.Count > 0)
+                    Actor.transform.forward = (path[0] - Position).normalized;
+            }
+        }
+
+        void Change(Activity state)
+        {
+            State = state;
+            // Keep the hands current during an errand even when the camera is looking away.
+            bool holding = readNext || state == Activity.Reading || state == Activity.Interacting ||
+                (state == Activity.SteppingOut && Destination == Errand.Paper);
+            animator.cullingMode = holding ? AnimatorCullingMode.AlwaysAnimate : AnimatorCullingMode.CullUpdateTransforms;
+            elapsed = blocked = 0;
+        }
+
+        void MakePlan()
+        {
+            across = false;
+            hurry = crowd.Chance(.19f);
+            if (!hurry && crowd.Chance(.32f))
+                plan.Enqueue(Errand.Stroll);
+            if (!hurry && last != Errand.Window && crowd.Chance(.14f))
+            {
+                plan.Enqueue(Errand.Window);
+                plan.Enqueue(Errand.Paper);
+                plan.Enqueue(Errand.Bench);
+                return;
+            }
+
+            var previous = last;
+            int visits = hurry ? 2 : 1 + crowd.Pick(3);
+            for (int i = 0; i < visits; ++i)
+            {
+                // Short visits can handle more footfall than the bench or the window.
+                Errand task;
+                do
+                {
+                    int roll = crowd.Pick(10);
+                    task = roll < 4 ? Errand.Paper : roll < 7 ? Errand.Post :
+                        roll < 8 ? Errand.Bench : Errand.Window;
+                } while (task == previous);
+                plan.Enqueue(task);
+                previous = task;
+            }
+        }
+
+        void Next()
+        {
+            if (!regular && age >= stay - 24 && !across)
+            {
+                plan.Clear();
+                plan.Enqueue(Errand.Leave);
+            }
+            if (plan.Count == 0)
+                MakePlan();
+            Destination = plan.Dequeue();
+            speed = hurry ? 2.85f : pace;
+            Vector3 goal = Destination switch
+            {
+                Errand.Stroll => crowd.Spot(1.65f),
+                Errand.Leave => crowd.Door(Position, across),
+                _ => crowd.Lines[(int)Destination].Entrance
+            };
+            Travel(goal);
+        }
+
+        void Arrived()
+        {
+            if (readNext)
+            {
+                readNext = false;
+                Change(Activity.Reading);
+                animator.SetBool(Reading, true);
+                pause = crowd.Between(3.8f, 7.6f);
+            }
+            else if (Destination == Errand.Leave)
+                Change(Activity.Gone);
+            else if (Destination == Errand.Stroll)
+            {
+                Change(Activity.Looking);
+                pause = crowd.Between(.55f, 2.6f);
+                animator.SetBool(Waiting, true);
+            }
+            else
+            {
+                last = Destination;
+                if (!Join(crowd.Lines[(int)Destination]))
+                    Next();
+            }
+        }
+
+        bool Join(ErrandLine line)
+        {
+            if (!line.Join(this, hurry))
+                return false;
+            Line = line;
+            last = Destination;
+            pause = crowd.Between(.12f, .65f);
+            waitingFor = 0;
+            Change(Activity.InLine);
+            return true;
+        }
+
+        bool Settled(int state) => !animator.IsInTransition(0) &&
+            animator.GetCurrentAnimatorStateInfo(0).shortNameHash == state;
+
+        void TakeTurn(float dt)
+        {
+            int place = Line.Index(this);
+            Vector3 spot = Line.Slot(place);
+            if (!At(spot))
+            {
+                waitingFor = 0;
+                animator.SetBool(Waiting, false);
+                if (Settled(Ground))
+                    Advance(spot, dt);
+                return;
+            }
+
+            if (place != 0)
+            {
+                Face(Line.Face, dt);
+                waitingFor += dt;
+                animator.SetBool(Waiting, waitingFor > phase * 3.8f);
+                return;
+            }
+
+            animator.SetBool(Waiting, false);
+            var direction = Destination == Errand.Bench ? -Line.Face : Line.Face;
+            if (!Face(direction, dt) || !Settled(Ground) || (pause -= dt) > 0)
+                return;
+            if (Destination == Errand.Bench)
+                Change(Activity.SittingDown);
+            else
+                Act();
+        }
+
+        void Act()
+        {
+            if (Destination != Errand.Window && props == null)
+                props = new ErrandProps(animator);
+            animator.SetTrigger(Triggers[(int)Destination]);
+            pause = Destination == Errand.Window ? crowd.Between(.35f, 4.5f) : crowd.Between(.12f, .55f);
+            Change(Activity.Interacting);
+        }
+
+        void Interact(float dt)
+        {
+            bool bench = Destination == Errand.Bench;
+            // Wait for the one-shot clip to finish and return to its source state.
+            if (elapsed < .6f || !Settled(bench ? Seated : Ground) || (pause -= dt) > 0)
+                return;
+            if (bench)
+            {
+                animator.SetBool(Sitting, false);
+                Change(Activity.GettingUp);
+            }
+            else
+                StepAside();
+        }
+
+        void StepAside()
+        {
+            int side = crowd.Chance(.5f) ? 1 : -1;
+            exit = Line.Exit(side);
+            if (!crowd.Paths.Clear(exit) || (Occupied(exit) && crowd.Paths.Clear(Line.Exit(-side))))
+                exit = Line.Exit(-side);
+            Change(Activity.SteppingOut);
+        }
+
+        void ClearSpot(float dt)
+        {
+            if (!At(exit))
+            {
+                Advance(exit, dt);
+                if (blocked > 1)
+                {
+                    var other = Line.Exit(Vector3.Dot(exit - Line.Front, Line.Side) > 0 ? -1 : 1);
+                    if (crowd.Paths.Clear(other) && !Occupied(other))
+                        exit = other;
+                    blocked = 0;
+                }
+                return;
+            }
+            var stop = Line;
+            Line.Release(this);
+            Line = null;
+            if (Destination == Errand.Paper && !hurry && crowd.Chance(.8f))
+            {
+                // Read a few paces away from the counter, out of the next customer's way.
+                readNext = true;
+                var side = (exit - stop.Front).normalized;
+                speed = pace;
+                Travel(crowd.ReadingSpot(exit, side, -stop.Face));
+            }
+            else
+                Next();
+        }
+
+        public void Pose() => props?.Pose(readNext || (Destination == Errand.Paper && State == Activity.SteppingOut));
+
+        public void Tick(float dt)
+        {
+            age += dt;
+            elapsed += dt;
+            var start = Position;
+            switch (State)
+            {
+                case Activity.Walking:
+                    if (Follow(dt))
+                        Arrived();
+                    break;
+                case Activity.InLine:
+                    TakeTurn(dt);
+                    break;
+                case Activity.SittingDown:
+                    // Back up to the authored bench pose (local Z .52), facing out.
+                    if (!At(Line.Seat))
+                        Advance(Line.Seat, dt, true);
+                    else
+                    {
+                        animator.SetBool(Sitting, true);
+                        if (Settled(Seated))
+                            Act();
+                    }
+                    break;
+                case Activity.Interacting:
+                    Interact(dt);
+                    break;
+                case Activity.GettingUp:
+                    if (Settled(Ground))
+                    {
+                        if (!At(Line.Front))
+                            Advance(Line.Front, dt);
+                        else
+                            StepAside();
+                    }
+                    break;
+                case Activity.SteppingOut:
+                    ClearSpot(dt);
+                    break;
+                case Activity.Looking:
+                case Activity.Reading:
+                    if (elapsed >= pause)
+                    {
+                        animator.SetBool(Waiting, false);
+                        animator.SetBool(Reading, false);
+                        if (Settled(Ground))
+                            Next();
+                    }
+                    break;
+            }
+            Animate(start, dt);
+        }
+    }
+}
