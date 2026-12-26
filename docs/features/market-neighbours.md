@@ -2,6 +2,38 @@
 
 [Issue #32](https://github.com/Kratso/DecGameJam/issues/32) · [Game design](palomas.md)
 
+![Rosa, Bruno, Violeta, Paco, Alba, Nico, Iris, Hugo, Lena, Leo, Inés and Dani in their market outfits](market-neighbours.jpg)
+
+## Place a neighbour
+
+1. In Unity **6000.6.7f1**, drag a prefab such as
+   [RosaAnimated](../../Assets/Characters/Neighbours/RosaAnimated.prefab) from
+   [Neighbours](../../Assets/Characters/Neighbours/) into a temporary scene.
+   The twelve prefabs face +Z at scale 1. Place their roots at floor level.
+2. Enter Play Mode and select the instance. Open **Window → Animation →
+   Animator → Parameters**. Set `Speed` to 0 for Idle, 1 for Walk or 2 for Run.
+   Keep **Apply Root Motion** off. Move the root from gameplay code.
+3. Return `Speed` to 0 and try `Waiting`, `Wave` or `DodgeLeft`. See the
+   [human controls and bench alignment](character-animations.md#human01--26-clips)
+   for the rest of the 26 clips. Props and clothing swaps are separate from
+   the gestures.
+
+Each prefab is a variant of its own FBX in `Models/`. The prefab supplies the
+same `Human01RoundHands` avatar and Animator controller as the player. Each
+figure has one skinned mesh and uses the shared `NeighbourEnamel` material.
+Vertex RGB carries paint and shading. Preserve vertex alpha when editing
+the finish on wood, polished shoes, glasses and brass pins.
+
+## At the crossing
+
+Compare [the concept](mercado/pausa.png) with the Windows player capture
+below. Rosa stands beside the yellow-jacketed player, Bruno crosses in blue
+and Violeta walks away in lilac. This shot uses the [wooden market
+playtest](wooden-playtest.md) with temporary staging. The library leaves
+the saved scenes unchanged.
+
+![Rosa and the player watching Bruno cross between the two market awnings](market-neighbours-crossing.jpg)
+
 ## Goal
 
 Give the market twelve painted wooden neighbours. Follow the [crossing](mercado/pausa.png)
@@ -37,8 +69,12 @@ and this guide with review images.
 
 ### Reproduce
 
-Run **Humanos vs Palomas → Check market neighbours**. Drag the animated
-prefabs into a temporary scene alongside Human01Animated. Enter Play Mode
+Run **Humanos vs Palomas → Check market neighbours**. It samples nine poses
+per clip on each prefab, including both endpoints. It checks references,
+mesh movement, bounds, scale, root stability and ground contact. Look for
+`Market neighbours passed. 12 unique models, 26 clips each.` in the Console.
+
+Place the prefabs alongside Human01Animated in a temporary scene. Enter Play Mode
 and try the [Animator controls](character-animations.md). Compare Idle, Walk,
 Run, a seated feeding sequence and Fall → Down → GetUp. Look for planted
 soles, attached accessories, readable silhouettes and matching timing.
