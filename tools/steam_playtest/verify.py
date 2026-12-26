@@ -24,10 +24,50 @@ def build(args):
         raise SystemExit("Supply a new directory for the detached test checkout.")
     subprocess.run(["git", "worktree", "add", "--detach", str(checkout), "HEAD"],
                    cwd=PROJECT, check=True)
-    for name in ("PlazaCheck.cs", "PlazaCheck.cs.meta"):
-        shutil.copyfile(TOOLS / name, checkout / RUNTIME / name)
+    if args.steam:
+        # Only the detached diagnostic player can connect to itself. Do not
+        # allow anyone else in. Fail before requesting the build on any drift.
+        changes = [
+            ("SteamLobby.cs", "ELobbyType.k_ELobbyTypeFriendsOnly", "ELobbyType.k_ELobbyTypePrivate"),
+            ("SteamTransport.cs", "remote == Lobby.Owner", "remote != Lobby.Owner"),
+        ]
+        for file, before, after in changes:
+            path = checkout / RUNTIME / "Multiplayer" / file
+            source = path.read_text(encoding="utf-8")
+            if source.count(before) != 1:
+                raise SystemExit(f"Review the one-account fixture against {file} before building.")
+            path.write_text(source.replace(before, after), encoding="utf-8")
+    check = "SteamCheck.cs" if args.steam else "PlazaCheck.cs"
+    for name in (check, check + ".meta"):
+        shutil.copyfile(checkout / "tools" / "steam_playtest" / name, checkout / RUNTIME / name)
     subprocess.run([sys.executable, "tools/unity_queue.py", "build",
                     "--agent", args.agent, "--timeout", "1500"], cwd=checkout, check=True)
+
+
+def hidden():
+    info = subprocess.STARTUPINFO()
+    info.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+    info.wShowWindow = subprocess.SW_HIDE
+    return info
+
+
+def steam(args):
+    player = args.player.resolve(strict=True)
+    if not 0 < args.app_id < 2 ** 32:
+        raise SystemExit("Supply your numeric development App ID.")
+    report = Path(tempfile.mkdtemp(prefix="plaza-steam-")) / "steam.log"
+    print(f"Report in {report}", flush=True)
+    with tempfile.TemporaryDirectory(prefix="plaza-copy-") as directory:
+        copy = Path(directory) / "player"
+        shutil.copytree(player.parent, copy)
+        (copy / "steam_appid.txt").write_text(str(args.app_id), encoding="ascii")
+        cmd = [str(copy / player.name), "-batchmode", "-nographics", "-privateSteamCheck",
+               "-logFile", str(report)]
+        result = subprocess.run(cmd, cwd=copy, startupinfo=hidden(), timeout=120)
+    log = report.read_text(encoding="utf-8", errors="replace")
+    print(*(line for line in log.splitlines() if line.startswith(("STEAM ", "FAIL "))), sep="\n")
+    if result.returncode or "STEAM PASS" not in log or re.search(r"Exception:|FAIL |Assertion failed", log):
+        raise SystemExit("Private Steam verification failed.")
 
 
 def udp(address):
@@ -58,10 +98,7 @@ def exercise(args):
             cmd = [str(player), "-batchmode", "-nographics", "-job-worker-count", "2",
                    "-logFile", str(directory / f"{i}.log"),
                    "-plazaCheck", str(directory), str(i), str(args.players), str(port), args.address]
-            info = subprocess.STARTUPINFO()
-            info.dwFlags |= subprocess.STARTF_USESHOWWINDOW
-            info.wShowWindow = subprocess.SW_HIDE
-            process = subprocess.Popen(cmd, cwd=player.parent, startupinfo=info)
+            process = subprocess.Popen(cmd, cwd=player.parent, startupinfo=hidden())
             peers.append(process)
             stack.callback(stop, process)
 
@@ -126,7 +163,12 @@ if __name__ == "__main__":
     prepare = commands.add_parser("build")
     prepare.add_argument("destination", type=Path)
     prepare.add_argument("--agent", default="codex")
+    prepare.add_argument("--steam", action="store_true", help="Build a private one-account Steam check instead.")
     prepare.set_defaults(action=build)
+    private = commands.add_parser("steam")
+    private.add_argument("player", type=Path)
+    private.add_argument("--app-id", type=int, required=True)
+    private.set_defaults(action=steam)
     run = commands.add_parser("run")
     run.add_argument("player", type=Path)
     run.add_argument("--players", type=int, choices=range(2, 13), default=3)
