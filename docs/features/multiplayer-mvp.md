@@ -408,6 +408,8 @@ Each letter describes a future independently reviewable change. Keep incomplete 
 
 ### A Establish the baseline
 
+[Worker handoff for issue #40](mvp-a-baseline.md) · Build order, replay examples, two-process comparison and evidence checklist.
+
 **Gameplay leads, 1 to 2 days.** Inspect the merged scene, player resources, crowd startup, Steam app configuration and test runners. Make an inventory of fitted art and gameplay layers. Build the unchanged Windows player first. Establish shared event names, round IDs, a seeded test mode and paired views for comparison.
 
 **Review.** Run the repository and queued suites. Launch two processes, join, draw, walk and fly, leave, rehost and enter solo. Record any different crowds, blocked paths, missing assets and test assumptions before replacing the local simulation. Arrange two PCs, friend accounts and microphones.
