@@ -109,7 +109,7 @@ namespace HumanosVsPalomas
                 Require(crowd.Running && crowd.People.Count == 8 && session.Avatars.Count == 2, "host simulation");
             else
                 Require(!crowd.Running && !crowd.People.Any() && crowd.Lines.All(l => l.Count == 0) &&
-                    session.Avatars.Count == 1 && Mine.IsPigeon && !Mine.ToDo.HasFlag(PlazaAvatar.Tasks.Paper) &&
+                    session.Avatars.Count == 1 && Mine.IsPigeon && Mine.ToDo == 0 && Mine.AtStop.Equals(default) &&
                     Mine.Done == 0 && session.Manager.SpawnManager.SpawnedObjects.Count == 2, "bird received private data");
             var fields = typeof(PublicBody).GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
             Debug.Log($"T6 view {(Host ? "street" : "perch")} fields=" + string.Join(",", fields.Select(f => f.Name).OrderBy(n => n)));

@@ -314,8 +314,11 @@ namespace HumanosVsPalomas
             // The host drives its animators with the distance covered too.
             if (dt > 0)
                 PedestrianVisual.Stride(person.Animator, step / dt, dt);
+            float yaw = Mathf.LerpAngle(a.Yaw, b.Yaw, t);
             body.SetPositionAndRotation(step.sqrMagnitude > 0 ? PedestrianVisual.Ground(position) : body.position,
-                Quaternion.Euler(0, Mathf.LerpAngle(a.Yaw, b.Yaw, t), 0));
+                Quaternion.Euler(0, yaw, 0));
+            person.Body.Position = position;
+            person.Body.Yaw = yaw;
 
             person.Busy -= dt;
             person.Animator.cullingMode = person.Busy > 0 || (person.Body.Hold & ~PublicBody.Pose.Waiting) != 0

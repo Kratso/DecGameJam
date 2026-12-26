@@ -93,7 +93,6 @@ namespace HumanosVsPalomas
         public void End()
         {
             Close();
-            Changed = null;
             view.Forget();
             if (manager)
                 manager.CustomMessagingManager?.UnregisterNamedMessageHandler(Channel);
@@ -140,6 +139,7 @@ namespace HumanosVsPalomas
 
         public void Close()
         {
+            Changed = null;
             waiting.Clear();
             Ready = acknowledged = false;
             baseline = 0;

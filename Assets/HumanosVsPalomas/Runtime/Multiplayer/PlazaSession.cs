@@ -212,7 +212,8 @@ namespace HumanosVsPalomas
         }
 
         internal bool Bound => Room && Room.Playing &&
-            Avatars.TryGetValue(Manager.LocalClientId, out var avatar) && avatar.IsOwner && avatar.Shown;
+            Avatars.TryGetValue(Manager.LocalClientId, out var avatar) && avatar.IsOwner && avatar.Shown &&
+            Avatars.Count == Room.Pigeons + (avatar.IsPigeon ? 0 : 1);
 
         internal void GiveControl()
         {

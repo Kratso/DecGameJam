@@ -23,8 +23,8 @@ namespace HumanosVsPalomas
         // Somebody can stand in the way for as long as they like. Give the player back their legs.
         const float LongestWalk = 25;
 
-        // Hold the most recent direction for at most six network ticks.
-        const float InputTimeout = 6f / PlazaSession.TickRate;
+        // Hold the most recent remote direction for at most six network ticks.
+        const int InputTicks = 6;
 
         struct Flight : INetworkSerializable
         {
@@ -91,7 +91,8 @@ namespace HumanosVsPalomas
         HumanMotor human;
         PigeonMotor bird;
         Animator animator;
-        float nextSend, expires = float.PositiveInfinity;
+        float nextSend;
+        int? expires;
         ushort sent, received, actions, acted;
         PlazaCrowd crowd;
         Walker guide;
@@ -214,9 +215,21 @@ namespace HumanosVsPalomas
 
         internal void Bind(byte id, byte generation) => actor.Value = (ushort)(id | generation << 8);
 
+        void ExpireInput()
+        {
+            if (expires.HasValue && NetworkManager.NetworkTickSystem.LocalTime.Tick >= expires.Value)
+            {
+                expires = null;
+                Apply(Vector3.zero, 0, false, false, default);
+            }
+        }
+
         internal void StepHost(float dt)
         {
-            if (!IsSpawned || !IsServer || !Body)
+            if (!IsSpawned || !IsServer)
+                return;
+            ExpireInput();
+            if (!Body)
                 return;
             human.Step(dt);
             Travel(dt);
@@ -444,11 +457,8 @@ namespace HumanosVsPalomas
                 props.Pose(Carrying);
             if (bird && flight.Value.Mode != bird.Current)
                 PublishFlight();
-            if (Time.unscaledTime >= expires)
-            {
-                expires = float.PositiveInfinity;
-                Apply(Vector3.zero, 0, false, false, default);
-            }
+            if (!session.Crowd)
+                ExpireInput();
         }
 
         void PublishFlight()
@@ -521,7 +531,7 @@ namespace HumanosVsPalomas
             if (!Accept(round, received, sequence, NetworkManager.ServerTime.Tick, 0))
                 return;
             received = sequence;
-            expires = float.PositiveInfinity;
+            expires = null;
             Apply(Vector3.zero, 0, false, false, default);
         }
 
@@ -532,7 +542,7 @@ namespace HumanosVsPalomas
                 !ValidInput(direction, climb, target))
                 return;
             received = sequence;
-            expires = Time.unscaledTime + InputTimeout;
+            expires = NetworkManager.NetworkTickSystem.LocalTime.Tick + InputTicks;
             Apply(direction, climb, run, aim, target);
         }
 
