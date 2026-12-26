@@ -1,5 +1,8 @@
 # Humanos vs. Palomas
 
+See the [multiplayer MVP plan](docs/features/multiplayer-mvp.md) for the first
+playable round, remaining art and gameplay work, production estimates and release tests.
+
 Install the exact Unity Editor version in ProjectSettings/ProjectVersion.txt via Unity Hub. Clone with your own GitHub account and add the checkout to Unity Hub. Start Codex, Claude Code or Antigravity from the checkout root. The team's rules live in [AGENTS.md](AGENTS.md).
 
 ## Start in El mercado
