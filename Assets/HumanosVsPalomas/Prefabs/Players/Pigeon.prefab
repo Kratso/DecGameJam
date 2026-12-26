@@ -1,0 +1,122 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1001 &2978378883509749781
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: 2335252948393577753, guid: 949a79f6558e20844b9175f44762712d, type: 3}
+      propertyPath: m_Name
+      value: Pigeon
+      objectReference: {fileID: 0}
+    - target: {fileID: 3108517848790505379, guid: 949a79f6558e20844b9175f44762712d, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: -0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3108517848790505379, guid: 949a79f6558e20844b9175f44762712d, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3108517848790505379, guid: 949a79f6558e20844b9175f44762712d, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3108517848790505379, guid: 949a79f6558e20844b9175f44762712d, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 3108517848790505379, guid: 949a79f6558e20844b9175f44762712d, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3108517848790505379, guid: 949a79f6558e20844b9175f44762712d, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: -0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3108517848790505379, guid: 949a79f6558e20844b9175f44762712d, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: -0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3108517848790505379, guid: 949a79f6558e20844b9175f44762712d, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3108517848790505379, guid: 949a79f6558e20844b9175f44762712d, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3108517848790505379, guid: 949a79f6558e20844b9175f44762712d, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 2335252948393577753, guid: 949a79f6558e20844b9175f44762712d, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 5680704315805256928}
+    - targetCorrespondingSourceObject: {fileID: 2335252948393577753, guid: 949a79f6558e20844b9175f44762712d, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 4088847817732766554}
+  m_SourcePrefab: {fileID: 100100000, guid: 949a79f6558e20844b9175f44762712d, type: 3}
+--- !u!1 &665741094057755916 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 2335252948393577753, guid: 949a79f6558e20844b9175f44762712d, type: 3}
+  m_PrefabInstance: {fileID: 2978378883509749781}
+  m_PrefabAsset: {fileID: 0}
+--- !u!143 &5680704315805256928
+CharacterController:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 665741094057755916}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 3
+  m_Height: 0.35
+  m_Radius: 0.12
+  m_SlopeLimit: 45
+  m_StepOffset: 0.1
+  m_SkinWidth: 0.01
+  m_MinMoveDistance: 0
+  m_Center: {x: 0, y: 0.185, z: 0}
+--- !u!114 &4088847817732766554
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 665741094057755916}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0c6bdb8deb4d4fd469d83f59e9868df5, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::HumanosVsPalomas.PigeonMotor
+  walkSpeed: 0.35
+  runSpeed: 0.58
+  flySpeed: 9
+  climbSpeed: 4
+  descendSpeed: 5
+  acceleration: 14
+  turnSpeed: 220
+  circleSpeed: 3
+  circleRadius: 2.5
+  ceiling: 13
+  perchRange: 6
+  approachSpeed: 5
+  diveSpeed: 18
+  diveRange: 40
+  missRecovery: 3

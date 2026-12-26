@@ -1,0 +1,5 @@
+{
+    "name": "HumanosVsPalomas.PlayTests",
+    "references": ["HumanosVsPalomas", "Unity.Netcode.Runtime", "Unity.Networking.Transport", "Unity.Collections"],
+    "optionalUnityReferences": ["TestAssemblies"]
+}

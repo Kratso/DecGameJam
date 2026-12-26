@@ -1,0 +1,175 @@
+# El mercado network decisions
+
+## Runtime baseline
+
+- `ProjectSettings/ProjectVersion.txt` pins `m_EditorVersion: 6000.6.7f1`.
+- `Packages/manifest.json` pins `"com.unity.netcode.gameobjects": "2.14.0"`,
+  `"com.unity.test-framework": "1.8.0"` and the Steamworks.NET Git tag
+  `#2025.165.0`. Netcode 3 requires a later Editor.
+- `Packages/packages-lock.json` resolves `"com.unity.transport"` to
+  `"version": "6.6.0"` with `"source": "builtin"` and Steamworks.NET to
+  `"hash": "ea51b029a5dbcb47a99d3c1fac930b811672ed32"`.
+- The queued Play Mode probe at `50d625c` plus the resolved packages and
+  temporary test (request 61, snapshot `baa1d495e8`) reported
+  `host=True, connected=True, registered=True, spawned=True, counter=42`.
+  It registered a prefab through `NetworkManager.AddNetworkPrefab`, called
+  `StartHost`, spawned its `NetworkObject` and read a `NetworkVariable<int>`.
+  The probe was removed. This checkout has no live Pipeline Editor, so its
+  audit and virtual-player commands are unavailable.
+
+## Decisions for the playtest
+
+The [design](docs/features/palomas.md) sets a limit of **12 players**.
+This is a trusted friend group with existing GameObjects, CharacterControllers
+and Animators. Use a listen server with Netcode for GameObjects. Steam hosts
+the friends-only lobby and supplies peer identity and sockets. The checkout
+needs no separate cloud account. The host can inspect traffic and influence
+the simulation. This model is for playtesting with people you trust.
+
+- `PlazaSession` owns the manager and uses a 30 Hz network tick.
+  `SteamTransport` uses Steam networking sockets. Tests replace that transport
+  with Unity Transport between standalone players.
+- `PlazaRoom` maintains the roster and draw settings. The host validates
+  eligibility, closes the lobby, shuffles teams and spawns one character per
+  player. Stop the round before admitting someone new. A lost host ends the
+  session. Rejoining starts with a new connection and no stored avatar.
+- `PlazaAvatar` accepts its owner's movement intent and actions. Only the host
+  runs the motors. `NetworkTransform` interpolates the result and
+  `NetworkAnimator` follows the host animator. Camera, aiming preview and
+  menus stay local. There is no rollback or prediction. A remote player
+  feels network delay on movement and actions.
+- `ProximityVoice` uses unreliable messages. The host validates and routes
+  encoded speech using the positions from the simulation. The listener also
+  checks distance and mute state before playback. No voice history or files
+  are stored.
+
+## What goes over the network
+
+- The Steam lobby stores the original owner's ID in `hvp.host` and
+  `humanos-palomas/1/ElMercado` in `hvp.game`. Increase `PlazaSession.Protocol`
+  for incompatible wire or map changes. Steam invitations and lobby IDs share
+  the same join path. A cancelled request finishes and leaves any abandoned
+  lobby before the next request starts.
+- The [SteamNetworkingSockets](https://partner.steamgames.com/doc/api/ISteamNetworkingSockets)
+  listener uses virtual port 31. Its host-side transport ID is the authenticated
+  Steam ID. A pending socket waits up to 1.5 s for the Steam membership update.
+  Both socket admission and NGO approval check the lobby. The guest connects to
+  the lobby owner only. Reliable messages use Steam's reliable ordering. A one-byte
+  transport header distinguishes ordinary traffic from sequenced datagrams,
+  which add a wrapping 16-bit sequence. Voice has its own sequence.
+- Each of the **2–12** clients sees one room and all avatars, **13 network
+  objects** at capacity. Menus, microphones, voice sources, cameras and markers
+  stay local. The host chooses roles and reserves rooftop spots for approaches.
+  A leaving guest ends the draw. There is no late spawn into a running round.
+- The host runs the existing motors every frame. NGO ticks at **30 Hz**.
+  Owners send directions at up to 30 Hz, with reliable actions for jump,
+  perch and dive. Direction packets expire after six ticks (200 ms).
+  Stopping on pause uses the movement channel and a reliable copy with the
+  same sequence. Old packets cannot restart movement. The applied velocity
+  still decelerates at the motor's normal rate. Use full-precision
+  positions, unreliable transform deltas and 50 ms interpolation smoothing.
+- Allow a **provisional per-guest budget of 32 KiB/s up and 160 KiB/s down**
+  for this desktop playtest. Eleven simultaneous talkers account for up to
+  93,500 bytes/s of application voice payload at the receiver before NGO and
+  transport headers. Host upload scales with the number of nearby listeners.
+  This is a planning allowance for the current plaza. Profile again with real
+  Steam relay traffic before increasing player counts or adding NPC replication.
+
+### Proximity voice
+
+The default recording device opens only on a fresh V press during focused
+play. Unity supplies a looping one-second microphone clip. Capture reads
+sample frames, mixes down channels and resamples to 48 kHz mono. It drops
+stale input after a hitch. Release, focus loss, overlay, pause, disconnect
+and avatar removal end capture. Playback mutes are independent of transmission.
+
+One [Opus VOIP encoder](https://opus-codec.org/docs/opus_api-1.6/group__opus__encoder.html)
+serves each talk burst at a 24 kbit/s target. Each unreliable `hvp.voice.v1`
+message carries an 8-byte avatar NetworkObjectId, a 2-byte sequence and one
+20 ms frame of 1–160 bytes. The host checks ownership against the live
+spawn, bounds the packet and rate (eight-frame burst, 52 frames/s refill),
+checks mono and duration, and forwards the compressed frame only to other
+avatars less than 18 m away. A listener checks the server, current avatar,
+range and mutes again. This is proximity routing by a trusted host.
+The host can inspect incoming packets even when outside hearing range.
+
+Each audible avatar has an eight-slot reordering buffer with 40 ms of initial
+delay and a separate [decoder](https://opus-codec.org/docs/opus_api-1.6/group__opus__decoder.html).
+Use Opus concealment for up to two missing frames, then skip to queued speech
+or fall silent. A new burst resets the decoder. The mixer uses camera-relative
+stereo panning and avatar-to-avatar distance, with full volume through 3 m
+then a linear fade. Audio stays in memory. Silent sources expire after 350 ms.
+
+### Windows codec and package provenance
+
+The voice implementation calls libopus directly. The unmodified x64 DLL at
+`Assets/Plugins/x86_64/opus.dll` came from `shared/win-x64/native/opus.dll` in
+[libopus 1.6.1.4](https://www.nuget.org/packages/libopus/1.6.1.4). The native
+runtime reports `libopus 1.6.1`. Its importer targets the Windows x64 Editor
+and standalone player. Other builds need their own compatible native plug-in.
+
+To verify a fresh download, use `dotnet nuget verify --all libopus.1.6.1.4.nupkg`
+and `Get-FileHash` for the package and extracted DLL. The NuGet.org signature
+and the following SHA-256 digests were checked.
+
+| File | SHA-256 |
+| --- | --- |
+| Package | `6D01DF89CCF5903BDDDFADFA2F780F20324C67442313D496A86F00C6EA2A05A8` |
+| DLL | `1B7EB801A17E37BFC4023369E0BE10A5FCEC51358302DAB5754B0487807E96C2` |
+
+Preserve the existing DLL metadata and include the
+[third-party notices](Assets/StreamingAssets/ThirdPartyNotices.txt) with the
+player. Steamworks.NET supplies `steam_api64.dll`. The app needs no Unity cloud
+project or external voice service.
+
+For API verification, see the installed NGO package's
+`Runtime/Core/NetworkManager.cs`, `Runtime/Core/NetworkObject.cs`,
+`Runtime/Transports/NetworkTransport.cs`, `Runtime/Components/NetworkTransform.cs`,
+`Runtime/Components/NetworkAnimator.cs` and `Runtime/Messaging/CustomMessageManager.cs`.
+Steamworks.NET declares its socket and lobby calls in
+`Runtime/autogen/isteamnetworkingsockets.cs` and `Runtime/autogen/isteammatchmaking.cs`.
+See [the playtest plan](docs/features/steam-multiplayer.md) for reproduction.
+
+## Verification record
+
+Unity 6000.6.7f1, commit `41d47d65b65d1176d30e8d51f05aece2193a944d`.
+The shared queue reported snapshot `8ba35b3ef0` for the regular player.
+
+| Request | Result |
+| --- | --- |
+| 112 | 12/12 Edit Mode tests, including native Opus, packet loss, panning, input validation and prefab references |
+| 113 | 5/5 Play Mode tests, including 22 start poses, busy roofs, microphone state with a fake device, solo play and rehosting |
+| 114 | Windows x64 player built, opened the scene and exited normally at 1280 × 720 without an App ID file and 1600 × 900 with a development ID |
+| 115 | Private Steam check, snapshot `33d18b7c4c`, one account and two managers in the same process |
+| 116 | Standalone group check, snapshot `82a6c892db`, 2 direct players and 3 and 12 players via the UDP impairment tool |
+
+The two-player run reported `isConnectedClient=True localClientId=0` and
+`isConnectedClient=True localClientId=1`. Both logs showed
+`roles=0=H,1=P` followed by `roles=0=P,1=H`. After the guest left and
+rejoined, it had client ID 2. Initial RTT was 44 ms. With three players
+and impairment it was 149 and 133 ms at the host.
+
+All 12 players also completed a run with 35–85 ms one-way delay and 1,152
+dropped datagrams. The host saw 11 jumps, flight, dive, recovery, landing
+and a return to a roof. The pigeon received 11 nearby voices, zero when
+muted, 10 after muting one peer and zero when distant. Forged and malformed
+messages were silent. Both team draws agreed, the guest rejoined with ID 12
+and every process returned to solo after host exit. The largest settled
+human position difference was 1 cm. Peak **offered UDP payload** per guest
+in one-second windows was 7.1 KiB/s up and 67.1 KiB/s down. This measures
+the local Unity Transport test, including synthetic voice. Steam relay
+overhead, real speech and other machines can change those figures.
+
+The private Steam player reported `P2P connection, approval and roster`,
+`bidirectional Opus`, `mute follows Steam identity` and `STEAM PASS`.
+Only the detached fixture permits the owner's connection to itself. It also
+verified cancellation, retry, rejection while locked, reopening and exit.
+
+Request 117 on `e307d11` added a test-only network cut, snapshot `9a1f8b799c`.
+The 3- and 12-player runs lost all traffic during a third round with active
+voice. Each host recovered its lobby, each guest returned to the menu and
+all voice sources stopped. The same player passed a normal two-player run.
+
+Still needed for live acceptance are invitations between distinct accounts,
+connectivity across machines and a conversation through real microphones.
+No Steam production App ID was supplied.

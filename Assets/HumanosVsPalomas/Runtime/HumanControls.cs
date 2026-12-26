@@ -1,0 +1,42 @@
+using UnityEngine;
+
+namespace HumanosVsPalomas
+{
+    /// <summary>Keyboard and mouse for a human player.</summary>
+    [DisallowMultipleComponent, RequireComponent(typeof(HumanMotor))]
+    public sealed class HumanControls : MonoBehaviour
+    {
+        public const string Help = "WASD  walk\nShift  run\nSpace  jump\nMouse  look around";
+
+        public ThirdPersonCamera View { get; set; }
+        HumanMotor motor;
+
+        PlazaAvatar online;
+
+        void Awake()
+        {
+            motor = GetComponent<HumanMotor>();
+            online = GetComponent<PlazaAvatar>();
+        }
+
+        void OnDisable()
+        {
+            if (online) online.StopInput();
+            else motor.Move(Vector3.zero, false);
+        }
+
+        void Update()
+        {
+            var direction = View.ToWorld(Input.GetAxisRaw("Horizontal"), Input.GetAxisRaw("Vertical"));
+            bool run = Input.GetKey(KeyCode.LeftShift);
+            if (online)
+                online.Drive(direction, 0, run);
+            else
+                motor.Move(direction, run);
+            if (!Input.GetKeyDown(KeyCode.Space))
+                return;
+            if (online) online.ActRpc(PlazaAvatar.Action.Jump, default);
+            else motor.Jump();
+        }
+    }
+}

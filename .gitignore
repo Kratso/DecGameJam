@@ -21,3 +21,9 @@
 !.env.example
 CLAUDE.local.md
 __pycache__/
+
+# Steamworks.NET writes a local development App ID on first import.
+steam_appid.txt
+# Netcode generates this optional list. The session registers its own prefabs.
+/Assets/DefaultNetworkPrefabs.asset
+/Assets/DefaultNetworkPrefabs.asset.meta
