@@ -47,6 +47,8 @@ round filter starts at 1. The inclusive tick filter requires a round.
 The kiosk marker faces +Z at (−26.6, 0, 7.2). [Slot 0](../../../../Assets/HumanosVsPalomas/Runtime/Crowds/ErrandLine.cs)
 is 0.41 m forward. Trial contact uses the end of the 41–52% lift at speed 1,
 `ceil(2.1 s × 0.52 × 30 Hz) = 33` ticks after start. UI should confirm the
-socket and timing on both looks. The instantaneous lobby, example dive,
-one-task list and shortened second round are staging choices. No live rules
-or wire format are implied.
+blend into the carry pose after transfer. [The detached stage](https://github.com/Kratso/DecGameJam/pull/63#issuecomment-8092961038)
+matched the grip at +33 ticks. Use the rolled NW state for the example dive.
+Today's fixed canvas intersects this path at tick 643, before the scripted
+impact at 645. These events, timings and abbreviated second round are test
+inputs. They define no live rules or wire format.
