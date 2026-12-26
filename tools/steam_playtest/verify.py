@@ -3,6 +3,7 @@ import argparse
 from collections import Counter
 from contextlib import ExitStack
 import heapq
+import json
 import math
 from pathlib import Path
 import random
@@ -14,6 +15,8 @@ import subprocess
 import sys
 import tempfile
 import time
+
+import baseline
 
 TOOLS = Path(__file__).resolve().parent
 PROJECT = TOOLS.parents[1]
@@ -39,11 +42,18 @@ def build(args):
             if source.count(before) != 1:
                 raise SystemExit(f"Review the one-account fixture against {file} before building.")
             path.write_text(source.replace(before, after), encoding="utf-8")
-    check = "SteamCheck.cs" if args.steam else "PlazaCheck.cs"
-    for name in (check, check + ".meta"):
-        shutil.copyfile(checkout / "tools" / "steam_playtest" / name, checkout / RUNTIME / name)
-    subprocess.run([sys.executable, "tools/unity_queue.py", "build",
-                    "--agent", args.agent, "--timeout", "1500"], cwd=checkout, check=True)
+    checks = ["SteamCheck.cs"] if args.steam else ["PlazaCheck.cs", "MarketTrace.cs"]
+    for check in checks:
+        for name in (check, check + ".meta"):
+            shutil.copyfile(checkout / "tools" / "steam_playtest" / name, checkout / RUNTIME / name)
+    command = [sys.executable, "tools/unity_queue.py", "build", "--agent", args.agent, "--timeout", "1500"]
+    if args.steam:
+        subprocess.run(command, cwd=checkout, check=True)
+        return
+    request = json.loads(subprocess.check_output(command + ["--json"], cwd=checkout))
+    print(f"Request {request['request']} {request['state']}: {request['work']} at {request['source']}")
+    print(f"Snapshot {request['snapshot']}\nNext: python tools/unity_queue.py wait {request['request']} --json")
+    baseline.remember(checkout, request)
 
 
 def hidden():
@@ -80,7 +90,10 @@ def udp(address):
 
 def exercise(args):
     player = args.player.resolve(strict=True)
+    metadata = baseline.identify(player, args.crowd_seed) if args.baseline else None
     directory = Path(tempfile.mkdtemp(prefix="plaza-check-"))
+    if metadata:
+        (directory / "pair.json").write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
     print(f"Reports in {directory}", flush=True)
     with udp(args.address) as probe:
         host = probe.getsockname()
@@ -103,6 +116,10 @@ def exercise(args):
                    "-plazaCheck", str(directory), str(i), str(args.players), str(port), args.address]
             if args.partition:
                 cmd.append("-partition")
+            if args.baseline:
+                cmd.append("-baseline")
+                if args.crowd_seed is not None:
+                    cmd.extend(["-crowdSeed", str(args.crowd_seed)])
             process = subprocess.Popen(cmd, cwd=player.parent, startupinfo=hidden())
             peers.append(process)
             stack.callback(stop, process)
@@ -156,6 +173,10 @@ def exercise(args):
                 peak = max((value for (_, down, _), value in traffic.items() if down == direction), default=0)
                 label = "down" if direction else "up"
                 print(f"UDP peak per guest {label} {peak / 1024:.1f} KiB/s before loss")
+        # A partial report is useful after a timeout. Never read a live peer's trace.
+        if args.baseline:
+            for peer in peers:
+                stop(peer)
         failed = False
         draws = []
         positions = []
@@ -164,7 +185,9 @@ def exercise(args):
             report = directory / f"{i}.log"
             log = report.read_text(encoding="utf-8", errors="replace") if report.exists() else ""
             records = [line for line in log.splitlines() if line.startswith("PLAZA ")]
-            print(f"Process {i} (exit {peer.poll()})", *records, sep="\n")
+            print(f"Process {i} (exit {peer.poll()})")
+            if not args.baseline:
+                print(*records, sep="\n")
             retries += sum(line.startswith("PLAZA retry ") for line in records)
             draws.append([line for line in records if line.startswith("PLAZA draw")])
             for line in records:
@@ -172,10 +195,16 @@ def exercise(args):
                     positions.append([tuple(map(int, point.split(","))) for point in line.split()[2:]])
             if (peer.poll() != 0 or f"PLAZA PASS {i}" not in records or
                     re.search(r"Exception:|\[Error\]|FAIL |Assertion failed", log)):
-                print(log[-2200:])
+                if not args.baseline:
+                    print(log[-2200:])
                 failed = True
         print(f"Connection retries {retries}")
-        rounds = 3 if args.partition else 2
+        if args.baseline:
+            try:
+                baseline.check_pair(directory, metadata)
+            except (OSError, KeyError, ValueError) as error:
+                raise SystemExit(f"Baseline comparison failed: {error}") from error
+        rounds = 3 if args.partition or args.baseline else 2
         if (failed or args.partition != cut or len(draws[0]) != rounds or any(d != draws[0] for d in draws[1:]) or
                 len(positions) != args.players or any(len(p) != args.players - 1 for p in positions)):
             raise SystemExit("Plaza verification failed.")
@@ -189,6 +218,13 @@ def stop(process):
     if process.poll() is None:
         process.kill()
     process.wait()
+
+
+def compare_runs(args):
+    try:
+        baseline.repeat(args.first, args.second)
+    except (OSError, KeyError, ValueError) as error:
+        raise SystemExit(f"Baseline comparison failed: {error}") from error
 
 
 if __name__ == "__main__":
@@ -206,12 +242,27 @@ if __name__ == "__main__":
     private.set_defaults(action=steam)
     run = commands.add_parser("run")
     run.add_argument("player", type=Path)
-    run.add_argument("--players", type=int, choices=range(2, 13), default=3)
+    run.add_argument("--players", type=int, choices=range(2, 13), help="Default 3, or 2 for --baseline.")
     run.add_argument("--address", default="127.0.0.1")
     run.add_argument("--impaired", action="store_true")
     run.add_argument("--partition", action="store_true",
                      help="Add a third round and cut all UDP traffic after voice starts. Includes --impaired.")
-    run.add_argument("--seed", type=int, default=31, help="Random seed for simulated UDP loss and latency.")
+    run.add_argument("--seed", type=int, help="Random seed for simulated UDP loss and latency (default 31).")
+    run.add_argument("--baseline", action="store_true", help="Trace two local players through a full rehost.")
+    run.add_argument("--crowd-seed", type=int, help="Override the local crowd preset for --baseline only.")
     run.set_defaults(action=exercise)
+    compare = commands.add_parser("compare", help="Compare two distinct seeded baseline report directories.")
+    compare.add_argument("first", type=Path)
+    compare.add_argument("second", type=Path)
+    compare.set_defaults(action=compare_runs)
     options = cli.parse_args()
+    if options.action == exercise:
+        options.players = options.players or (2 if options.baseline else 3)
+        if options.baseline and (options.players != 2 or options.impaired or options.partition
+                                 or options.address != "127.0.0.1" or options.seed is not None):
+            cli.error("--baseline requires two loopback players without --impaired, --partition or --seed")
+        if options.crowd_seed is not None and (not options.baseline or not 1 <= options.crowd_seed < 2**31):
+            cli.error("--crowd-seed requires --baseline and a value from 1 to 2147483647")
+        if options.seed is None:
+            options.seed = 31
     options.action(options)

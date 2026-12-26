@@ -9,6 +9,7 @@ import unittest
 
 TOOLS = Path(__file__).resolve().parents[1] / "steam_playtest"
 sys.path.insert(0, str(TOOLS))
+import baseline  # noqa: E402
 import replay  # noqa: E402
 
 
@@ -129,3 +130,97 @@ class MarketReplayTest(unittest.TestCase):
         path = self.data / "public.jsonl"
         path.write_text(path.read_text(encoding="utf-8").replace('"v":1', '"v":2,"v":1', 1), encoding="utf-8")
         self.cli(error="public.jsonl:1: duplicate JSON key")
+
+
+class MarketComparisonTest(unittest.TestCase):
+    @staticmethod
+    def trace():
+        result = []
+        for r, seq, kind in baseline.EXPECTED:
+            bodies = []
+            if kind in baseline.BIRD:
+                bodies = [
+                    dict(actor="v1", gen=1, cm=[0, 0, 0], look="Human01", mode="Pedestrian"),
+                    dict(actor="v2", gen=1, cm=[400, 0, 10], look="Paloma01", mode=baseline.BIRD[kind]),
+                ]
+            lines = [dict(station=name, count=1, looks=["AlbaAnimated"])
+                     for name in ("Paper", "Post", "Bench", "Window")]
+            walkers = [dict(local=f"w{i}", look="AlbaAnimated", cm=[i, 0, 0], action="Walking")
+                       for i in range(42)]
+            result.append(dict(round=r, seq=seq, kind=kind, sampleMs=len(result)*55, seed=40,
+                               scene=0, avatars=bodies, enabled=True, target=42, count=42, lines=lines,
+                               histogram=[dict(look="AlbaAnimated", count=42)], walkers=walkers))
+        return result
+
+    def test_missing_checkpoint_even_on_both_sides_fails(self):
+        host, guest = self.trace(), self.trace()
+        del guest[3]
+        with self.assertRaisesRegex(ValueError, "walked.*host=.*guest=.*flying.*last match=.*spawned"):
+            baseline.compare(host, guest, 40)
+        with self.assertRaisesRegex(ValueError, "missing.*last match=.*offline-again"):
+            baseline.compare(host[:-1], host[:-1], 40)
+
+    def test_drift_boundary_and_stale_actors_fail(self):
+        host, guest = self.trace(), self.trace()
+        settled = next(r for r in guest if r["kind"] == "settled")
+        settled["avatars"][0]["cm"][0] = 25
+        self.assertEqual(25, baseline.compare(host, guest, 40)["settledCm"]["v1"])
+        settled["avatars"][0]["cm"][0] = 26
+        with self.assertRaisesRegex(ValueError, "v1 settled drift.*last match=.*moved"):
+            baseline.compare(host, guest, 40)
+        settled["avatars"][0]["gen"] = 2
+        with self.assertRaisesRegex(ValueError, "actor or draw"):
+            baseline.compare(host, guest, 40)
+        host[-1]["avatars"] = host[2]["avatars"]
+        with self.assertRaisesRegex(ValueError, "surviving avatar"):
+            baseline.compare(host, host, 40)
+
+    def test_crowd_drift_is_observed_independently_of_list_order_and_time(self):
+        host, guest = self.trace(), self.trace()
+        guest[0]["walkers"].reverse()
+        guest[0]["sampleMs"] += 1
+        guest[0]["walkers"][0]["local"] = "w51"
+        self.assertEqual({}, baseline.compare(host, guest, 40)["firstDifferences"])
+        guest[1]["walkers"][0]["cm"][0] += 15
+        guest[3]["lines"][1]["looks"][0] = "BrunoAnimated"
+        changes = baseline.compare(host, guest, 40)["firstDifferences"]
+        self.assertEqual("joined", changes["pose"]["stage"])
+        self.assertEqual("walked", changes["line"]["stage"])
+        self.assertEqual("Post", changes["line"]["guest"]["station"])
+        guest[0]["walkers"][0]["cm"][0] += 1
+        with self.assertRaisesRegex(ValueError, "seeded initial pose"):
+            baseline.compare(host, guest, 40)
+        for row in host + guest:
+            row["seed"] = 0
+        self.assertEqual("initial", baseline.compare(host, guest, 0)["firstDifferences"]["pose"]["stage"])
+
+    def test_distinct_seeded_pairs_required(self):
+        with tempfile.TemporaryDirectory() as temp:
+            dirs = (Path(temp) / "one", Path(temp) / "two")
+            for directory in dirs:
+                directory.mkdir()
+                meta = dict(commit="a"*40, snapshot="b"*40, run=directory.name, seed=40)
+                (directory / "pair.json").write_text(json.dumps(meta), encoding="utf-8")
+                for peer in ("host", "guest"):
+                    (directory / (peer + ".jsonl")).write_text(
+                        "".join(json.dumps(r) + "\n" for r in self.trace()), encoding="utf-8")
+            baseline.repeat(*dirs)
+            with self.assertRaisesRegex(ValueError, "distinct"):
+                baseline.repeat(dirs[0], dirs[0])
+            rows = self.trace()
+            rows[0]["lines"][2]["looks"][0] = "LenaAnimated"
+            for peer in ("host", "guest"):
+                (dirs[1] / (peer + ".jsonl")).write_text(
+                    "".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "Initial line differs"):
+                baseline.repeat(*dirs)
+
+    def test_unsupported_flags_fail_before_opening_a_player(self):
+        for args in ("--crowd-seed 40", "--baseline --crowd-seed 0", "--baseline --impaired",
+                     "--baseline --partition", "--baseline --seed 40", "--baseline --players 3",
+                     "--baseline --address 0.0.0.0"):
+            with self.subTest(args=args):
+                result = subprocess.run([sys.executable, str(TOOLS / "verify.py"), "run", "missing", *args.split()],
+                                        text=True, capture_output=True)
+                self.assertEqual(2, result.returncode)
+                self.assertIn("requires", result.stderr)
