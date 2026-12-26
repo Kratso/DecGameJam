@@ -201,8 +201,8 @@ def exercise(args):
         print(f"Connection retries {retries}")
         if args.baseline:
             try:
-                baseline.check_pair(directory, metadata)
-            except (OSError, KeyError, ValueError) as error:
+                summary = baseline.check_pair(directory, metadata)
+            except (OSError, KeyError, ValueError, TypeError) as error:
                 raise SystemExit(f"Baseline comparison failed: {error}") from error
         rounds = 3 if args.partition or args.baseline else 2
         if (failed or args.partition != cut or len(draws[0]) != rounds or any(d != draws[0] for d in draws[1:]) or
@@ -212,6 +212,8 @@ def exercise(args):
         print(f"Maximum settled human position difference {drift:.1f} cm")
         if drift > 25:
             raise SystemExit("Human replicas diverged after stopping.")
+        if args.baseline:
+            baseline.record_success(directory, metadata, summary, retries)
 
 
 def stop(process):
@@ -223,7 +225,7 @@ def stop(process):
 def compare_runs(args):
     try:
         baseline.repeat(args.first, args.second)
-    except (OSError, KeyError, ValueError) as error:
+    except (OSError, KeyError, ValueError, TypeError) as error:
         raise SystemExit(f"Baseline comparison failed: {error}") from error
 
 

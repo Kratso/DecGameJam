@@ -154,6 +154,8 @@ class MarketComparisonTest(unittest.TestCase):
 
     def test_missing_checkpoint_even_on_both_sides_fails(self):
         host, guest = self.trace(), self.trace()
+        with self.assertRaisesRegex(ValueError, "initial.*host=.*guest=missing.*last match=None"):
+            baseline.compare(host, [], 40)
         del guest[3]
         with self.assertRaisesRegex(ValueError, "walked.*host=.*guest=.*flying.*last match=.*spawned"):
             baseline.compare(host, guest, 40)
@@ -174,6 +176,16 @@ class MarketComparisonTest(unittest.TestCase):
         host[-1]["avatars"] = host[2]["avatars"]
         with self.assertRaisesRegex(ValueError, "surviving avatar"):
             baseline.compare(host, host, 40)
+
+    def test_malformed_positions_or_impossible_line_fail_on_both_sides(self):
+        rows = self.trace()
+        rows[6]["avatars"][0]["cm"] = [0, float("nan"), 0]
+        with self.assertRaisesRegex(ValueError, "invalid position"):
+            baseline.compare(rows, rows, 40)
+        rows = self.trace()
+        rows[0]["lines"][2].update(count=3, looks=["AlbaAnimated"] * 3)
+        with self.assertRaisesRegex(ValueError, "invalid crowd"):
+            baseline.compare(rows, rows, 40)
 
     def test_crowd_drift_is_observed_independently_of_list_order_and_time(self):
         host, guest = self.trace(), self.trace()
@@ -204,6 +216,11 @@ class MarketComparisonTest(unittest.TestCase):
                 for peer in ("host", "guest"):
                     (directory / (peer + ".jsonl")).write_text(
                         "".join(json.dumps(r) + "\n" for r in self.trace()), encoding="utf-8")
+                if directory == dirs[1]:
+                    # All checkpoints exist but the player failed during shutdown.
+                    with self.assertRaisesRegex(ValueError, "no matching successful verification"):
+                        baseline.repeat(*dirs)
+                baseline.record_success(directory, meta, baseline.compare(self.trace(), self.trace(), 40), 0)
             baseline.repeat(*dirs)
             with self.assertRaisesRegex(ValueError, "distinct"):
                 baseline.repeat(dirs[0], dirs[0])

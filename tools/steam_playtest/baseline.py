@@ -72,13 +72,21 @@ def differences(a, b):
         yield "pose", min(left - right, default=None), min(right - left, default=None)
 
 
+def position_ok(body):
+    cm = body["cm"]
+    return isinstance(cm, list) and len(cm) == 3 and all(type(n) is int for n in cm)
+
+
 def crowd_ok(row):
-    return (row["enabled"] and 36 <= row["target"] <= 46 and row["count"] > 0
+    return (row["enabled"] is True and 36 <= row["target"] <= 46 and row["count"] > 0
+            and all(map(position_ok, row["walkers"]))
+            and len(row["histogram"]) == len({entry["look"] for entry in row["histogram"]})
             and len(row["walkers"]) == row["count"] == len({w["local"] for w in row["walkers"]})
             and Counter(w["look"] for w in row["walkers"]) ==
             {entry["look"]: entry["count"] for entry in row["histogram"]}
             and [line["station"] for line in row["lines"]] == ["Paper", "Post", "Bench", "Window"]
-            and all(line["count"] == len(line["looks"]) for line in row["lines"]))
+            and all(line["count"] == len(line["looks"]) <= capacity
+                    for line, capacity in zip(row["lines"], (4, 3, 2, 3))))
 
 
 def compare(host, guest, seed):
@@ -109,6 +117,8 @@ def compare(host, guest, seed):
                 fail("wrong draw or motion", bodies(a), bodies(b))
         elif a["avatars"]:
             fail("surviving avatar", bodies(a), bodies(b))
+        if not all(map(position_ok, a["avatars"] + b["avatars"])):
+            fail("invalid position", [v["cm"] for v in a["avatars"]], [v["cm"] for v in b["avatars"]])
         if kind == "settled":
             for x, y in zip(a["avatars"], b["avatars"]):
                 distance = math.dist(x["cm"], y["cm"])
@@ -128,7 +138,10 @@ def compare(host, guest, seed):
 
 
 def read(directory, side):
-    with (directory / (side + ".jsonl")).open(encoding="utf-8") as source:
+    path = directory / (side + ".jsonl")
+    if not path.is_file():
+        return []  # Diagnose a missing first checkpoint against the other peer.
+    with path.open(encoding="utf-8") as source:
         return [json.loads(line) for line in source]
 
 
@@ -140,7 +153,13 @@ def check_pair(directory, metadata):
     for field, diff in summary["firstDifferences"].items():
         print(f"First crowd {field} difference at {diff['stage']}: "
               f"host={diff['host']}, guest={diff['guest']}, last match={diff['last']}")
-    (directory / "comparison.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
+    return summary
+
+
+def record_success(directory, metadata, summary, retries):
+    # A complete trace alone does not prove a clean exit and passing stock checks.
+    result = dict(summary, run=metadata["run"], connectionRetries=retries)
+    (directory / "comparison.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
 
 
 def repeat(first, second):
@@ -150,6 +169,9 @@ def repeat(first, second):
         meta = json.loads((directory / "pair.json").read_text(encoding="utf-8"))
         host, guest = (read(directory, side) for side in ("host", "guest"))
         compare(host, guest, meta["seed"])
+        report = directory / "comparison.json"
+        if not report.is_file() or json.loads(report.read_text(encoding="utf-8")).get("run") != meta["run"]:
+            raise ValueError(f"Run {meta['run']} has no matching successful verification.")
         pairs.append((meta, host))
     (a, left), (b, right) = pairs
     if (not a["seed"] or a["run"] == b["run"] or
