@@ -199,12 +199,10 @@ namespace HumanosVsPalomas
         {
             if (!group)
                 group = new GameObject("Street").transform;
-            person.Actor = UnityEngine.Object.Instantiate(crowd.Cast[body.Look % crowd.Cast.Count],
-                Ground(body.Position), Quaternion.Euler(0, body.Yaw, 0), group);
+            person.Animator = PedestrianVisual.Create(crowd.Cast[body.Look % crowd.Cast.Count],
+                body.Position, Quaternion.Euler(0, body.Yaw, 0), group);
+            person.Actor = person.Animator.gameObject;
             person.Actor.name = $"Pedestrian {body.Id}";
-            person.Actor.layer = 2;
-            person.Animator = person.Actor.GetComponent<Animator>();
-            person.Animator.cullingMode = AnimatorCullingMode.CullUpdateTransforms;
             person.Shown = true;
             if (body.Clip != 0)
                 person.Animator.Play(body.Clip, 0, body.ClipTime);
@@ -259,19 +257,13 @@ namespace HumanosVsPalomas
             step.y = 0;
             // The host drives its animators with the distance covered too.
             if (dt > 0)
-                Walker.Stride(person.Animator, step.magnitude / dt, dt);
-            body.SetPositionAndRotation(step.sqrMagnitude > 0 ? Ground(position) : body.position,
+                PedestrianVisual.Stride(person.Animator, step / dt, dt);
+            body.SetPositionAndRotation(step.sqrMagnitude > 0 ? PedestrianVisual.Ground(position) : body.position,
                 Quaternion.Euler(0, Mathf.LerpAngle(a.Yaw, b.Yaw, t), 0));
 
             person.Busy -= dt;
             person.Animator.cullingMode = person.Busy > 0 || (person.Body.Hold & ~PublicBody.Pose.Waiting) != 0
                 ? AnimatorCullingMode.AlwaysAnimate : AnimatorCullingMode.CullUpdateTransforms;
-        }
-
-        static Vector3 Ground(Vector3 p)
-        {
-            p.y = 0;
-            return p + Vector3.up * PlazaPaths.Height(p);
         }
 
         void Remove(Person person)

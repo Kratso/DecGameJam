@@ -66,13 +66,10 @@ namespace HumanosVsPalomas
             Actor = actor;
             Position = position;
             animator = actor.GetComponent<Animator>();
-            animator.cullingMode = AnimatorCullingMode.CullUpdateTransforms;
             phase = crowd.Between(0, 1);
             if (!guided)
-                animator.Play("Base Layer.Ground", 0, phase);
+                animator.Play(GroundPath, 0, phase);
             pace = crowd.Between(1.13f, 1.59f);
-            // Block the player like another human. Camera sweeps and floor queries ignore this layer.
-            actor.layer = 2;
             body = actor.AddComponent<CapsuleCollider>();
             body.center = new Vector3(0, .895f, 0);
             body.height = 1.75f;

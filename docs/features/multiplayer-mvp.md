@@ -420,6 +420,7 @@ Each letter describes a future independently reviewable change. Keep incomplete 
 **Gameplay leads, 4 to 7 days, after A.** Own the startup switch, room and actor binding, crowd replication and network fixtures. Use a fixed test group of eight neighbours, including two matching looks. Start the new round clock and reliable baseline. Keep solo simulation independent. UI checks matching looks, poses and materials.
 
 The [implementation](mvp-b-shared-crowd.md) uses the full population and adds the street errand.
+The [matching shopper check](mvp-b-shoppers.md) replays the same two Alba shoppers from street and roof.
 
 **Review.** Compare IDs and looks under forced loss as a neighbour enters and exits. Check for one simulation and matching public poses. Inspect a pigeon client for player-only labels or task data. Cancel the draw twice. Verify that only the fresh crowd remains.
 

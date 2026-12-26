@@ -189,15 +189,15 @@ namespace HumanosVsPalomas
         {
             crowd = plaza;
             Look = look;
-            var p = transform.position;
-            p.y = 0;
-            Body = Instantiate(plaza.Cast[look], p + Vector3.up * PlazaPaths.Height(p), transform.rotation, parent);
+            animator = PedestrianVisual.Create(plaza.Cast[look], transform.position, transform.rotation, parent);
+            // Stagger the starting stride like the neighbours, without consuming the seeded crowd sequence.
+            animator.Play(Walker.GroundPath, 0, Random.value);
+            Body = animator.gameObject;
             Body.name = "Pedestrian";
-            // Aim and camera sweeps pass through neighbours. They must pass through players too.
-            Body.layer = gameObject.layer = 2;
+            gameObject.layer = Body.layer;
             HideSeat();
-            human.Wear(Body.GetComponent<Animator>());
-            props = new ErrandProps(Body.GetComponent<Animator>());
+            human.Wear(animator);
+            props = new ErrandProps(animator);
             tasks.Value = Tasks.Street | Tasks.Paper;
         }
 
@@ -277,6 +277,9 @@ namespace HumanosVsPalomas
         {
             var pace = guide.Velocity;
             LetGo();
+            // The guide no longer updates the hands, but the folded paper can stay visible.
+            if (Carrying)
+                animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
             human.Resume(transform.position, transform.rotation, pace);
             GetComponent<CharacterController>().enabled = human.enabled = true;
         }
@@ -291,7 +294,11 @@ namespace HumanosVsPalomas
                     LeaveByStreet();
                     return;
                 case Offer.Line:
-                    guide = crowd.Queue(Body, Look, transform.position, crowd.LineAt(Flat(transform.position)), out refusal);
+                    // The visible body can still offer the line after the controller has moved away.
+                    var line = crowd.LineAt(Flat(transform.position));
+                    if (line == null)
+                        return;
+                    guide = crowd.Queue(Body, Look, transform.position, line, out refusal);
                     break;
                 case Offer.Read:
                     guide = crowd.Read(Body, Look, transform.position);
@@ -332,8 +339,11 @@ namespace HumanosVsPalomas
                     carryUntil = Time.time + CarryTime;
                 }
             }
-            else if (guide == null && Time.time > carryUntil)
+            else if (guide == null && Carrying && Time.time > carryUntil)
+            {
                 Carrying = false;
+                animator.cullingMode = AnimatorCullingMode.CullUpdateTransforms;
+            }
             if (Time.time > noteUntil)
                 refusal = Refusal.None;
             Report();

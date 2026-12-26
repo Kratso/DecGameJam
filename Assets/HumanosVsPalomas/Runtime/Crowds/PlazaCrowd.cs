@@ -377,7 +377,7 @@ namespace HumanosVsPalomas
             var prefab = bag[i];
             int look = System.Array.IndexOf(settings.neighbours, prefab);
             bag.RemoveAt(i);
-            var actor = Instantiate(prefab, point + Vector3.up * PlazaPaths.Height(point), Quaternion.identity, group);
+            var actor = PedestrianVisual.Create(prefab, point, Quaternion.identity, group).gameObject;
             actor.name = $"{prefab.name} {++serial:00}";
             var person = new Walker(this, actor, point, !entering && People.Count % 3 == 0) { Look = look };
             People.Add(person);
