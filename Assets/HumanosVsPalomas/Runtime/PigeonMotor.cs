@@ -167,7 +167,9 @@ namespace HumanosVsPalomas
             perch = null;
             Current = Mode.Dive;
             body.enabled = true;
-            yaw = Quaternion.LookRotation(new Vector3(diveDirection.x, 0, diveDirection.z)).eulerAngles.y;
+            var heading = new Vector3(diveDirection.x, 0, diveDirection.z);
+            if (heading.sqrMagnitude > .0001f)
+                yaw = Quaternion.LookRotation(heading).eulerAngles.y;
             animator.SetBool(Airborne, true);
             animator.SetBool(Perched, false);
             animator.CrossFadeInFixedTime(DiveState, 0.08f);

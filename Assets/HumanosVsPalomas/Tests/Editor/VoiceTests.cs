@@ -92,6 +92,57 @@ namespace HumanosVsPalomas.Tests
         }
 
         [Test]
+        public void TalkerFollowsTheCameraAndUsesTheFrontChannels()
+        {
+            var offset = new Vector3(3, 0, 0);
+            Assert.AreEqual(0, VoiceSpeaker.StereoPosition(offset, Vector3.forward));
+            Assert.AreEqual(0, VoiceSpeaker.StereoPosition(Vector3.zero, Vector3.right));
+            using var encoder = new Opus.Encoder();
+            var packet = new byte[Opus.MaxBytes];
+            int size = encoder.Encode(Tone(), packet);
+            foreach (int side in new[] { -1, 1 })
+            {
+                float pan = VoiceSpeaker.StereoPosition(offset, Vector3.right * side);
+                Assert.AreEqual(side, pan);
+                using var buffer = new VoiceBuffer();
+                Assert.IsTrue(buffer.Offer(0, packet, size));
+                var mix = new float[3 * Opus.Samples * 6];
+                buffer.Read(mix, 6, Opus.Rate, pan);
+                int channel = side > 0 ? 1 : 0;
+                Assert.IsTrue(Array.Exists(mix, sample => sample > .05f));
+                for (int i = 0; i < mix.Length; ++i)
+                    if (i % 6 != channel && mix[i] != 0)
+                        Assert.Fail($"Unexpected sample on channel {i % 6}");
+            }
+        }
+
+        [Test]
+        public void AReorderedStartAndLongGapKeepAlreadyBufferedSpeech()
+        {
+            using var encoder = new Opus.Encoder();
+            using var buffer = new VoiceBuffer();
+            var packet = new byte[Opus.MaxBytes];
+            var mono = Tone();
+            int size = encoder.Encode(mono, packet);
+            Assert.IsTrue(buffer.Offer(0, packet, size));
+            Assert.IsTrue(buffer.Offer(65535, packet, size));
+            Assert.IsTrue(buffer.Offer(4, packet, size));
+            Assert.IsFalse(buffer.Offer(65532, packet, size)); // Would replace 4.
+            var mix = new float[Opus.Samples];
+            buffer.Read(mix, 1, Opus.Rate);
+            buffer.Read(mix, 1, Opus.Rate);
+            for (int i = 0; i < 5; ++i)
+            {
+                buffer.Read(mix, 1, Opus.Rate);
+                // Opus may fade concealed frames to silence. The real frame
+                // after the gap must be audible without waiting for another.
+                if (i < 2 || i == 4)
+                    Assert.IsTrue(Array.Exists(mix, sample => Math.Abs(sample) > .01f), $"frame {i}");
+            }
+            Assert.IsFalse(buffer.Offer(3, packet, size));
+        }
+
+        [Test]
         public void PlayoutReordersWrapsConcealsLossAndStops()
         {
             using var buffer = new VoiceBuffer();

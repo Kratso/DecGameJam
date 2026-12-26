@@ -19,6 +19,7 @@ namespace HumanosVsPalomas
         PigeonMotor motor;
         PlazaAvatar online;
         Vector3 target;
+        bool holdingAim;
 
         void Awake()
         {
@@ -31,6 +32,7 @@ namespace HumanosVsPalomas
             if (online) online.StopInput();
             else motor.Move(Vector3.zero, 0, false);
             motor.StopAiming();
+            holdingAim = false;
             PerchInReach = null;
             if (ImpactMarker)
                 ImpactMarker.gameObject.SetActive(false);
@@ -54,7 +56,10 @@ namespace HumanosVsPalomas
                 else motor.TryPerch(PerchInReach);
             }
 
-            bool aim = Input.GetMouseButton(0);
+            // Releasing a menu button must never issue a dive.
+            if (Input.GetMouseButtonDown(0))
+                holdingAim = true;
+            bool aim = holdingAim && Input.GetMouseButton(0);
             bool hit = false;
             if (aim)
             {
@@ -63,7 +68,7 @@ namespace HumanosVsPalomas
                 if (hit)
                     ImpactMarker.position = point + Vector3.up * 0.03f;
             }
-            else if (Input.GetMouseButtonUp(0))
+            else if (holdingAim && Input.GetMouseButtonUp(0))
             {
                 if (online)
                 {
@@ -72,6 +77,7 @@ namespace HumanosVsPalomas
                 }
                 else motor.ReleaseDive();
             }
+            holdingAim = aim;
             if (online) online.Drive(direction, climb, run, aim, target);
             else motor.Move(direction, climb, run);
             ImpactMarker.gameObject.SetActive(hit);

@@ -103,7 +103,7 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 0c6bdb8deb4d4fd469d83f59e9868df5, type: 3}
-  m_Name: 
+  m_Name:
   m_EditorClassIdentifier: Assembly-CSharp::HumanosVsPalomas.PigeonMotor
   walkSpeed: 0.35
   runSpeed: 0.58

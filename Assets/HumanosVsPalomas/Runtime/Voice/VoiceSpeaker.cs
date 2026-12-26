@@ -7,7 +7,9 @@ namespace HumanosVsPalomas
     {
         readonly VoiceBuffer buffer = new();
         AudioSource source;
+        Transform listener;
         volatile int outputRate;
+        volatile float pan;
         float lastPacket;
 
         public static VoiceSpeaker Create(PlazaAvatar avatar)
@@ -23,13 +25,11 @@ namespace HumanosVsPalomas
             source = GetComponent<AudioSource>();
             source.playOnAwake = false;
             source.loop = true;
-            source.spatialBlend = 1;
-            source.dopplerLevel = 0;
-            // The camera is behind the character. Use it for direction, while
-            // computing volume from the two avatars in ProximityVoice.
-            source.minDistance = ProximityVoice.Range + 8;
-            source.maxDistance = source.minDistance + 1;
-            outputRate = AudioSettings.outputSampleRate;
+            // A clipless OnAudioFilterRead generator feeds the mixer directly.
+            // Pan its samples explicitly. Unity still handles master volume and mute.
+            source.spatialBlend = 0;
+            var camera = Camera.main;
+            if (camera) listener = camera.transform;
         }
 
         public void Offer(ushort sequence, byte[] packet, int length, float volume)
@@ -37,7 +37,7 @@ namespace HumanosVsPalomas
             if (!buffer.Offer(sequence, packet, length))
                 return;
             lastPacket = Time.unscaledTime;
-            source.volume = volume;
+            UpdateGain(volume);
             if (!source.isPlaying)
                 source.Play();
         }
@@ -47,11 +47,17 @@ namespace HumanosVsPalomas
             if (volume <= 0 || Time.unscaledTime - lastPacket > 0.35f)
                 return false;
             outputRate = AudioSettings.outputSampleRate;
+            if (listener)
+                pan = StereoPosition(transform.position - listener.position, listener.right);
             source.volume = volume;
             return true;
         }
 
-        void OnAudioFilterRead(float[] data, int channels) => buffer.Read(data, channels, outputRate);
+        // Ease toward the centre as a source passes through the camera.
+        internal static float StereoPosition(Vector3 offset, Vector3 right) =>
+            Mathf.Clamp(Vector3.Dot(offset, right) / Mathf.Max(1f, offset.magnitude), -1, 1);
+
+        void OnAudioFilterRead(float[] data, int channels) => buffer.Read(data, channels, outputRate, pan);
 
         public void Stop()
         {

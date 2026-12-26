@@ -11,14 +11,18 @@ namespace HumanosVsPalomas
     {
         const string GameKey = "hvp.game", HostKey = "hvp.host";
         readonly string game;
-        CallResult<LobbyCreated_t> creating;
-        CallResult<LobbyEnter_t> entering;
+        IDisposable pending;
+        Action retry;
+        bool cancelled;
         Callback<GameLobbyJoinRequested_t> invited;
         Callback<NewUrlLaunchParameters_t> launch;
         Callback<GameOverlayActivated_t> overlay;
         Callback<LobbyChatUpdate_t> membership;
         CSteamID lobby;
-        bool initialized;
+        // SteamAPI is process-wide. A second session must never tear down
+        // another session's live sockets (for example during scene changes).
+        static SteamLobby current;
+        bool Initialized => current == this;
         float checkAt;
 
         public event Action<bool> Ready;
@@ -36,14 +40,16 @@ namespace HumanosVsPalomas
 
         public bool Connect()
         {
-            if (!initialized)
+            if (!Initialized)
             {
+                if (current != null)
+                    return Error("A Steam session is already running.");
                 try
                 {
                     if (!SteamAPI.IsSteamRunning() ||
                         SteamAPI.InitEx(out _) != ESteamAPIInitResult.k_ESteamAPIInitResult_OK)
                         return Error("Open Steam and check your development App ID.");
-                    initialized = true;
+                    current = this;
                     SteamNetworkingUtils.InitRelayNetworkAccess();
                     invited = Callback<GameLobbyJoinRequested_t>.Create(e => Invitation?.Invoke(e.m_steamIDLobby.m_SteamID));
                     launch = Callback<NewUrlLaunchParameters_t>.Create(_ => ReadLaunchInvite());
@@ -62,7 +68,7 @@ namespace HumanosVsPalomas
 
         public void ReadLaunchInvite()
         {
-            if (initialized && SteamApps.GetLaunchCommandLine(out var args, 4096) > 0 &&
+            if (Initialized && SteamApps.GetLaunchCommandLine(out var args, 4096) > 0 &&
                 TryInvite(args.Split(' '), out var id))
                 Invitation?.Invoke(id);
         }
@@ -84,6 +90,11 @@ namespace HumanosVsPalomas
 
         public void Host()
         {
+            if (pending != null)
+            {
+                retry = Host;
+                return;
+            }
             if (!Connect())
                 return;
             var call = Match.CreateLobby(ELobbyType.k_ELobbyTypeFriendsOnly, PlazaSession.Capacity);
@@ -92,12 +103,17 @@ namespace HumanosVsPalomas
                 Error("Steam could not create the lobby. Try again.");
                 return;
             }
-            creating = CallResult<LobbyCreated_t>.Create(OnCreated);
-            creating.Set(call);
+            Await<LobbyCreated_t>(call, OnCreated, result =>
+                result.m_eResult == EResult.k_EResultOK ? result.m_ulSteamIDLobby : 0);
         }
 
         public void Join(ulong id)
         {
+            if (pending != null)
+            {
+                retry = () => Join(id);
+                return;
+            }
             if (!Connect())
                 return;
             var call = Match.JoinLobby(new CSteamID(id));
@@ -106,8 +122,27 @@ namespace HumanosVsPalomas
                 Error("Steam could not find this lobby. Check its ID.");
                 return;
             }
-            entering = CallResult<LobbyEnter_t>.Create(OnEntered);
-            entering.Set(call);
+            Await<LobbyEnter_t>(call, OnEntered, result =>
+                (EChatRoomEnterResponse)result.m_EChatRoomEnterResponse == EChatRoomEnterResponse.k_EChatRoomEnterResponseSuccess
+                    ? result.m_ulSteamIDLobby : 0);
+        }
+
+        // Cancelling a CallResult only unregisters its callback. Wait for
+        // Steam to finish, leave any unwanted lobby, then service a retry.
+        // Overlapping creates can leave the membership list inconsistent.
+        void Await<T>(SteamAPICall_t call, Action<T, bool> complete, Func<T, ulong> joined)
+        {
+            var result = CallResult<T>.Create();
+            pending = result;
+            cancelled = false;
+            result.Set(call, (reply, failed) =>
+            {
+                pending = null;
+                if (!cancelled)
+                    complete(reply, failed);
+                else if (!failed && joined(reply) != 0)
+                    Match.LeaveLobby(new CSteamID(joined(reply)));
+            });
         }
 
         void OnCreated(LobbyCreated_t result, bool ioFailed)
@@ -174,9 +209,15 @@ namespace HumanosVsPalomas
 
         public void Tick()
         {
-            if (!initialized)
+            if (!Initialized)
                 return;
             SteamAPI.RunCallbacks();
+            if (pending == null && retry != null)
+            {
+                var next = retry;
+                retry = null;
+                next();
+            }
             if (Id == 0 || Time.unscaledTime < checkAt)
                 return;
             checkAt = Time.unscaledTime + 1;
@@ -218,10 +259,8 @@ namespace HumanosVsPalomas
 
         public void Leave()
         {
-            creating?.Dispose();
-            entering?.Dispose();
-            creating = null;
-            entering = null;
+            cancelled = true;
+            retry = null;
             if (Id != 0)
             {
                 if (IsHost)
@@ -235,15 +274,17 @@ namespace HumanosVsPalomas
 
         public void Dispose()
         {
-            if (!initialized)
+            if (!Initialized)
                 return;
             Leave();
+            pending?.Dispose();
+            pending = null;
             membership?.Dispose();
             invited?.Dispose();
             launch?.Dispose();
             overlay?.Dispose();
             SteamAPI.Shutdown();
-            initialized = false;
+            current = null;
             OverlayOpen = false;
         }
     }

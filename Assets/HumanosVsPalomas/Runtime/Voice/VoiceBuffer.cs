@@ -34,7 +34,16 @@ namespace HumanosVsPalomas
                     return false;
                 int distance = unchecked((short)(sequence - next));
                 if (decoder != null && distance < 0)
-                    return false;
+                {
+                    // A burst can begin out of order. While priming, accept an
+                    // earlier start if it fits without evicting any queued audio.
+                    if (!playing || delay <= 0 || distance <= -Window)
+                        return false;
+                    for (int i = distance; i < 0; ++i)
+                        if (sizes[(next + i + Window) % Window] != 0)
+                            return false;
+                    next = sequence;
+                }
                 if (!playing || distance >= Window)
                 {
                     Array.Clear(sizes, 0, Window);
@@ -61,8 +70,19 @@ namespace HumanosVsPalomas
             int size = sizes[slot];
             if (size == 0 && ++missing > 2)
             {
-                playing = false;
-                return false;
+                // Stop synthesising after 40 ms. If speech has already
+                // resumed, play the next queued frame instead of dropping it.
+                int skip = 1;
+                while (skip < Window && sizes[(slot + skip) % Window] == 0)
+                    skip++;
+                if (skip == Window)
+                {
+                    playing = false;
+                    return false;
+                }
+                next = unchecked((ushort)(next + skip));
+                slot = next % Window;
+                size = sizes[slot];
             }
             if (size > 0) missing = 0;
             if (!decoder.Decode(size > 0 ? packets[slot] : null, size, decoded))
@@ -73,7 +93,7 @@ namespace HumanosVsPalomas
             return true;
         }
 
-        public void Read(float[] data, int channels, int outputRate)
+        public void Read(float[] data, int channels, int outputRate, float pan = 0)
         {
             Array.Clear(data, 0, data.Length);
             if (outputRate <= 0 || channels <= 0)
@@ -83,6 +103,9 @@ namespace HumanosVsPalomas
                 if (!playing)
                     return;
                 double step = (double)Opus.Rate / outputRate;
+                // Constant power across the front pair. Never send speech to LFE.
+                float left = channels == 1 ? 1 : (float)Math.Sqrt(.5 * (1 - pan));
+                float right = (float)Math.Sqrt(.5 * (1 + pan));
                 for (int i = 0; i < data.Length; i += channels)
                 {
                     if (delay > 0)
@@ -94,8 +117,9 @@ namespace HumanosVsPalomas
                         return;
                     int a = (int)cursor, b = Math.Min(a + 1, Opus.Samples - 1);
                     float value = decoded[a] + (decoded[b] - decoded[a]) * (float)(cursor - a);
-                    for (int c = 0; c < channels; ++c)
-                        data[i + c] = value;
+                    data[i] = value * left;
+                    if (channels > 1)
+                        data[i + 1] = value * right;
                     cursor += step;
                 }
             }

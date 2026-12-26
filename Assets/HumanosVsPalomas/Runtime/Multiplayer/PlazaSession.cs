@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using Steamworks;
 using Unity.Netcode;
 using UnityEngine;
 
@@ -46,7 +45,9 @@ namespace HumanosVsPalomas
 
             if (SteamLobby.TryInvite(Environment.GetCommandLineArgs(), out ulong invite))
                 Invitation(invite);
-            else if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("SteamAppId")) && Steam.Connect())
+            else if (!Application.isEditor &&
+                     (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("SteamAppId")) ||
+                      System.IO.File.Exists("steam_appid.txt")) && Steam.Connect())
                 Steam.ReadLaunchInvite();
         }
 
@@ -194,6 +195,8 @@ namespace HumanosVsPalomas
                 State = Phase.Offline;
                 Application.runInBackground = background;
             }
+            if (!game)
+                return;
             if (Steam.OverlayOpen || !Application.isFocused)
                 game.PauseControls();
             if (State == Phase.Connected)

@@ -91,7 +91,10 @@ namespace HumanosVsPalomas
             if (Talking && (!canTalk || !Input.GetKey(KeyCode.V)))
                 StopTalking();
             if (Talking)
+            {
                 capture.Tick();
+                if (!Talking) StopTalking();
+            }
 
             expired.Clear();
             foreach (var pair in speakers)

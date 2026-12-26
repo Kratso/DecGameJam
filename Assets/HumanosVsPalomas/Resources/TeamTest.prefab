@@ -42,7 +42,7 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 6849ee807822c77498136e0733a108ea, type: 3}
-  m_Name: 
+  m_Name:
   m_EditorClassIdentifier: Assembly-CSharp::HumanosVsPalomas.TeamTest
   human: {fileID: 1182736841022414472, guid: e353305043695eb4e83ca4b4f30df92e, type: 3}
   pigeon: {fileID: 4088847817732766554, guid: 5f40443f49523654aba3f11fcb0dde8e, type: 3}

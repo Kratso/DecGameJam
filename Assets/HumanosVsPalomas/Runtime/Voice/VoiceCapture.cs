@@ -16,11 +16,21 @@ namespace HumanosVsPalomas
         public bool Recording => clip;
         public string Error { get; private set; }
 
+        static bool DeviceFailure(Exception e) => e is UnityException || e is ArgumentException ||
+            e is InvalidOperationException || e is UnauthorizedAccessException;
+
         public void Start()
         {
             if (clip) return;
             Error = null;
-            if (Microphone.devices.Length == 0)
+            try { Open(); }
+            catch (Exception e) when (DeviceFailure(e)) { Fail(); }
+        }
+
+        void Open()
+        {
+            var devices = Microphone.devices;
+            if (devices == null || devices.Length == 0)
             {
                 Error = "No microphone found";
                 return;
@@ -44,7 +54,9 @@ namespace HumanosVsPalomas
         {
             if (!clip)
                 return;
-            int position = Microphone.GetPosition(null);
+            int position;
+            try { position = Microphone.GetPosition(null); }
+            catch (Exception e) when (DeviceFailure(e)) { Fail(); return; }
             double now = Time.realtimeSinceStartupAsDouble;
             if (position < 0 || now - lastFrame > 2)
             {
@@ -60,7 +72,10 @@ namespace HumanosVsPalomas
             }
             while (available >= frameSize)
             {
-                if (!clip.GetData(input, cursor))
+                bool read;
+                try { read = clip.GetData(input, cursor); }
+                catch (Exception e) when (DeviceFailure(e)) { read = false; }
+                if (!read)
                 {
                     Fail();
                     return;
@@ -103,7 +118,8 @@ namespace HumanosVsPalomas
         {
             if (clip)
             {
-                Microphone.End(null);
+                try { Microphone.End(null); }
+                catch (Exception e) when (DeviceFailure(e)) { Error = "Check microphone access"; }
                 UnityEngine.Object.Destroy(clip);
                 clip = null;
             }
