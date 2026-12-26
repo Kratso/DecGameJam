@@ -25,9 +25,9 @@ The MVP is a private Windows x64 playtest for **2 to 12 Steam friends including 
 | Priority | Deliverable | How to recognise it |
 | --- | --- | --- |
 | First playable | Two players, one kiosk, a small shared crowd, one private task, one lethal dive, a clock, all outcomes and a second draw. | Both screens agree on the person at the counter and the first body hit. A missed dive gives the human time to escape. |
-| Required for MVP | All four errands, three per human, population turnover, zoom, shared suspicion marks, dynamic cover, three clothes racks, penalties, private feedback, proximity chat and results. | A human can pass as a neighbour before and after a pursuit. The pigeon can win by watching, and can lose by guessing. |
+| Required for MVP | All five errands, three per human, population turnover, zoom, shared suspicion marks, dynamic cover, three clothes racks, penalties, private feedback, proximity chat and results. | A human can pass as a neighbour before and after a pursuit. The pigeon can win by watching, and can lose by guessing. |
 | Required for handoff | Clear controls and warnings, one coherent wooden market, a tested friend invitation, stable rematches, versioned build, credits, known limits and repeatable tests. | A fresh group can install, host, resolve a round, explain the result and recover from a disconnect. |
-| Later | La rotonda and Las gemelas online, map voting, buses, fountain errands, player street re-entry, first-person modes, extra cosmetics, perks, currencies and special roles. | Keep these out of the acceptance run. The existing comparison scenes stay intact. |
+| Later | La rotonda and Las gemelas online, map voting, buses, fountain errands, first-person modes, extra cosmetics, perks, currencies and special roles. | Keep these out of the acceptance run. The existing comparison scenes stay intact. |
 
 ### Product decisions to confirm
 
@@ -107,7 +107,7 @@ One host owns the roster, clock and result. Give every draw a new round ID. The 
 
 ## Human movement and errands
 
-Deal each human three distinct destinations from four, in any order. Keep the list, completion cues and progress private. Every pedestrian can perform all four actions, including decoys and repeats. Use the same movement, queue and prop rules whether or not an action earns credit.
+Deal each human three distinct errands from five, in any order. Four are the stops below. The fifth is to [leave by a street and come back](mvp-b-shared-crowd.md). Keep the list, completion cues and progress private. Every pedestrian can perform all five, including decoys and repeats. Use the same movement, queue and prop rules whether or not an action earns credit.
 
 ### How to join and leave
 
@@ -121,6 +121,7 @@ Press E at the back of a line or an empty point. Have the host check proximity, 
 | 2 Buzón · 3 | When the letter enters the slot. Align the credit time with the envelope disappearing. | Reach, deposit and step clear. Clear the letter on interruption. |
 | 3 Banco · 2 | Five continuous seconds of feeding after sitting. Approach, sit and stand time do not count. | Back onto the bench, toss three handfuls and stand. Allow a bounded seated pause like the neighbours. |
 | 4 Escaparate · 3 | Four uninterrupted seconds facing the display after alignment. | Browse, linger briefly or walk away. The free camera does not break the pose. |
+| 5 Calles · any of the four openings | When the human is back inside. Turning back in view of another player gives nothing. | Walk out behind the facades. Five to ten seconds later somebody walks in by another street, like any new neighbour. |
 
 ### Interruptions and abuse
 
@@ -416,6 +417,8 @@ Each letter describes a future independently reviewable change. Keep incomplete 
 
 **Gameplay leads, 4 to 7 days, after A.** Own the startup switch, room and actor binding, crowd replication and network fixtures. Use a fixed test group of eight neighbours, including two matching looks. Start the new round clock and reliable baseline. Keep solo simulation independent. UI checks matching looks, poses and materials.
 
+The [implementation](mvp-b-shared-crowd.md) uses the full population and adds the street errand.
+
 **Review.** Compare IDs and looks under forced loss as a neighbour enters and exits. Check for one simulation and matching public poses. Inspect a pigeon client for player-only labels or task data. Cancel the draw twice. Verify that only the fresh crowd remains.
 
 ### C Share the kiosk
@@ -436,9 +439,9 @@ Bring the small test to the full design. The art phase can start after the basel
 
 ### E Open all four destinations
 
-**Gameplay leads, 3 to 5 days, after D.** Extend the kiosk contract to post, feed and browse. Deal three unique private tasks per human. Add decoy use, movement cancellation, all four approaches, shared tickets, private feedback, street turnover and the population formula. Gameplay extends Walker and ErrandProps. UI checks prop timing and prompts.
+**Gameplay leads, 3 to 5 days, after D.** Extend the kiosk contract to post, feed and browse. Deal three unique private tasks per human from the four stops and the street trip built in B. Add decoy use, movement cancellation, all four approaches, shared tickets, private feedback, street turnover and the population formula. Gameplay extends Walker and ErrandProps. UI checks prop timing and prompts.
 
-**Review.** Exercise all four possible lists in multiple orders, an unassigned visit and a repeated action. Block a queue for seven seconds, step aside and observe recovery. Interrupt feeding or browsing just short of credit. Verify the size band still uses starting humans after a death.
+**Review.** Exercise all ten possible lists, some in multiple orders, an unassigned visit and a repeated action. Block a queue for seven seconds, step aside and observe recovery. Interrupt feeding or browsing just short of credit. Verify the size band still uses starting humans after a death.
 
 ### F Make pursuit fair
 

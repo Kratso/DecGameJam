@@ -2,6 +2,9 @@
 
 26 December 2026 · Mechanics and gameplay · [#40](https://github.com/Kratso/DecGameJam/issues/40) · [MVP A](multiplayer-mvp.md#a-establish-the-baseline) · [Implementation plan](https://github.com/Kratso/DecGameJam/blob/93f275bbc57d14fa6e1c973974784e35e0b77ddc/docs/features/mvp-a-baseline.md)
 
+> These measurements describe commit `b4de332`, before the [shared crowd](mvp-b-shared-crowd.md). Online there are no
+> independent crowds any more, and the `--baseline` check now requires both players to show the same street.
+
 **Both processes agreed on 16 checkpoints across three draws and a host restart.** Even with seed 40,
 walker poses differed by join. Two-PC verification and a physical no-device run remain open.
 

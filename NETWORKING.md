@@ -34,10 +34,14 @@ the simulation. This model is for playtesting with people you trust.
   player. Stop the round before admitting someone new. A lost host ends the
   session. Rejoining starts with a new connection and no stored avatar.
 - `PlazaAvatar` accepts its owner's movement intent and actions. Only the host
-  runs the motors. `NetworkTransform` interpolates the result and
-  `NetworkAnimator` follows the host animator. Camera, aiming preview and
+  runs the motors. `NetworkTransform` interpolates the birds and
+  `NetworkAnimator` follows the host animator. A human's avatar is an invisible
+  control object that only the host and its player receive.
+  Camera, aiming preview and
   menus stay local. There is no rollback or prediction. A remote player
   feels network delay on movement and actions.
+- `PlazaStreet` publishes every pedestrian, players and neighbours alike, from
+  the host's only crowd. Guests run no crowd simulation online.
 - `ProximityVoice` uses unreliable messages. The host validates and routes
   encoded speech using the positions from the simulation. The listener also
   checks distance and mute state before playback. No voice history or files
@@ -46,7 +50,7 @@ the simulation. This model is for playtesting with people you trust.
 ## What goes over the network
 
 - The Steam lobby stores the original owner's ID in `hvp.host` and
-  `humanos-palomas/1/ElMercado` in `hvp.game`. Increase `PlazaSession.Protocol`
+  `humanos-palomas/2/ElMercado` in `hvp.game`. Increase `PlazaSession.Protocol`
   for incompatible wire or map changes. Steam invitations and lobby IDs share
   the same join path. A cancelled request finishes and leaves any abandoned
   lobby before the next request starts.
@@ -57,8 +61,9 @@ the simulation. This model is for playtesting with people you trust.
   the lobby owner only. Reliable messages use Steam's reliable ordering. A one-byte
   transport header distinguishes ordinary traffic from sequenced datagrams,
   which add a wrapping 16-bit sequence. Voice has its own sequence.
-- Each of the **2–12** clients sees one room and all avatars, **13 network
-  objects** at capacity. Menus, microphones, voice sources, cameras and markers
+- A guest receives one room, every bird and its own human as network objects.
+  The host holds **13** at capacity. Other humans reach a guest only as
+  anonymous pedestrians in the street messages. Menus, microphones, voice sources, cameras and markers
   stay local. The host chooses roles and reserves rooftop spots for approaches.
   A leaving guest ends the draw. There is no late spawn into a running round.
 - The host runs the existing motors every frame. NGO ticks at **30 Hz**.
@@ -75,6 +80,33 @@ the simulation. This model is for playtesting with people you trust.
   This is a planning allowance for the current plaza. Profile again with real
   Steam relay traffic before increasing player counts or adding NPC replication.
 
+### The shared street
+
+`hvp.street.v1` is a named message from the host. Every message starts with
+its kind, a 16-bit round and the host's network tick.
+
+| Message | Delivery | Content |
+| --- | --- | --- |
+| Begin, Show, Change | Reliable, ordered | 17-byte records: 1-byte ID and generation, position, heading, look, held pose, gesture and its count, current clip and time |
+| Hide, End | Reliable, ordered | ID and generation, or nothing |
+| Motion, 30 Hz | Unreliable, sequenced | Three full records in rotation and 8 bytes for each body: ID, generation, X and Z in 2 mm steps, heading |
+
+- IDs are shuffled for every round and go to players and neighbours alike. A body that
+  leaves gives up its ID. The number's next use has a higher generation. Records
+  travel in ID order.
+- 85 pedestrians are the most a draw can produce, with eleven humans. Motion then
+  takes about 740 bytes per tick, below NGO's 1,296-byte limit for one
+  packet, and about 22 KiB/s per guest.
+- Guests play everything back 100 ms after the host's tick, so gestures, exits and steps
+  stay in order. They ignore old rounds, old generations and overtaken packets. The
+  rotating records correct a wrong animation after two mismatches, about two seconds.
+- Height comes from the same map on each computer. Papers and letters
+  follow the animation, as in solo play.
+- `CheckObjectVisibility` limits a human's object to the host and its player. It uses
+  `SpawnWithOwnership` because NGO shows an object from `SpawnAsPlayerObject` to everybody.
+  The errand list, the trip and the player's own pedestrian ID are variables on that object.
+- The host knows every role. See [the shared crowd](docs/features/mvp-b-shared-crowd.md) for rules and limits.
+
 ### Proximity voice
 
 The default recording device opens only on a fresh V press during focused
@@ -84,13 +116,14 @@ stale input after a hitch. Release, focus loss, overlay, pause, disconnect
 and avatar removal end capture. Playback mutes are independent of transmission.
 
 One [Opus VOIP encoder](https://opus-codec.org/docs/opus_api-1.6/group__opus__encoder.html)
-serves each talk burst at a 24 kbit/s target. Each unreliable `hvp.voice.v1`
-message carries an 8-byte avatar NetworkObjectId, a 2-byte sequence and one
-20 ms frame of 1–160 bytes. The host checks ownership against the live
-spawn, bounds the packet and rate (eight-frame burst, 52 frames/s refill),
+serves each talk burst at a 24 kbit/s target. Each unreliable `hvp.voice.v2`
+message from a guest carries a 2-byte sequence and one 20 ms frame of 1–160
+bytes. The host takes the speaker from the connection, bounds the packet and rate (eight-frame burst, 52 frames/s refill),
 checks mono and duration, and forwards the compressed frame only to other
 avatars less than 18 m away. A listener checks the server, current avatar,
-range and mutes again. This is proximity routing by a trusted host.
+range and mutes again. The forwarded message adds the 8-byte client ID for
+the roster and a position in centimetres. It never names a pedestrian. Players
+who have left by a street neither send nor receive speech. This is proximity routing by a trusted host.
 The host can inspect incoming packets even when outside hearing range.
 
 Each audible avatar has an eight-slot reordering buffer with 40 ms of initial
@@ -131,6 +164,9 @@ Steamworks.NET declares its socket and lobby calls in
 See [the playtest plan](docs/features/steam-multiplayer.md) for reproduction.
 
 ## Verification record
+
+The requests below cover the version before the shared street. Current results are on
+[#63](https://github.com/Kratso/DecGameJam/pull/63).
 
 Unity 6000.6.7f1, commit `41d47d65b65d1176d30e8d51f05aece2193a944d`.
 The shared queue reported snapshot `8ba35b3ef0` for the regular player.
