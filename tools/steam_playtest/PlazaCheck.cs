@@ -157,6 +157,8 @@ namespace HumanosVsPalomas
             yield return Until(() => session.InRound && game.Player && session.Avatars.Count == clients, "draw");
             Require(session.Avatars.Values.Count(a => a.IsPigeon) == pigeons, "wrong team count");
             Require(Mine.gameObject == game.Player && Mine.IsOwner, "camera target");
+            yield return Until(() => session.Avatars.Values.Where(a => a.IsPigeon)
+                .Select(a => a.ReservedPerch).Where(p => p).Distinct().Count() == pigeons, "unique roof spots");
             foreach (var avatar in session.Avatars.Values)
             {
                 var controls = avatar.GetComponent<HumanControls>() || avatar.GetComponent<PigeonControls>();
@@ -203,6 +205,11 @@ namespace HumanosVsPalomas
                 $"movement {movements} bird {bird.GetComponent<PigeonMotor>().Current}");
             Require(sawJump.Count == clients - 1, $"jump clips {sawJump.Count}");
             Require(bird.GetComponent<Animator>().GetBool("Airborne"), "wing animation");
+            if (Host)
+                foreach (var avatar in session.Avatars.Values)
+                    if (!avatar.IsPigeon)
+                        Require(avatar.GetComponent<CharacterController>().velocity.sqrMagnitude < .05f,
+                            "input kept moving after stop");
             yield return Barrier("flying");
             if (Mine.IsPigeon)
             {

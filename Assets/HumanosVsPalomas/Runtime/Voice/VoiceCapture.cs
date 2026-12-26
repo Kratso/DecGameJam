@@ -5,6 +5,23 @@ namespace HumanosVsPalomas
 {
     internal sealed class VoiceCapture
     {
+        internal interface IDevice
+        {
+            bool Available { get; }
+            AudioClip Open();
+            int Position { get; }
+            void Close();
+        }
+
+        sealed class DefaultDevice : IDevice
+        {
+            public bool Available => Microphone.devices?.Length > 0;
+            public AudioClip Open() => Microphone.Start(null, true, 1, Opus.Rate);
+            public int Position => Microphone.GetPosition(null);
+            public void Close() => Microphone.End(null);
+        }
+
+        readonly IDevice microphone;
         readonly float[] mono = new float[Opus.Samples];
         readonly Action<float[]> send;
         AudioClip clip;
@@ -12,30 +29,43 @@ namespace HumanosVsPalomas
         int cursor, frameSize;
         double lastFrame;
 
-        public VoiceCapture(Action<float[]> sendFrame) => send = sendFrame;
+        public VoiceCapture(Action<float[]> sendFrame, IDevice microphone = null)
+        {
+            send = sendFrame;
+            this.microphone = microphone ?? new DefaultDevice();
+        }
+
         public bool Recording => clip;
         public string Error { get; private set; }
 
         static bool DeviceFailure(Exception e) => e is UnityException || e is ArgumentException ||
             e is InvalidOperationException || e is UnauthorizedAccessException;
 
-        public void Start()
+        public void Tick(bool allowed, bool pressed, bool held)
         {
-            if (clip) return;
-            Error = null;
-            try { Open(); }
-            catch (Exception e) when (DeviceFailure(e)) { Fail(); }
+            if (!allowed || !held)
+            {
+                if (clip) Stop();
+                return;
+            }
+            // Returning from a menu or regaining focus requires a fresh press.
+            if (pressed && !clip)
+            {
+                Error = null;
+                try { Open(); }
+                catch (Exception e) when (DeviceFailure(e)) { Fail(); }
+            }
+            if (clip) Read();
         }
 
         void Open()
         {
-            var devices = Microphone.devices;
-            if (devices == null || devices.Length == 0)
+            if (!microphone.Available)
             {
                 Error = "No microphone found";
                 return;
             }
-            clip = Microphone.Start(null, true, 1, Opus.Rate);
+            clip = microphone.Open();
             if (!clip || clip.channels < 1 || clip.frequency < Opus.FramesPerSecond)
             {
                 Fail();
@@ -50,15 +80,13 @@ namespace HumanosVsPalomas
             lastFrame = Time.realtimeSinceStartupAsDouble;
         }
 
-        public void Tick()
+        void Read()
         {
-            if (!clip)
-                return;
             int position;
-            try { position = Microphone.GetPosition(null); }
+            try { position = microphone.Position; }
             catch (Exception e) when (DeviceFailure(e)) { Fail(); return; }
             double now = Time.realtimeSinceStartupAsDouble;
-            if (position < 0 || now - lastFrame > 2)
+            if (position < 0 || position >= clip.samples || now - lastFrame > 2)
             {
                 Fail();
                 return;
@@ -118,7 +146,7 @@ namespace HumanosVsPalomas
         {
             if (clip)
             {
-                try { Microphone.End(null); }
+                try { microphone.Close(); }
                 catch (Exception e) when (DeviceFailure(e)) { Error = "Check microphone access"; }
                 UnityEngine.Object.Destroy(clip);
                 clip = null;

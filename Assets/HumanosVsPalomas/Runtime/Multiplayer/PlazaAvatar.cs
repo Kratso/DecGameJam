@@ -29,10 +29,11 @@ namespace HumanosVsPalomas
         HumanMotor human;
         PigeonMotor bird;
         Animator animator;
-        float nextSend, expires;
+        float nextSend, expires = float.PositiveInfinity;
         ushort sent, received;
-        bool hasInput;
         public bool IsPigeon => bird;
+        internal Transform ReservedPerch => bird ? bird.Perch : null;
+        internal Transform NearestPerch() => PigeonControls.NearestPerch(bird, session.Perches, session);
 
         public override void OnNetworkSpawn()
         {
@@ -73,9 +74,9 @@ namespace HumanosVsPalomas
                 return;
             if (bird && flight.Value.Mode != bird.Current)
                 PublishFlight();
-            if (hasInput && Time.unscaledTime >= expires)
+            if (Time.unscaledTime >= expires)
             {
-                hasInput = false;
+                expires = float.PositiveInfinity;
                 Apply(Vector3.zero, 0, false, false, default);
             }
         }
@@ -83,7 +84,7 @@ namespace HumanosVsPalomas
         void PublishFlight()
         {
             byte perch = 0;
-            var starts = session.Layout.PigeonPerches;
+            var starts = session.Perches;
             for (int i = 0; i < starts.Count; ++i)
                 if (starts[i] == bird.Perch)
                     perch = (byte)i;
@@ -97,7 +98,7 @@ namespace HumanosVsPalomas
         }
 
         void DisplayFlight(Flight _, Flight state) =>
-            bird.ShowState(state.Mode, session.Layout.PigeonPerches[state.Perch],
+            bird.ShowState(state.Mode, session.Perches[state.Perch],
                 state.RecoverUntil - (float)NetworkManager.ServerTime.Time, state.AnimationSpeed);
 
         internal void Drive(Vector3 direction, float climb, bool run, bool aim = false, Vector3 target = default)
@@ -115,17 +116,33 @@ namespace HumanosVsPalomas
 
         internal void StopInput()
         {
+            if (!IsSpawned || !IsOwner || NetworkManager.ShutdownInProgress)
+                return;
             nextSend = 0;
-            Drive(Vector3.zero, 0, false);
+            if (IsServer)
+                Apply(Vector3.zero, 0, false, false, default);
+            else
+                StopRpc(++sent);
+        }
+
+        // No more updates follow a menu opening or lost focus. Deliver the
+        // stop reliably but ignore it if play has already resumed.
+        [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
+        void StopRpc(ushort sequence)
+        {
+            if (unchecked((short)(sequence - received)) <= 0)
+                return;
+            received = sequence;
+            expires = float.PositiveInfinity;
+            Apply(Vector3.zero, 0, false, false, default);
         }
 
         [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner, Delivery = RpcDelivery.Unreliable)]
         void DriveRpc(ushort sequence, Vector3 direction, float climb, bool run, bool aim, Vector3 target)
         {
-            if (hasInput && unchecked((short)(sequence - received)) <= 0 ||
+            if (unchecked((short)(sequence - received)) <= 0 ||
                 !ValidInput(direction, climb, target))
                 return;
-            hasInput = true;
             received = sequence;
             expires = Time.unscaledTime + 0.35f;
             Apply(direction, climb, run, aim, target);
@@ -163,7 +180,8 @@ namespace HumanosVsPalomas
                     else bird.TakeOff();
                     break;
                 case Action.Perch when bird:
-                    var closest = PigeonControls.NearestPerch(bird, session.Layout.PigeonPerches);
+                    // Reserve the point as soon as the approach starts.
+                    var closest = NearestPerch();
                     if (closest) bird.TryPerch(closest);
                     break;
                 case Action.Dive when bird:

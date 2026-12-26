@@ -27,6 +27,7 @@ namespace HumanosVsPalomas
         }
 
         readonly Dictionary<ulong, Peer> peers = new();
+        readonly List<(ulong id, float deadline)> awaitingMembership = new();
         readonly Queue<(NetworkEvent type, ulong id)> events = new();
         readonly byte[] received = new byte[MaxPayload + 3];
         readonly IntPtr[] message = new IntPtr[1];
@@ -40,6 +41,8 @@ namespace HumanosVsPalomas
 
         public override void Initialize(NetworkManager networkManager = null)
         {
+            if (sendBuffer != IntPtr.Zero)
+                Shutdown();
             changes = Callback<SteamNetConnectionStatusChangedCallback_t>.Create(OnState);
             sendBuffer = Marshal.AllocHGlobal(MaxPayload + 3);
             group = Sockets.CreatePollGroup();
@@ -77,14 +80,16 @@ namespace HumanosVsPalomas
             if (server && state == State.k_ESteamNetworkingConnectionState_Connecting &&
                 change.m_info.m_hListenSocket == listener)
             {
-                if (!Lobby.Accepting || !Lobby.HasMember(remote) || remote == Lobby.Owner ||
-                    peers.ContainsKey(id) || peers.Count >= PlazaSession.Capacity - 1 ||
-                    Sockets.AcceptConnection(socket) != EResult.k_EResultOK)
+                if (!Lobby.Accepting || remote == 0 || remote == Lobby.Owner ||
+                    peers.ContainsKey(id) || peers.Count >= PlazaSession.Capacity - 1)
                 {
                     Sockets.CloseConnection(socket, CloseReason, "Lobby unavailable", false);
                     return;
                 }
                 peers.Add(id, new Peer { Socket = socket });
+                // Steam can deliver the socket request before the membership
+                // update. Do not accept a peer until both have arrived.
+                awaitingMembership.Add((id, Time.unscaledTime + 1.5f));
                 return;
             }
 
@@ -93,7 +98,7 @@ namespace HumanosVsPalomas
                 return;
             if (state == State.k_ESteamNetworkingConnectionState_Connected && !peer.Connected)
             {
-                if ((!server && remote != Lobby.Owner) || !Lobby.HasMember(remote) ||
+                if ((server ? !Lobby.Accepting : remote != Lobby.Owner) || !Lobby.HasMember(remote) ||
                     !Sockets.SetConnectionPollGroup(socket, group))
                 {
                     Close(id, true);
@@ -135,7 +140,21 @@ namespace HumanosVsPalomas
                 Close(clientId, true);
         }
 
-        protected override void OnEarlyUpdate() => reads = 0;
+        protected override void OnEarlyUpdate()
+        {
+            reads = 0;
+            for (int i = awaitingMembership.Count - 1; i >= 0; --i)
+            {
+                var (id, deadline) = awaitingMembership[i];
+                bool member = Lobby.HasMember(id);
+                if (Lobby.Accepting && !member && Time.unscaledTime < deadline)
+                    continue;
+                awaitingMembership.RemoveAt(i);
+                if (!Lobby.Accepting || !member ||
+                    Sockets.AcceptConnection(peers[id].Socket) != EResult.k_EResultOK)
+                    Close(id, false);
+            }
+        }
 
         public override NetworkEvent PollEvent(out ulong clientId, out ArraySegment<byte> payload, out float receiveTime)
         {
@@ -200,7 +219,10 @@ namespace HumanosVsPalomas
         {
             if (!peers.Remove(id, out var peer))
                 return;
-            Sockets.CloseConnection(peer.Socket, CloseReason, "Left plaza", !notify);
+            for (int i = awaitingMembership.Count - 1; i >= 0; --i)
+                if (awaitingMembership[i].id == id)
+                    awaitingMembership.RemoveAt(i);
+            Sockets.CloseConnection(peer.Socket, CloseReason, "Left plaza", peer.Connected && !notify);
             if (notify && (peer.Connected || id == ServerClientId))
                 events.Enqueue((NetworkEvent.Disconnect, id));
         }

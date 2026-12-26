@@ -49,7 +49,7 @@ namespace HumanosVsPalomas
             var direction = View.ToWorld(Input.GetAxisRaw("Horizontal"), Input.GetAxisRaw("Vertical"));
             bool run = Input.GetKey(KeyCode.LeftShift);
 
-            PerchInReach = NearestPerch(motor, Perches);
+            PerchInReach = online ? online.NearestPerch() : NearestPerch(motor, Perches);
             if (PerchInReach && Input.GetKeyDown(KeyCode.E))
             {
                 if (online) online.ActRpc(PlazaAvatar.Action.Perch, default);
@@ -93,14 +93,15 @@ namespace HumanosVsPalomas
                 : origin + eye.forward * AimDistance;
         }
 
-        internal static Transform NearestPerch(PigeonMotor motor, IReadOnlyList<Transform> perches)
+        internal static Transform NearestPerch(PigeonMotor motor, IReadOnlyList<Transform> perches,
+            PlazaSession session = null)
         {
             Transform best = null;
             float bestDistance = float.MaxValue;
             foreach (var perch in perches)
             {
                 float distance = (perch.position - motor.transform.position).sqrMagnitude;
-                if (distance < bestDistance && motor.CanReach(perch))
+                if (distance < bestDistance && motor.CanReach(perch) && (!session || session.IsFree(perch)))
                 {
                     best = perch;
                     bestDistance = distance;

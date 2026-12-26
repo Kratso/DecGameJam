@@ -77,7 +77,6 @@ namespace HumanosVsPalomas
                 if (members[i].ClientId != id)
                     continue;
                 members.RemoveAt(i);
-                session.Voice.Forget(id);
                 if (Playing)
                     ReturnToLobby();
                 return;
@@ -107,20 +106,20 @@ namespace HumanosVsPalomas
             {
                 bool bird = i < Pigeons;
                 int index = bird ? i : i - Pigeons;
-                var pose = SpawnPose(session.Layout, bird, index, out var start);
+                var pose = SpawnPose(session.Layout, bird, index);
                 var avatar = Instantiate(bird ? session.Pigeon : session.Human, pose.position, pose.rotation);
                 if (bird)
-                    avatar.GetComponent<PigeonMotor>().PerchAt(start, pose.position);
+                    avatar.GetComponent<PigeonMotor>().PerchAt(session.Perches[index]);
                 avatar.NetworkObject.SpawnAsPlayerObject(order[i], true);
             }
         }
 
         // Four starts in El mercado. Spread the next two groups out along
         // the street or roof edge while retaining each authored facing.
-        internal static Pose SpawnPose(MarketLayout layout, bool bird, int index, out Transform start)
+        internal static Pose SpawnPose(MarketLayout layout, bool bird, int index)
         {
             var starts = bird ? layout.PigeonPerches : layout.HumanStarts;
-            start = starts[index % starts.Count];
+            var start = starts[index % starts.Count];
             int row = index / starts.Count;
             float offset = (row % 2 == 0 ? -1 : 1) * ((row + 1) / 2);
             var axis = Mathf.Abs(start.right.x) > Mathf.Abs(start.right.z) ? Vector3.right : Vector3.forward;

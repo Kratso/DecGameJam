@@ -50,7 +50,7 @@ namespace HumanosVsPalomas.PlayTests
             {
                 for (int i = 0; i < PlazaSession.Capacity - 1; ++i)
                 {
-                    Vector3 feet = PlazaRoom.SpawnPose(layout, bird, i, out _).position;
+                    Vector3 feet = PlazaRoom.SpawnPose(layout, bird, i).position;
                     Assert.IsTrue(positions.Add(feet), $"Duplicate spawn {feet}");
                     Assert.IsTrue(Physics.Raycast(feet + Vector3.up * .1f, Vector3.down, .2f),
                         $"No support at {feet}");
@@ -76,6 +76,104 @@ namespace HumanosVsPalomas.PlayTests
             yield return null;
             Assert.IsFalse(human);
             Assert.IsFalse(game.Session.Voice.Talking);
+        }
+
+        sealed class TestMicrophone : VoiceCapture.IDevice
+        {
+            public bool Available { get; set; }
+            public int Position { get; set; }
+            public bool Denied;
+            public int Opens, Closes;
+
+            public AudioClip Open()
+            {
+                ++Opens;
+                if (Denied) throw new System.UnauthorizedAccessException();
+                var clip = AudioClip.Create("Test microphone", Opus.Samples * 8, 2, Opus.Rate, false);
+                var pcm = new float[clip.samples * 2];
+                for (int i = 0; i < clip.samples; ++i)
+                    pcm[i * 2] = (i / Opus.Samples + 1) / 8f;
+                Assert.IsTrue(clip.SetData(pcm, 0));
+                return clip;
+            }
+
+            public void Close() => ++Closes;
+        }
+
+        [UnityTest]
+        public IEnumerator MicrophoneNeedsAFreshPressAndDropsOldSpeech()
+        {
+            var device = new TestMicrophone();
+            var frames = new List<int>();
+            var mic = new VoiceCapture(samples => frames.Add(Mathf.RoundToInt(samples[0] * 16)), device);
+            mic.Tick(true, true, true);
+            Assert.AreEqual("No microphone found", mic.Error);
+            device.Available = true;
+            device.Denied = true;
+            mic.Tick(true, true, true);
+            Assert.IsFalse(mic.Recording);
+            Assert.AreEqual("Check microphone access", mic.Error);
+
+            device.Denied = false;
+            mic.Tick(false, true, true);
+            mic.Tick(true, false, true);
+            Assert.AreEqual(1, device.Opens);
+            mic.Tick(true, true, true);
+            Assert.IsTrue(mic.Recording);
+            Assert.IsNull(mic.Error);
+            device.Position = Opus.Samples;
+            mic.Tick(true, false, true);
+            device.Position = 7 * Opus.Samples;
+            mic.Tick(true, false, true);
+            device.Position = Opus.Samples;
+            mic.Tick(true, false, true);
+            CollectionAssert.AreEqual(new[] { 1, 6, 7, 8, 1 }, frames);
+            mic.Tick(false, false, true);
+            mic.Tick(true, false, true);
+            Assert.IsFalse(mic.Recording);
+            Assert.AreEqual(1, device.Closes);
+            device.Position = 0;
+            mic.Tick(true, true, true);
+            mic.Tick(true, false, false);
+            Assert.IsFalse(mic.Recording);
+            Assert.AreEqual(2, device.Closes);
+            mic.Tick(true, true, true);
+            device.Position = -1;
+            mic.Tick(true, false, true);
+            Assert.IsFalse(mic.Recording);
+            Assert.AreEqual(3, device.Closes);
+            Assert.AreEqual(5, frames.Count);
+            yield return null;
+        }
+
+        [UnityTest]
+        public IEnumerator ASecondBirdFindsItsOwnSpotOnABusyRoof()
+        {
+            var session = game.Session;
+            var transport = session.gameObject.AddComponent<UnityTransport>();
+            transport.SetConnectionData("127.0.0.1", 0);
+            session.StartSession(true, transport);
+            yield return null;
+            var start = session.Perches[0];
+            var bird = Object.Instantiate(session.Pigeon, start.position, start.rotation);
+            bird.GetComponent<PigeonMotor>().PerchAt(start);
+            bird.NetworkObject.SpawnAsPlayerObject(0, true);
+            game.PauseControls();
+            var other = Object.Instantiate(session.Pigeon, start.position + Vector3.up, start.rotation);
+            var motor = other.GetComponent<PigeonMotor>();
+            motor.TakeOff();
+            var spot = PigeonControls.NearestPerch(motor, session.Perches, session);
+            Assert.IsTrue(spot);
+            Assert.AreNotSame(start, spot);
+            Assert.AreEqual(.65f, Vector3.Distance(start.position, spot.position), .01f);
+            Assert.IsTrue(motor.TryPerch(spot));
+            Object.Destroy(other.gameObject);
+            var first = bird.GetComponent<PigeonMotor>();
+            first.TakeOff();
+            Assert.IsTrue(session.IsFree(start));
+            Assert.IsTrue(first.TryPerch(start));
+            Assert.IsFalse(session.IsFree(start));
+            yield return null;
         }
 
         [UnityTest]

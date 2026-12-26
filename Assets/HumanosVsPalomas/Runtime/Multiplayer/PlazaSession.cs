@@ -16,6 +16,7 @@ namespace HumanosVsPalomas
         public MarketLayout Layout { get; private set; }
         public PlazaAvatar Human { get; private set; }
         public PlazaAvatar Pigeon { get; private set; }
+        public IReadOnlyList<Transform> Perches { get; private set; }
         public NetworkManager Manager { get; private set; }
         public ProximityVoice Voice { get; private set; }
         public SteamLobby Steam { get; private set; }
@@ -116,6 +117,7 @@ namespace HumanosVsPalomas
                     Leave("Online character assets are missing. Check the game installation.");
                     return;
                 }
+                Perches = BuildPerches();
                 Manager = gameObject.AddComponent<NetworkManager>();
                 Manager.NetworkConfig = new NetworkConfig
                 {
@@ -138,6 +140,35 @@ namespace HumanosVsPalomas
             if (host)
                 Instantiate(roomPrefab).GetComponent<NetworkObject>().Spawn(true);
             Voice.Begin();
+        }
+
+        // Give each rooftop start its own return point. Only the additional
+        // spots need new transforms. Every peer derives the same slot indices.
+        Transform[] BuildPerches()
+        {
+            var slots = new Transform[Capacity - 1];
+            for (int i = 0; i < slots.Length; ++i)
+            {
+                if (i < Layout.PigeonPerches.Count)
+                    slots[i] = Layout.PigeonPerches[i];
+                else
+                {
+                    var pose = PlazaRoom.SpawnPose(Layout, true, i);
+                    var slot = new GameObject($"Roof spot {i}").transform;
+                    slot.SetParent(transform);
+                    slot.SetPositionAndRotation(pose.position, pose.rotation);
+                    slots[i] = slot;
+                }
+            }
+            return slots;
+        }
+
+        public bool IsFree(Transform perch)
+        {
+            foreach (var avatar in Avatars.Values)
+                if (avatar.ReservedPerch == perch)
+                    return false;
+            return true;
         }
 
         void Approve(NetworkManager.ConnectionApprovalRequest request, NetworkManager.ConnectionApprovalResponse response)

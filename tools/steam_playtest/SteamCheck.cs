@@ -69,12 +69,16 @@ namespace HumanosVsPalomas
             guest.Setup(game, host.Layout);
             var sockets = peer.AddComponent<SteamTransport>();
             sockets.Lobby = lobby;
+            Require(host.SetOpen(false), "lock the lobby");
+            guest.StartSession(false, sockets);
+            yield return Until(() => !guest.Online, "reject a late connection");
+            Require(host.Room.Count == 1 && host.SetOpen(true), "reopen after rejection");
             guest.StartSession(false, sockets);
             yield return Until(() => host.Room && host.Room.Count == 2 && guest.Room && guest.Room.Count == 2 &&
                 guest.Manager.IsConnectedClient, "P2P connection, approval and roster");
             ulong clientId = guest.Manager.LocalClientId;
             Require(clientId != 0 && guest.Room[1].ClientId == clientId && guest.Room[1].SteamId == lobby.Owner,
-                "Steam identity mapped to guest");
+                "identity mapped to guest");
             host.Room.Draw();
             yield return Until(() => guest.InRound && guest.Avatars.Count == 2 &&
                 host.Avatars.Count == 2 && !lobby.Accepting, "both avatars and locked lobby");
@@ -127,8 +131,16 @@ namespace HumanosVsPalomas
             host.Room.ReturnToLobby();
             yield return Until(() => !guest.InRound && guest.Avatars.Count == 0 &&
                 host.Avatars.Count == 0 && lobby.Accepting, "end round and reopen");
+            host.Voice.Toggle(clientId);
             guest.Leave();
             yield return Until(() => !guest.Online && host.Room.Count == 1, "guest leave");
+            guest.StartSession(false, sockets);
+            yield return Until(() => guest.Room && guest.Room.Count == 2 && host.Room.Count == 2,
+                "guest rejoin");
+            Require(guest.Manager.LocalClientId != clientId && host.Voice.IsMuted(guest.Manager.LocalClientId),
+                "mute follows Steam identity");
+            guest.Leave();
+            yield return Until(() => !guest.Online && host.Room.Count == 1, "final guest leave");
             Destroy(peer);
             yield return null;
             host.Leave();

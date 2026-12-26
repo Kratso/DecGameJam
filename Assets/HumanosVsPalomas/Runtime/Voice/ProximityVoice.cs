@@ -61,7 +61,22 @@ namespace HumanosVsPalomas
             }
         }
 
-        public bool IsMuted(ulong id) => mutedPeers.Contains(id);
+        // A rejoining player gets a new NGO id. Keep their mute for the
+        // lifetime of this lobby using the host's authenticated roster.
+        ulong MuteKey(ulong id)
+        {
+            var room = session.Room;
+            if (room)
+                for (int i = 0; i < room.Count; ++i)
+                {
+                    var member = room[i];
+                    if (member.ClientId == id && member.SteamId != 0)
+                        return member.SteamId;
+                }
+            return id;
+        }
+
+        public bool IsMuted(ulong id) => mutedPeers.Count != 0 && mutedPeers.Contains(MuteKey(id));
         public bool Hearing(ulong id) => speakers.ContainsKey(id);
         public bool Talking => capture.Recording;
         public string Status => !available ? "Voice unavailable" :
@@ -69,10 +84,11 @@ namespace HumanosVsPalomas
 
         public void Toggle(ulong id)
         {
-            if (mutedPeers.Add(id))
+            ulong key = MuteKey(id);
+            if (mutedPeers.Add(key))
                 Silence(id);
             else
-                mutedPeers.Remove(id);
+                mutedPeers.Remove(key);
         }
 
         public void Begin()
@@ -86,15 +102,9 @@ namespace HumanosVsPalomas
         {
             if (!available)
                 return;
-            if (canTalk && Input.GetKeyDown(KeyCode.V))
-                capture.Start();
-            if (Talking && (!canTalk || !Input.GetKey(KeyCode.V)))
-                StopTalking();
-            if (Talking)
-            {
-                capture.Tick();
-                if (!Talking) StopTalking();
-            }
+            bool recording = Talking;
+            capture.Tick(canTalk, Input.GetKeyDown(KeyCode.V), Input.GetKey(KeyCode.V));
+            if (recording && !Talking) ReleaseEncoder();
 
             expired.Clear();
             foreach (var pair in speakers)
@@ -107,6 +117,11 @@ namespace HumanosVsPalomas
         public void StopTalking()
         {
             capture.Stop();
+            ReleaseEncoder();
+        }
+
+        void ReleaseEncoder()
+        {
             encoder?.Dispose();
             encoder = null;
         }
@@ -232,8 +247,6 @@ namespace HumanosVsPalomas
             if (manager && manager.LocalClientId == id)
                 StopTalking();
         }
-
-        public void Forget(ulong id) => mutedPeers.Remove(id);
 
         void Disable()
         {
