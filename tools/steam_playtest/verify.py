@@ -1,0 +1,137 @@
+"""Build the isolated verification player or exercise its real NGO connections."""
+import argparse
+from contextlib import ExitStack
+import heapq
+from pathlib import Path
+import random
+import re
+import select
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+
+TOOLS = Path(__file__).resolve().parent
+PROJECT = TOOLS.parents[1]
+RUNTIME = Path("Assets/HumanosVsPalomas/Runtime")
+
+
+def build(args):
+    checkout = args.destination.resolve()
+    if checkout.exists():
+        raise SystemExit("Supply a new directory for the detached test checkout.")
+    subprocess.run(["git", "worktree", "add", "--detach", str(checkout), "HEAD"],
+                   cwd=PROJECT, check=True)
+    for name in ("PlazaCheck.cs", "PlazaCheck.cs.meta"):
+        shutil.copyfile(TOOLS / name, checkout / RUNTIME / name)
+    subprocess.run([sys.executable, "tools/unity_queue.py", "build",
+                    "--agent", args.agent, "--timeout", "1500"], cwd=checkout, check=True)
+
+
+def udp(address):
+    handle = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    handle.bind((address, 0))
+    return handle
+
+
+def exercise(args):
+    player = args.player.resolve(strict=True)
+    directory = Path(tempfile.mkdtemp(prefix="plaza-check-"))
+    print(f"Reports in {directory}", flush=True)
+    with udp(args.address) as probe:
+        host = probe.getsockname()
+    peers = []
+    randomizer = random.Random(31)
+    pending = []
+    with ExitStack() as stack:
+        # One UDP endpoint per guest. Delays affect both directions, including
+        # acknowledgements. A reconnect replaces only that guest's endpoint.
+        routes = {}
+        for i in range(args.players):
+            port = host[1]
+            if i and args.impaired:
+                proxy = stack.enter_context(udp(args.address))
+                port = proxy.getsockname()[1]
+                routes[proxy] = None
+            cmd = [str(player), "-batchmode", "-nographics", "-job-worker-count", "2",
+                   "-logFile", str(directory / f"{i}.log"),
+                   "-plazaCheck", str(directory), str(i), str(args.players), str(port), args.address]
+            info = subprocess.STARTUPINFO()
+            info.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+            info.wShowWindow = subprocess.SW_HIDE
+            process = subprocess.Popen(cmd, cwd=player.parent, startupinfo=info)
+            peers.append(process)
+            stack.callback(stop, process)
+
+        sent = dropped = 0
+        deadline = time.monotonic() + 160
+        while any(p.poll() is None for p in peers):
+            if time.monotonic() > deadline or any(p.poll() not in (0, None) for p in peers):
+                break
+            if routes:
+                ready, _, _ = select.select(list(routes), [], [], .002)
+                for proxy in ready:
+                    try:
+                        packet, source = proxy.recvfrom(65535)
+                    except ConnectionResetError:
+                        # Windows reports ICMP errors here for datagrams still in
+                        # flight after the departing guest closes its old socket.
+                        continue
+                    if source[0] != args.address:
+                        continue
+                    if source != host:
+                        routes[proxy] = source
+                    target = routes[proxy] if source == host else host
+                    if randomizer.random() < .05 or target is None:
+                        dropped += 1
+                        continue
+                    due = time.monotonic() + randomizer.uniform(.035, .085)
+                    heapq.heappush(pending, (due, sent, proxy, packet, target))
+                    sent += 1
+                while pending and pending[0][0] <= time.monotonic():
+                    _, _, proxy, packet, target = heapq.heappop(pending)
+                    proxy.sendto(packet, target)
+            else:
+                time.sleep(.05)
+        if routes:
+            print(f"UDP delay 35-85 ms per direction. Forwarded {sent}, dropped {dropped}.")
+        failed = False
+        draws = []
+        for i, peer in enumerate(peers):
+            report = directory / f"{i}.log"
+            log = report.read_text(encoding="utf-8", errors="replace") if report.exists() else ""
+            records = [line for line in log.splitlines() if line.startswith("PLAZA ")]
+            print(f"Process {i} (exit {peer.poll()})", *records, sep="\n")
+            draws.append([line for line in records if line.startswith("PLAZA draw")])
+            if (peer.poll() != 0 or f"PLAZA PASS {i}" not in records or
+                    re.search(r"Exception:|\[Error\]|FAIL |Assertion failed", log)):
+                print(log[-2200:])
+                failed = True
+        if failed or len(draws[0]) != 2 or any(d != draws[0] for d in draws[1:]):
+            raise SystemExit("Plaza verification failed.")
+
+
+def stop(process):
+    if process.poll() is None:
+        process.kill()
+    process.wait()
+
+
+if __name__ == "__main__":
+    sys.stdout.reconfigure(errors="replace")
+    cli = argparse.ArgumentParser(description=__doc__)
+    commands = cli.add_subparsers(required=True)
+    prepare = commands.add_parser("build")
+    prepare.add_argument("destination", type=Path)
+    prepare.add_argument("--agent", default="codex")
+    prepare.set_defaults(action=build)
+    run = commands.add_parser("run")
+    run.add_argument("player", type=Path)
+    run.add_argument("--players", type=int, choices=range(2, 13), default=3)
+    run.add_argument("--address", default="127.0.0.1")
+    run.add_argument("--impaired", action="store_true")
+    run.set_defaults(action=exercise)
+    options = cli.parse_args()
+    options.action(options)
