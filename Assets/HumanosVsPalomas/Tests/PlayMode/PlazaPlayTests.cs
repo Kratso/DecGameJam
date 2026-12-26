@@ -194,15 +194,25 @@ namespace HumanosVsPalomas.PlayTests
                 var avatar = Object.Instantiate(session.Human, session.Layout.HumanStarts[0].position, Quaternion.identity);
                 avatar.NetworkObject.SpawnAsPlayerObject(NetworkManager.ServerClientId, true);
                 yield return null;
+                Assert.IsFalse(game.Player, "spawning a private seat must not grant control");
+                Assert.IsFalse(avatar.GetComponent<HumanControls>());
+                session.Street.OpenRound(session.Crowd, new List<PlazaAvatar> { avatar });
                 Assert.AreEqual(game.Player, avatar.gameObject);
                 Assert.IsTrue(avatar.GetComponent<HumanControls>());
                 Assert.AreEqual(1, session.Avatars.Count);
                 Assert.IsFalse(session.Voice.Talking);
+                yield return Until(() => session.Crowd.HostSteps >= 2, 3);
+                int first = session.Crowd.HostTick, steps = session.Crowd.HostSteps;
+                yield return Until(() => session.Crowd.HostTick >= first + 12, 3);
+                Assert.AreEqual(session.Crowd.HostTick - first, session.Crowd.HostSteps - steps);
                 session.Leave();
                 yield return WaitForStop();
                 Assert.AreEqual(0, session.Avatars.Count);
                 Assert.IsFalse(game.Player);
                 Assert.IsTrue(game.MenuOpen);
+                Assert.IsFalse(session.Street.Ready);
+                Assert.AreEqual(0, session.Crowd.HostSteps);
+                Assert.IsTrue(session.Crowd.Running);
             }
             game.Choose(TeamTest.Team.Human);
             Assert.IsTrue(game.Player);
@@ -314,6 +324,51 @@ namespace HumanosVsPalomas.PlayTests
         }
 
         [UnityTest]
+        public IEnumerator RepairRestoresTheHeldPoseWithoutReplayingAnOlderGesture()
+        {
+            var guest = new StreetView();
+            var crowd = game.Session.Crowd;
+            var body = new PublicBody { Id = 3, Generation = 1, Position = new Vector3(-11, 0, 0) };
+            guest.Start(1, 10, 0);
+            guest.Show(10, body);
+            guest.Tick(0, 0, crowd);
+            try
+            {
+                var previous = body;
+                body.Hold = PublicBody.Pose.Carrying;
+                body.Gestures = 1;
+                body.ActionTick = 11;
+                guest.Advance(16, .2);
+                guest.Repair(16, body);
+                guest.Tick(1, 1, crowd);
+                var shown = guest.Find(3, 1);
+                Assert.AreEqual(body.Hold, guest.Bodies()[0].Item1.Hold);
+                Assert.IsTrue(guest.Change(11, body), "a reliable change overtaken by a repair");
+                Assert.IsFalse(guest.Change(11, body), "a duplicate packet");
+                guest.Repair(12, previous);
+                guest.Tick(1.1, .1f, crowd);
+                Assert.AreEqual(body.ActionTick, guest.Bodies()[0].Item1.ActionTick);
+                Assert.AreEqual(body.Hold, guest.Bodies()[0].Item1.Hold);
+                yield return null;
+                Assert.AreEqual(Walker.GroundPath, shown.GetComponent<Animator>().GetCurrentAnimatorStateInfo(0).fullPathHash);
+                Assert.IsTrue(guest.Hide(20, 3, 1));
+                guest.Tick(2, 1, crowd);
+                Assert.AreEqual(0, guest.Count);
+                Assert.IsFalse(guest.Show(21, previous));
+                body.Generation = 2;
+                Assert.IsTrue(guest.Show(22, body));
+                guest.Tick(3, 1, crowd);
+                guest.Move(23, previous);
+                guest.Repair(23, previous);
+                guest.Tick(4, 1, crowd);
+                Assert.IsFalse(guest.Find(3, 1));
+                Assert.IsTrue(guest.Find(3, 2));
+                Assert.AreEqual(body.Hold, guest.Bodies()[0].Item1.Hold);
+            }
+            finally { guest.Clear(); }
+        }
+
+        [UnityTest]
         public IEnumerator TheFeetStopAtAWallEvenWithRunHeld()
         {
             var session = game.Session;
@@ -324,9 +379,10 @@ namespace HumanosVsPalomas.PlayTests
             var start = new Vector3(-11, 0, 0);
             var avatar = Object.Instantiate(session.Human, start, Quaternion.identity);
             avatar.NetworkObject.SpawnWithOwnership(NetworkManager.ServerClientId, true);
+            session.Street.OpenRound(session.Crowd, new List<PlazaAvatar> { avatar });
             game.PauseControls();
             // Use an empty aisle to avoid a passer-by changing the stopping distance.
-            avatar.Dress(session.Crowd, 0, session.transform);
+            session.Crowd.Close();
             var animator = avatar.Body.GetComponent<Animator>();
             var wall = new GameObject("Test wall").AddComponent<BoxCollider>();
             wall.transform.position = start + new Vector3(0, 1, 2.5f);
@@ -340,11 +396,10 @@ namespace HumanosVsPalomas.PlayTests
                     Time.captureDeltaTime = 1f / rate;
                     Place(avatar, start);
                     avatar.Drive(Vector3.forward, 0, true);
-                    for (int frame = 0; frame < rate / 2; ++frame)
-                        yield return null;
+                    int startTick = session.Manager.NetworkTickSystem.LocalTime.Tick;
+                    yield return Until(() => session.Manager.NetworkTickSystem.LocalTime.Tick >= startTick + 15, 5);
                     Assert.Greater(animator.GetFloat("Speed"), 1.8f, $"running at {rate} fps");
-                    for (int frame = 0; frame < rate; ++frame)
-                        yield return null;
+                    yield return Until(() => session.Manager.NetworkTickSystem.LocalTime.Tick >= startTick + 45, 5);
                     Assert.That(avatar.Body.transform.position.z, Is.InRange(2f, 2.25f));
                     Assert.Less(animator.GetFloat("Speed"), .02f, $"against wall at {rate} fps");
                     avatar.StopInput();
@@ -354,8 +409,7 @@ namespace HumanosVsPalomas.PlayTests
             {
                 Time.captureDeltaTime = previous;
                 Object.Destroy(wall.gameObject);
-                Object.Destroy(avatar.Body);
-                avatar.Undress();
+                session.Street.Close();
             }
         }
 

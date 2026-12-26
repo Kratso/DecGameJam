@@ -12,14 +12,16 @@ namespace HumanosVsPalomas
     /// </summary>
     internal sealed class PlazaStreet
     {
-        const string Channel = "hvp.street.v1";
+        const string Channel = "hvp.street.v2";
         // Show the guests a steady moment slightly in the past. Covers a few late or lost packets.
         internal const float Delay = .1f;
         const float Step = 1f / PlazaSession.TickRate;
         // Full records in each motion packet. Repairs all 85 pedestrians in about a second.
         const int Repairs = 3;
 
-        enum Kind : byte { Begin, Show, Hide, Change, Motion, End }
+        internal enum Kind : byte { Begin, Show, Hide, Change, Motion, End, Bound, Play }
+        // Reliable changes only. A motion repair must never announce a second event.
+        internal event Action<ushort, int, Kind, PublicBody> Changed;
 
         /// <summary>One pedestrian on the host.</summary>
         sealed class Source
@@ -37,21 +39,25 @@ namespace HumanosVsPalomas
         readonly List<Source> sorted = new();
         readonly List<Source> gone = new();
         readonly StreetView view = new();
+        readonly HashSet<ulong> waiting = new();
         NetworkManager manager;
         PlazaCrowd crowd;
         BodyIds ids;
         Transform group;
         ushort round;
-        int repair, sentBytes;
-        bool open;
+        int repair, sentBytes, baseline;
+        float deadline;
+        bool open, acknowledged;
 
         public PlazaStreet(PlazaSession session) => this.session = session;
 
         public bool Open => open || view.Open;
+        public bool Ready { get; private set; }
         public int Count => open ? sources.Count : view.Count;
         public ushort Round => round;
         /// <summary>Bytes offered to each guest so far, for the traffic checks.</summary>
         public int SentBytes => sentBytes;
+        public int MotionGaps => view.MotionGaps;
 
         /// <summary>The visible body with an ID, or null while it is away or has not arrived.</summary>
         public Transform Find(byte id, byte generation)
@@ -87,6 +93,7 @@ namespace HumanosVsPalomas
         public void End()
         {
             Close();
+            Changed = null;
             view.Forget();
             if (manager)
                 manager.CustomMessagingManager?.UnregisterNamedMessageHandler(Channel);
@@ -113,12 +120,33 @@ namespace HumanosVsPalomas
             open = true;
             repair = sentBytes = 0;
             Collect(false);
+            foreach (ulong id in manager.ConnectedClientsIds)
+                if (id != NetworkManager.ServerClientId)
+                    waiting.Add(id);
+            deadline = Time.unscaledTime + 20;
             SendBegin();
             manager.NetworkTickSystem.Tick += Publish;
+            if (waiting.Count == 0)
+                Release();
+        }
+
+        void Release()
+        {
+            using var writer = Message(Kind.Play, 0);
+            Send(writer, NetworkDelivery.ReliableFragmentedSequenced);
+            Ready = true;
+            session.GiveControl();
         }
 
         public void Close()
         {
+            waiting.Clear();
+            Ready = acknowledged = false;
+            baseline = 0;
+            deadline = 0;
+            if (Open)
+                session.ReleaseControl();
+            view.Clear();
             if (!open)
                 return;
             open = false;
@@ -136,8 +164,15 @@ namespace HumanosVsPalomas
                     avatar.Undress();
             sources.Clear();
             sorted.Clear();
+            gone.Clear();
             if (group)
+            {
+                group.gameObject.SetActive(false);
                 UnityEngine.Object.Destroy(group.gameObject);
+            }
+            group = null;
+            ids = null;
+            crowd = null;
         }
 
         // From any player's eyes, in every direction. The host does not know where a guest is looking.
@@ -159,8 +194,18 @@ namespace HumanosVsPalomas
 
         public void Tick()
         {
-            if (view.Open)
-                view.Tick(Time.unscaledTimeAsDouble, Time.deltaTime, session.Crowd);
+            if (open && !Ready && Time.unscaledTime >= deadline && session.Room)
+                session.Room.ReturnToLobby();
+            if (!view.Open)
+                return;
+            view.Tick(Time.unscaledTimeAsDouble, Time.deltaTime, session.Crowd);
+            // Spawn, owner-only binding and baseline can arrive on different frames.
+            if (acknowledged || view.Count != baseline || !session.Bound)
+                return;
+            acknowledged = true;
+            using var writer = Message(Kind.Bound, 0);
+            manager.CustomMessagingManager.SendNamedMessage(Channel, NetworkManager.ServerClientId, writer,
+                NetworkDelivery.ReliableFragmentedSequenced);
         }
 
         public void Pose() => view.Pose();
@@ -197,14 +242,16 @@ namespace HumanosVsPalomas
                     using var writer = Message(Kind.Show, PublicBody.FullBytes);
                     source.Body.WriteFull(writer);
                     Send(writer, NetworkDelivery.ReliableFragmentedSequenced);
+                    Changed?.Invoke(round, manager.NetworkTickSystem.LocalTime.Tick, Kind.Show, source.Body);
                 }
             }
             source.Present = true;
         }
 
-        static void Read(Source source)
+        void Read(Source source)
         {
             ref var body = ref source.Body;
+            byte before = body.Gestures;
             var t = source.Actor.transform;
             body.Position = t.position;
             body.Yaw = t.eulerAngles.y;
@@ -219,6 +266,8 @@ namespace HumanosVsPalomas
                 body.Gesture = source.Player.Gesture;
                 body.Gestures = source.Player.Gestures;
             }
+            if (before != body.Gestures)
+                body.ActionTick = manager.NetworkTickSystem.LocalTime.Tick;
             var clip = source.Animator.GetCurrentAnimatorStateInfo(0);
             body.Clip = clip.fullPathHash;
             body.ClipTime = clip.normalizedTime;
@@ -251,6 +300,7 @@ namespace HumanosVsPalomas
                 using var writer = Message(Kind.Change, PublicBody.FullBytes);
                 source.Body.WriteFull(writer);
                 Send(writer, NetworkDelivery.ReliableFragmentedSequenced);
+                Changed?.Invoke(round, manager.NetworkTickSystem.LocalTime.Tick, Kind.Change, source.Body);
             }
             foreach (var source in gone)
             {
@@ -264,13 +314,21 @@ namespace HumanosVsPalomas
                 writer.WriteValueSafe(source.Body.Id);
                 writer.WriteValueSafe(source.Body.Generation);
                 Send(writer, NetworkDelivery.ReliableFragmentedSequenced);
+                Changed?.Invoke(round, manager.NetworkTickSystem.LocalTime.Tick, Kind.Hide, source.Body);
             }
         }
 
         void Publish()
         {
-            if (!open || !crowd)
+            if (!open || !Ready || !crowd)
                 return;
+            // A paused diagnostic host keeps publishing the stationary street for comparison.
+            if (Time.timeScale > 0)
+            {
+                crowd.StepHost(manager.NetworkTickSystem.LocalTime.Tick);
+                foreach (var avatar in session.Avatars.Values)
+                    avatar.StepHost(Step);
+            }
             Collect(true);
             int full = Mathf.Min(Repairs, sorted.Count);
             using var writer = Message(Kind.Motion, 2 + full * PublicBody.FullBytes + sorted.Count * PublicBody.MoveBytes);
@@ -310,9 +368,31 @@ namespace HumanosVsPalomas
                     manager.CustomMessagingManager.SendNamedMessage(Channel, id, writer, delivery);
         }
 
+        // Validate the entire packet before replacing the previous round or acknowledging any part of it.
+        internal static bool ReadBaseline(FastBufferReader reader, int looks, out PublicBody[] bodies)
+        {
+            bodies = null;
+            if (reader.Position >= reader.Length)
+                return false;
+            reader.ReadValueSafe(out byte count);
+            if (count == 0 || count > 85 || reader.Length - reader.Position != count * PublicBody.FullBytes)
+                return false;
+            var seen = new HashSet<byte>();
+            var records = new PublicBody[count];
+            for (int i = 0; i < count; ++i)
+            {
+                var body = Full(reader);
+                if (body.Id == 0 || body.Generation == 0 || body.Look >= looks || !seen.Add(body.Id))
+                    return false;
+                records[i] = body;
+            }
+            bodies = records;
+            return true;
+        }
+
         void Receive(ulong sender, FastBufferReader reader)
         {
-            if (manager.IsServer || sender != NetworkManager.ServerClientId)
+            if ((!manager.IsServer && sender != NetworkManager.ServerClientId) || reader.Length - reader.Position < 7)
                 return;
             try
             {
@@ -320,14 +400,23 @@ namespace HumanosVsPalomas
                 reader.ReadValueSafe(out ushort number);
                 reader.ReadValueSafe(out int tick);
                 var kind = (Kind)type;
+                if (manager.IsServer)
+                {
+                    if (kind == Kind.Bound && reader.Position == reader.Length && open && number == round &&
+                        waiting.Remove(sender) && waiting.Count == 0)
+                        Release();
+                    return;
+                }
                 if (kind == Kind.Begin)
                 {
-                    if (!view.Start(number, tick, Time.unscaledTimeAsDouble))
+                    if (!session.Crowd || !ReadBaseline(reader, session.Crowd.Cast.Count, out var bodies) ||
+                        !view.Start(number, tick, Time.unscaledTimeAsDouble))
                         return;
+                    Ready = acknowledged = false;
                     round = number;
-                    reader.ReadValueSafe(out byte count);
-                    for (int i = 0; i < count; ++i)
-                        view.Show(tick, Full(reader));
+                    baseline = bodies.Length;
+                    foreach (var body in bodies)
+                        view.Show(tick, body);
                     return;
                 }
                 // An old round's packets can overtake or trail the new one's baseline.
@@ -335,14 +424,27 @@ namespace HumanosVsPalomas
                     return;
                 switch (kind)
                 {
-                    case Kind.Show: view.Show(tick, Full(reader)); break;
-                    case Kind.Change: view.Change(tick, Full(reader)); break;
+                    case Kind.Play:
+                        if (acknowledged && !Ready && session.Bound)
+                        {
+                            Ready = true;
+                            session.GiveControl();
+                        }
+                        break;
+                    case Kind.Show:
+                    case Kind.Change:
+                        var record = Full(reader);
+                        if (record.Look < session.Crowd.Cast.Count &&
+                            (kind == Kind.Show ? view.Show(tick, record) : view.Change(tick, record)))
+                            Changed?.Invoke(round, tick, kind, record);
+                        break;
                     case Kind.Hide:
                         reader.ReadValueSafe(out byte id);
                         reader.ReadValueSafe(out byte generation);
-                        view.Hide(tick, id, generation);
+                        if (view.Hide(tick, id, generation))
+                            Changed?.Invoke(round, tick, kind, new PublicBody { Id = id, Generation = generation });
                         break;
-                    case Kind.End: view.Clear(); break;
+                    case Kind.End: Close(); break;
                     case Kind.Motion:
                         if (!view.Advance(tick, Time.unscaledTimeAsDouble))
                             return;

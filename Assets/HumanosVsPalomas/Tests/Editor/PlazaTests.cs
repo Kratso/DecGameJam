@@ -50,7 +50,7 @@ namespace HumanosVsPalomas.Tests
         {
             var body = new PublicBody
             {
-                Id = 201, Generation = 3, Look = 11, Gesture = 2, Gestures = 255, Clip = -123456789, ClipTime = .5f,
+                Id = 201, Generation = 3, Look = 11, Gesture = 2, Gestures = 255, ActionTick = 13645, Clip = -123456789, ClipTime = .5f,
                 Hold = PublicBody.Pose.Carrying | PublicBody.Pose.Waiting, Position = new Vector3(-53.2f, 0, 38.2f), Yaw = 271
             };
             using var writer = new FastBufferWriter(64, Allocator.Temp);
@@ -72,6 +72,61 @@ namespace HumanosVsPalomas.Tests
             Assert.AreEqual((body.Look, body.Hold, body.Gesture, body.Gestures, body.Clip),
                 (full.Look, full.Hold, full.Gesture, full.Gestures, full.Clip));
             Assert.AreEqual(.5f, full.ClipTime, .01f);
+            Assert.AreEqual(body.ActionTick, full.ActionTick);
+            Assert.AreEqual(reader.Length, reader.Position);
+        }
+
+        [Test]
+        public void InputNeedsThisRoundANewSequenceAndARecentTick()
+        {
+            Assert.IsTrue(PlazaAvatar.Fresh(7, 7, 41, 42, 3, 15));
+            Assert.IsTrue(PlazaAvatar.Fresh(7, 7, ushort.MaxValue, 0, 0, 15));
+            Assert.IsFalse(PlazaAvatar.Fresh(7, 6, 41, 42, 0, 15));
+            Assert.IsFalse(PlazaAvatar.Fresh(7, 7, 41, 41, 0, 15));
+            Assert.IsFalse(PlazaAvatar.Fresh(7, 7, 41, 40, 0, 15));
+            Assert.IsFalse(PlazaAvatar.Fresh(7, 7, 41, 42, 16, 15));
+            Assert.IsFalse(PlazaAvatar.Fresh(7, 7, 41, 42, -7, 15));
+        }
+
+        [TestCase(1, 0, 1, 1, false)]
+        [TestCase(1, 1, 0, 1, false)]
+        [TestCase(1, 1, 1, 12, false)]
+        [TestCase(2, 1, 1, 1, false)]
+        [TestCase(2, 2, 1, 1, true)]
+        [TestCase(3, 2, 1, 1, false)]
+        public void ACompleteBaselineHasDistinctVisitsAndKnownLooks(int count, int id, int generation, int look, bool valid)
+        {
+            using var writer = new FastBufferWriter(64, Allocator.Temp);
+            writer.WriteValueSafe((byte)count);
+            if (count > 1)
+                new PublicBody { Id = 1, Generation = 1 }.WriteFull(writer);
+            new PublicBody { Id = (byte)id, Generation = (byte)generation, Look = (byte)look }.WriteFull(writer);
+            using var reader = new FastBufferReader(writer, Allocator.Temp);
+            Assert.AreEqual(valid, PlazaStreet.ReadBaseline(reader, 12, out var bodies));
+            Assert.AreEqual(valid ? count : 0, bodies?.Length ?? 0);
+        }
+
+        [Test]
+        public void AnOldVisitCannotChangeOrRemoveItsReplacement()
+        {
+            var view = new StreetView();
+            var first = new PublicBody { Id = 19, Generation = 255 };
+            var next = new PublicBody { Id = 19, Generation = 1 };
+            Assert.IsFalse(view.Start(0, 0, 0));
+            Assert.IsTrue(view.Start(1, 10, 0));
+            Assert.IsTrue(view.Show(10, first));
+            Assert.IsFalse(view.Show(11, first));
+            Assert.IsTrue(view.Change(12, first));
+            Assert.IsFalse(view.Change(12, first));
+            Assert.IsFalse(view.Hide(11, first.Id, first.Generation));
+            Assert.IsTrue(view.Hide(13, first.Id, first.Generation));
+            Assert.IsFalse(view.Change(14, first));
+            Assert.IsTrue(view.Show(14, next));
+            Assert.IsFalse(view.Show(15, first));
+            Assert.IsFalse(view.Hide(16, first.Id, first.Generation));
+            Assert.IsTrue(view.Change(17, next));
+            view.Clear();
+            Assert.IsFalse(view.Show(18, next));
         }
 
         [Test]

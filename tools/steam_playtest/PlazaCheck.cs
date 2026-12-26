@@ -12,7 +12,7 @@ using UnityEngine;
 
 namespace HumanosVsPalomas
 {
-    internal sealed class PlazaCheck : MonoBehaviour
+    internal sealed partial class PlazaCheck : MonoBehaviour
     {
         TeamTest game;
         PlazaSession session;
@@ -35,6 +35,13 @@ namespace HumanosVsPalomas
             int seed = Array.IndexOf(args, "-crowdSeed");
             if (seed >= 0)
                 Resources.Load<CrowdSettings>("PlazaCrowd").seed = int.Parse(args[seed + 1]);
+            if (args.Contains("-street"))
+            {
+                var crowd = Resources.Load<CrowdSettings>("PlazaCrowd");
+                crowd.fixedPopulation = 8;
+                crowd.seed = 41;
+                crowd.neighbours = crowd.neighbours.Take(4).ToArray();
+            }
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -136,6 +143,13 @@ namespace HumanosVsPalomas
             session.StartSession(Host, transport);
             if (Host) File.WriteAllText(FileFor("listening", 0), "");
             yield return Connected("joined");
+            if (args.Contains("-street"))
+            {
+                yield return StreetCheck();
+                Debug.Log($"PLAZA PASS {index}");
+                Application.Quit();
+                yield break;
+            }
             if (Host)
             {
                 session.Room.SetPigeons(clients);

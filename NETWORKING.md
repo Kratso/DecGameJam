@@ -50,7 +50,7 @@ the simulation. This model is for playtesting with people you trust.
 ## What goes over the network
 
 - The Steam lobby stores the original owner's ID in `hvp.host` and
-  `humanos-palomas/3/ElMercado` in `hvp.game`. Increase `PlazaSession.Protocol`
+  `humanos-palomas/4/ElMercado` in `hvp.game`. Increase `PlazaSession.Protocol`
   for incompatible wire or map changes. Steam invitations and lobby IDs share
   the same join path. A cancelled request finishes and leaves any abandoned
   lobby before the next request starts.
@@ -66,9 +66,14 @@ the simulation. This model is for playtesting with people you trust.
   anonymous pedestrians in the street messages. Menus, microphones, voice sources, cameras and markers
   stay local. The host chooses roles and reserves rooftop spots for approaches.
   A leaving guest ends the draw. There is no late spawn into a running round.
-- The host runs the existing motors every frame. NGO ticks at **30 Hz**.
+- The host steps online walkers, queues, guided trips and human motors together
+  inside the NGO **30 Hz** tick, then publishes the street. Flight and solo
+  movement still run per frame.
   Owners send directions at up to 30 Hz, with reliable actions for jump,
-  perch and dive. Direction packets expire after six ticks (200 ms).
+  perch, dive and interaction. A direction expires after six ticks (200 ms).
+  The host checks ownership, draw, sequence and age separately for directions
+  and actions. It rejects directions over 15 ticks old, actions over 60 ticks
+  old and timestamps over six ticks ahead of server time.
   Stopping on pause uses the movement channel and a reliable copy with the
   same sequence. Old packets cannot restart movement. The applied velocity
   still decelerates at the motor's normal rate. Use full-precision
@@ -82,24 +87,31 @@ the simulation. This model is for playtesting with people you trust.
 
 ### The shared street
 
-`hvp.street.v1` is a named message from the host. Every message starts with
-its kind, a 16-bit round and the host's network tick.
+`hvp.street.v2` starts with a kind, a 16-bit round and a 32-bit network tick.
+The host sends everything except Bound. It ignores the tick in that acknowledgement.
 
 | Message | Delivery | Content |
 | --- | --- | --- |
-| Begin, Show, Change | Reliable, ordered | 17-byte records: 1-byte ID and generation, position, heading, look, held pose, gesture and its count, current clip and time |
+| Begin, Show, Change | Reliable, ordered | Each 21-byte record holds ID, generation, position, heading, look, held pose, gesture, gesture count, action start tick, clip and clip time |
+| Bound, Play | Reliable, ordered | Header only |
 | Hide, End | Reliable, ordered | ID and generation, or nothing |
 | Motion, 30 Hz | Unreliable, sequenced | Three full records in rotation and 8 bytes for each body: ID, generation, X and Z in 2 mm steps, heading |
 
+- Each guest validates the whole Begin, creates its street and resolves its own body
+  before sending Bound. The host waits for all guests, then sends Play and enables
+  the simulation and local controls. A 20-second timeout returns everyone to the
+  lobby. Closing the draw also discards pending acknowledgements and bindings.
 - IDs are shuffled for every round and go to players and neighbours alike. A body that
   leaves gives up its ID. The number's next use has a higher generation. Records
   travel in ID order.
 - 85 pedestrians are the most a draw can produce, with eleven humans. Motion then
-  takes about 740 bytes per tick, below NGO's 1,296-byte limit for one
+  takes 752 bytes per tick, below NGO's 1,296-byte limit for one
   packet, and about 22 KiB/s per guest.
 - Guests play everything back 100 ms after the host's tick, so gestures, exits and steps
   stay in order. They ignore old rounds, old generations and overtaken packets. The
-  rotating records correct a wrong animation after two mismatches, about two seconds.
+  rotating records repair a missed hold or prop without triggering a gesture. A
+  reliable event is identified by round, tick, kind, ID and generation. A guest
+  remembers the last generation after removal until the draw ends.
 - Height comes from the same map on each computer. Papers and letters
   follow the animation, as in solo play.
 - `CheckObjectVisibility` limits a human's object to the host and its player. It uses

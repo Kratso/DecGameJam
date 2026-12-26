@@ -66,19 +66,27 @@ namespace HumanosVsPalomas
 
         void Update()
         {
-            float dt = Time.deltaTime;
-            if (dt <= 0)
+            if (!worn)
+                Step(Time.deltaTime);
+        }
+
+        // A worn body moves on the same host ticks as the other pedestrians.
+        internal void Step(float dt)
+        {
+            if (dt <= 0 || !enabled)
                 return;
 
             velocity = Vector3.MoveTowards(velocity, direction * (running ? runSpeed : walkSpeed), acceleration * dt);
             fall = body.isGrounded ? -2 : fall + Physics.gravity.y * dt;
+            var before = transform.position;
             body.Move((velocity + Vector3.up * fall) * dt);
 
             if (direction.sqrMagnitude > 0.001f)
                 transform.rotation = Quaternion.RotateTowards(transform.rotation,
                     Quaternion.LookRotation(direction), turnSpeed * dt);
 
-            PedestrianVisual.Stride(animator, body.velocity, dt);
+            // CharacterController.velocity divides by frame time even on a network tick.
+            PedestrianVisual.Stride(animator, (transform.position - before) / dt, dt);
             if (worn)
                 worn.SetPositionAndRotation(PedestrianVisual.Ground(transform.position), transform.rotation);
         }
