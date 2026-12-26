@@ -294,7 +294,11 @@ namespace HumanosVsPalomas
                     LeaveByStreet();
                     return;
                 case Offer.Line:
-                    guide = crowd.Queue(Body, Look, transform.position, crowd.LineAt(Flat(transform.position)), out refusal);
+                    // The visible body can still offer the line after the controller has moved away.
+                    var line = crowd.LineAt(Flat(transform.position));
+                    if (line == null)
+                        return;
+                    guide = crowd.Queue(Body, Look, transform.position, line, out refusal);
                     break;
                 case Offer.Read:
                     guide = crowd.Read(Body, Look, transform.position);

@@ -271,6 +271,49 @@ namespace HumanosVsPalomas.PlayTests
         }
 
         [UnityTest]
+        public IEnumerator GuestStrideFollowsTheInterpolatedPathThroughATurnAndStop()
+        {
+            var guest = new StreetView();
+            foreach (int rate in new[] { 24, 120 })
+            {
+                var start = new Vector3(-11, 0, 0);
+                var body = new PublicBody { Id = 1, Generation = 1, Look = 0, Position = start };
+                guest.Start(1, 0, 0);
+                guest.Show(0, body);
+                guest.Tick(0, 0, game.Session.Crowd);
+                try
+                {
+                    var shown = guest.Find(body.Id, body.Generation);
+                    var animator = shown.GetComponent<Animator>();
+                    int tick = 0;
+                    for (int frame = 1; frame <= 3 * rate; ++frame)
+                    {
+                        // Feed the same 30 Hz public samples independently of the display rate.
+                        while (tick < frame * PlazaSession.TickRate / rate)
+                        {
+                            float seconds = ++tick / (float)PlazaSession.TickRate;
+                            body.Position = start + Vector3.forward * (1.4f * Mathf.Clamp01(seconds))
+                                + Vector3.right * (2.85f * Mathf.Clamp01(seconds - 1));
+                            body.Yaw = seconds <= 1 ? 0 : 90;
+                            guest.Advance(tick, seconds);
+                            guest.Move(tick, body);
+                        }
+                        guest.Tick(frame / (double)rate, 1f / rate, game.Session.Crowd);
+                        if (frame == rate)
+                            Assert.That(animator.GetFloat("Speed"), Is.InRange(1.15f, 1.35f), "walk");
+                        if (frame == 2 * rate)
+                            Assert.Greater(animator.GetFloat("Speed"), 1.9f, "run");
+                    }
+                    Assert.Less(animator.GetFloat("Speed"), .01f, "queue stop");
+                    Assert.Less(Vector3.Distance(shown.position, PedestrianVisual.Ground(body.Position)), .001f);
+                    Assert.Less(Quaternion.Angle(shown.rotation, Quaternion.Euler(0, 90, 0)), .01f);
+                }
+                finally { guest.Forget(); }
+                yield return null;
+            }
+        }
+
+        [UnityTest]
         public IEnumerator TheFeetStopAtAWallEvenWithRunHeld()
         {
             var session = game.Session;
@@ -394,6 +437,14 @@ namespace HumanosVsPalomas.PlayTests
             var line = session.Crowd.LineAt(session.Layout.Newsstand.position);
             Assert.AreEqual(Errand.Paper, line.Kind);
             Assert.AreEqual(4, line.Count, "four neighbours start in line");
+            // A stale prompt at the kiosk is not permission to join from across the plaza.
+            avatar.Body.transform.position = line.Slot(0);
+            Assert.AreEqual(PlazaAvatar.Offer.Line, avatar.Available);
+            Assert.IsNull(session.Crowd.LineAt(avatar.transform.position));
+            avatar.ActRpc(PlazaAvatar.Action.Interact, default);
+            Assert.AreEqual(PlazaAvatar.Step.None, avatar.AtStop.Step);
+            Assert.IsTrue(avatar.GetComponent<HumanMotor>().enabled);
+            Assert.AreEqual(4, line.Count);
             Time.timeScale = 3;
             try
             {
