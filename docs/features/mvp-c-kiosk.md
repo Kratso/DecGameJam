@@ -1,0 +1,80 @@
+# El mercado · Queue at the kiosk and buy a paper
+
+26 December 2026 · Mechanics and gameplay · [#45](https://github.com/Kratso/DecGameJam/issues/45) · [MVP C](multiplayer-mvp.md#c-share-the-kiosk)
+
+## Goal
+
+A player queues between two neighbours at the kiosk, takes a newspaper and leaves. Everybody sees an
+ordinary shopper. Only the player learns that the purchase counted.
+
+Out of scope: the other three stops as player errands (#49), hits and death (#47), and the final prompts,
+hand contact and sounds (#46).
+
+## Rules
+
+- **Join.** Press E within 1.5 m of the place behind the last customer, or of the counter when nobody waits. Four
+  people fit, counting the one being served. The keys held at that moment do not count as moving.
+- **Wait.** The body moves up, idles and takes its turn by itself, at a neighbour's pace.
+- **Leave.** Moving gives up the place at once. Control returns when the body stands still, about 0.2 seconds later.
+- **Paper.** It reaches the hand 1.1 seconds (33 network ticks) after the purchase begins. Moving away before then
+  earns nothing. From then on the errand is done and stays done.
+- **Afterwards.** The body steps clear of the counter by itself and the player regains control. The paper stays in the
+  hand for ten seconds. E opens it for 4 to 8 seconds, like a neighbour. Moving puts it away.
+- **Again.** Another purchase looks the same and changes nothing. A request sent twice takes one place.
+- A neighbour walks up from the entrance after taking its place. The end of the line is behind that neighbour.
+- Whoever cannot move up for six seconds gives up their place. A player gets control back and a neighbour walks on.
+- Solo play has no player errands.
+
+| Private refusal | When |
+| --- | --- |
+| Line full | Four people are in line |
+| Move to the back of the line | Beside or ahead of the last customer, or too far behind them |
+| Step up to the counter | Nobody waits and the player is too far back |
+| Somebody or something is in the way | Scenery blocks the step into place, or the line did not move |
+| Find a clear spot to read | In the line's way or too close to a wall |
+
+## How it works
+
+The host turns the player's body into a `Walker` for the length of the visit. It uses the same line, steps,
+pauses, clip and exits as the neighbours. `PlazaAvatar.Interact` decides what E does and `Attend` follows the visit.
+`ErrandLine` keeps one order for everybody. The player's own computer receives `Visit` (step, place, refusal and paper)
+and the errand list. Nobody else does.
+
+### For UI (#46)
+
+| Need | Where |
+| --- | --- |
+| Public start of a purchase | A Change message with a new gesture count and gesture 0, stamped with the host's tick |
+| Paper in the hand | 33 ticks later, `ErrandProps.PaperContact`. Change it together with the lift in `ErrandProps.Collect` |
+| Public cancellation | A Change message with gesture 255. The clip blends to `Ground` in 0.15 s |
+| Folded and open paper | The Carrying and Reading flags. They are the same for neighbours and players |
+| Private queue place, refusal and progress | `PlazaAvatar.AtStop`, `ToDo` and `Done` on the owner |
+
+The texts in `PlazaMenu.Situation` are placeholders. UI owns their final form.
+
+## Dependencies and shared assets
+
+Builds on the [shared crowd](mvp-b-shared-crowd.md). No scene, prefab, package or project settings file changes. The network
+protocol is now 3, so older builds cannot join. #42 is still open and does not overlap with these files.
+
+## Phase 1 — One line for everybody
+
+- Owner: Kratso with Claude, on `feature/45-1-kiosk-queue`
+- Acceptance criteria: those of [#45](https://github.com/Kratso/DecGameJam/issues/45), except release on death, which arrives with #47
+- Automated verification: Play Mode covers a full line, a wrong end, a double request, cancelling before and after the paper,
+  reading, and a second purchase. The [group check](steam-multiplayer.md#simulate-a-group-without-steam) has one player give up at
+  the counter and then buy. Every other player must see the same clip and paper, and the same street afterwards.
+- Results: on the pull request
+
+### Reviewer steps
+
+1. Draw one human and one pigeon on two PCs. As the human, press E at the end of the kiosk line and wait with your hands off the
+   keys. The pigeon should be unable to tell you from the other customers.
+2. Move away just after the purchase starts. No credit, no paper, and the next customer steps up.
+3. Queue again and take the paper. Check the errand, read, then buy a second one.
+4. Try to join from the front, from the side and with four people waiting.
+
+## Known limits
+
+- The other three stops still serve neighbours only, so a player who never uses them stands out over time.
+- Standing in the line without pressing E sends neighbours away after six seconds. It is an obvious tell.

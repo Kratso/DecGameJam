@@ -427,6 +427,8 @@ The [implementation](mvp-b-shared-crowd.md) uses the full population and adds th
 
 **Gameplay leads, 3 to 5 days, after B.** Generalise the line participant, reserve slots on the host and connect human E input, cancellation, private single-task credit and paper props. Gameplay owns ErrandLine, action state and input. UI owns hand contact, prompts and the private HUD. Keep the existing NPC-only path covered.
 
+The [rules and UI events](mvp-c-kiosk.md) describe the implementation.
+
 **Review.** Queue between two neighbours. Fill the line, cancel at the front, rejoin and collect twice. Only one credit should appear. Verify the queue advances and another client sees the same handoff without the success cue.
 
 ### D Finish a short match

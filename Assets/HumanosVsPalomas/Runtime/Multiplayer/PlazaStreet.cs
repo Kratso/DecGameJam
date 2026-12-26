@@ -172,7 +172,7 @@ namespace HumanosVsPalomas
             if (animator.GetBool(Walker.Waiting)) hold |= PublicBody.Pose.Waiting;
             if (animator.GetBool(Walker.Reading)) hold |= PublicBody.Pose.Reading;
             if (animator.GetBool(Walker.Sitting)) hold |= PublicBody.Pose.Sitting;
-            if (source.Walker != null && source.Walker.Carrying) hold |= PublicBody.Pose.Carrying;
+            if (source.Walker != null ? source.Walker.Carrying : source.Player.Carrying) hold |= PublicBody.Pose.Carrying;
             return hold;
         }
 
@@ -213,6 +213,11 @@ namespace HumanosVsPalomas
             {
                 body.Gesture = source.Walker.Gesture;
                 body.Gestures = source.Walker.Gestures;
+            }
+            else
+            {
+                body.Gesture = source.Player.Gesture;
+                body.Gestures = source.Player.Gestures;
             }
             var clip = source.Animator.GetCurrentAnimatorStateInfo(0);
             body.Clip = clip.fullPathHash;

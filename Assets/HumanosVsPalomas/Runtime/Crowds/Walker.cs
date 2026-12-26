@@ -19,8 +19,15 @@ namespace HumanosVsPalomas
             Animator.StringToHash("Feed"), Animator.StringToHash("WindowShop")
         };
 
+        internal static readonly int GroundPath = Animator.StringToHash("Base Layer.Ground");
+        /// <summary>The gesture that ends another one early.</summary>
+        internal const byte Stop = byte.MaxValue;
+        // A player can stand in a line without joining it. Whoever cannot move up for this long gives up.
+        const float LongestBlock = 6;
+
         readonly PlazaCrowd crowd;
         readonly Animator animator;
+        // A player's body has its own, because the paper stays when this walker is gone.
         ErrandProps props;
         readonly Queue<Errand> plan = new(4);
         readonly float pace, phase;
@@ -40,7 +47,13 @@ namespace HumanosVsPalomas
         /// <summary>Counts the gestures, so that a guest plays each one once.</summary>
         public byte Gestures { get; private set; }
         public byte Gesture { get; private set; }
-        public bool Carrying => readNext || (Destination == Errand.Paper && State == Activity.SteppingOut);
+        /// <summary>Whether the paper has reached the hand in this purchase.</summary>
+        public bool Bought => Destination == Errand.Paper &&
+            (State == Activity.SteppingOut || (State == Activity.Interacting && elapsed >= ErrandProps.PaperContact));
+        /// <summary>A guided body that has finished, or stopped, and can go back to its player.</summary>
+        public bool Free => Guided && State == Activity.Looking && Settled(Ground);
+        public bool Stuck => State == Activity.InLine && blocked > LongestBlock;
+        public bool Carrying => readNext || Bought;
         /// <summary>A player's body, led along a street for its owner.</summary>
         public readonly bool Guided;
         readonly CapsuleCollider body;
@@ -76,8 +89,45 @@ namespace HumanosVsPalomas
             Travel(point);
         }
 
+        /// <summary>Takes the next place in a line. The caller has checked that there is one.</summary>
+        public bool Queue(ErrandLine line)
+        {
+            Destination = line.Kind;
+            speed = pace;
+            return Join(line);
+        }
+
+        /// <summary>Opens the paper on the spot, for as long as a neighbour would read.</summary>
+        public void Read()
+        {
+            Destination = Errand.Stroll;
+            Change(Activity.Reading);
+            animator.SetBool(Reading, true);
+            pause = crowd.Between(3.8f, 7.6f);
+        }
+
+        /// <summary>Gives up the place in line and stops the action. The body is free once it stands still.</summary>
+        public void Cancel()
+        {
+            if (Line != null)
+                Line.Release(this);
+            Line = null;
+            if (State == Activity.Interacting)
+            {
+                animator.ResetTrigger(Triggers[Gesture]);
+                if (!Settled(Ground))
+                    animator.CrossFade(GroundPath, .15f, 0, 0);
+                Gesture = Stop;
+                ++Gestures;
+            }
+            animator.SetBool(Waiting, false);
+            animator.SetBool(Reading, false);
+            Change(Activity.Looking);
+        }
+
         public void Release()
         {
+            Line?.Release(this);
             animator.SetBool(Waiting, false);
             Object.Destroy(body);
         }
@@ -221,6 +271,11 @@ namespace HumanosVsPalomas
         {
             int place = Line.Index(this);
             Vector3 spot = Line.Slot(place);
+            if (Stuck && !Guided)
+            {
+                GiveUp();
+                return;
+            }
             if (!At(spot))
             {
                 waitingFor = 0;
@@ -230,6 +285,7 @@ namespace HumanosVsPalomas
                 return;
             }
 
+            blocked = 0;
             if (place != 0)
             {
                 Face(Line.Face, dt);
@@ -250,7 +306,7 @@ namespace HumanosVsPalomas
 
         void Act()
         {
-            if (Destination != Errand.Window && props == null)
+            if (Destination != Errand.Window && !Guided && props == null)
                 props = new ErrandProps(animator);
             animator.SetTrigger(Triggers[(int)Destination]);
             Gesture = (byte)Destination;
@@ -283,12 +339,33 @@ namespace HumanosVsPalomas
             Change(Activity.SteppingOut);
         }
 
+        // The lane itself is off limits to the route finder. Step out sideways first.
+        void GiveUp()
+        {
+            var side = crowd.Lines[(int)last].Side;
+            foreach (float across in new[] { 1.64f, -1.64f, 2.4f, -2.4f })
+            {
+                var point = Position + side * across;
+                if (!crowd.Paths.Clear(point) || Occupied(point))
+                    continue;
+                exit = point;
+                Line?.Release(this);
+                Line = null;
+                animator.SetBool(Waiting, false);
+                Destination = Errand.Stroll;
+                Change(Activity.SteppingOut);
+                return;
+            }
+        }
+
         void ClearSpot(float dt)
         {
             if (!At(exit))
             {
                 Advance(exit, dt);
-                if (blocked > 1)
+                if (Line == null && blocked > 1)
+                    GiveUp();
+                else if (blocked > 1)
                 {
                     var other = Line.Exit(Vector3.Dot(exit - Line.Front, Line.Side) > 0 ? -1 : 1);
                     if (crowd.Paths.Clear(other) && !Occupied(other))
@@ -298,9 +375,11 @@ namespace HumanosVsPalomas
                 return;
             }
             var stop = Line;
-            Line.Release(this);
+            Line?.Release(this);
             Line = null;
-            if (Destination == Errand.Paper && !hurry && crowd.Chance(.8f))
+            if (Guided)
+                Change(Activity.Looking);
+            else if (Destination == Errand.Paper && !hurry && crowd.Chance(.8f))
             {
                 // Read a few paces away from the counter, out of the next customer's way.
                 readNext = true;
@@ -356,11 +435,15 @@ namespace HumanosVsPalomas
                     break;
                 case Activity.Looking:
                 case Activity.Reading:
+                    if (Guided && State == Activity.Looking)
+                        break;
                     if (elapsed >= pause)
                     {
                         animator.SetBool(Waiting, false);
                         animator.SetBool(Reading, false);
-                        if (Settled(Ground))
+                        if (Guided)
+                            Change(Activity.Looking);
+                        else if (Settled(Ground))
                             Next();
                     }
                     break;

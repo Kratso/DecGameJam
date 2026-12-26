@@ -50,7 +50,7 @@ the simulation. This model is for playtesting with people you trust.
 ## What goes over the network
 
 - The Steam lobby stores the original owner's ID in `hvp.host` and
-  `humanos-palomas/2/ElMercado` in `hvp.game`. Increase `PlazaSession.Protocol`
+  `humanos-palomas/3/ElMercado` in `hvp.game`. Increase `PlazaSession.Protocol`
   for incompatible wire or map changes. Steam invitations and lobby IDs share
   the same join path. A cancelled request finishes and leaves any abandoned
   lobby before the next request starts.

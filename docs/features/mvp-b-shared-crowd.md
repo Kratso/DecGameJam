@@ -16,8 +16,8 @@ Out of scope: buying, posting, feeding and browsing as a player, dive hits, scor
   human, and up to ten more. It then rises and falls as before.
 - Humans look like one of the twelve neighbours, begin at random places in the plaza and cannot jump
   online. The map's own human starts are kept clear of neighbours, so standing there would give a human away.
-- A human's list appears at the top left of their own screen. **Leave and come back** is the only errand
-  dealt until #45 and #49 let players use the four stops.
+- A human's list appears at the top left of their own screen. It holds **Leave and come back** and
+  [buying a newspaper](mvp-c-kiosk.md). #49 adds the other stops.
 - In a street opening, **E** walks the body out behind the facade. Five to ten seconds later it returns by
   another street and the player regains control inside. Nobody can hear or speak to them while they are away.
 - If another player can see the exit, the body turns round and the trip does not count. Try again
@@ -73,5 +73,5 @@ The branch builds on the baseline in #40. No scene, prefab, package or project s
 - The host's own computer knows who everybody is. A modified host could show it. This MVP trusts friends.
 - The host tests whether an exit is seen from each player's body, in all directions. A third-person camera can
   look slightly further round a corner.
-- A human never queues, reads or sits yet, so a patient pigeon can still tell. #45 and #49 close that gap.
+- A human can only queue and read at the kiosk so far, so a patient pigeon can still tell. #49 closes that gap.
 - Speech still gives away a position. That is intended.

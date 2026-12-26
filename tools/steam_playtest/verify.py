@@ -128,7 +128,7 @@ def exercise(args):
         cut = False
         next_check = 0
         started = time.monotonic()
-        deadline = started + 260
+        deadline = started + 400
         while any(p.poll() is None for p in peers):
             if time.monotonic() > deadline or any(p.poll() not in (0, None) for p in peers):
                 break

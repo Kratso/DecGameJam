@@ -11,6 +11,8 @@ namespace HumanosVsPalomas
         static readonly float[] Turns = { 0, 25, -25, 50, -50, 80, -80, 110, -110 };
         readonly List<Vector3> path = new(12);
         readonly List<Walker> nearby = new(8);
+        // The first steps from a standstill are too short to measure at a high frame rate. Remember the speed instead.
+        Vector3 drive;
         Vector3 velocity, goal, lastFree;
         float held;
         bool sidestepping;
@@ -60,13 +62,31 @@ namespace HumanosVsPalomas
             return false;
         }
 
+        // A player can stand closer than neighbours do. Always let the two move apart.
+        bool Bumps(Vector3 next, Vector3 other)
+        {
+            float distance = (next - other).sqrMagnitude;
+            return distance < Space * Space && distance <= (Position - other).sqrMagnitude;
+        }
+
+        bool Obstructed(Vector3 next)
+        {
+            foreach (var other in crowd.People)
+                if (other != this && Bumps(next, other.Position))
+                    return true;
+            foreach (var player in crowd.Players)
+                if (Bumps(next, player))
+                    return true;
+            return false;
+        }
+
         // Exact short moves in the reserved lane. Never pass the customer in front.
         void Advance(Vector3 target, float dt, bool backwards = false)
         {
             var next = Vector3.MoveTowards(Position, target, dt * (backwards ? .8f : 1.34f));
             if (!backwards)
                 Face(target - Position, dt);
-            if (Occupied(next))
+            if (Obstructed(next))
                 blocked += dt;
             else
             {
@@ -79,6 +99,7 @@ namespace HumanosVsPalomas
         {
             Change(Activity.Walking);
             goal = point;
+            drive = velocity;
             lastFree = Position;
             held = 0;
             Repath(false);
@@ -187,14 +208,20 @@ namespace HumanosVsPalomas
             // Commit to an agreed sidestep instead of immediately turning back towards the blockage.
             // Safe still checks every footstep for a collision or a player entering the gap.
             Vector3 move = sidestepping ? direction * Mathf.Min(pace, desired) : Steer(direction, desired, distance);
-            var step = Vector3.ClampMagnitude(Vector3.MoveTowards(velocity, move, Acceleration * dt) * dt, distance);
+            drive = Vector3.MoveTowards(drive, move, Acceleration * dt);
+            var step = Vector3.ClampMagnitude(drive * dt, distance);
             if (!Safe(step))
-                step = Vector3.ClampMagnitude(move * dt, distance);
-            if (step.sqrMagnitude > .0000001f && Safe(step))
             {
-                Face(step, dt);
+                drive = move;
+                step = Vector3.ClampMagnitude(drive * dt, distance);
+            }
+            if (drive.sqrMagnitude > .000001f && Safe(step))
+            {
+                Face(drive, dt);
                 Position += step;
             }
+            else
+                drive = Vector3.zero;
             return false;
         }
 
@@ -204,10 +231,10 @@ namespace HumanosVsPalomas
             if (!crowd.Paths.Clear(next))
                 return false;
             foreach (var other in nearby)
-                if ((next - other.Position).sqrMagnitude < Space * Space)
+                if (Bumps(next, other.Position))
                     return false;
             foreach (var player in crowd.Players)
-                if ((next - player).sqrMagnitude < Space * Space && (next - player).sqrMagnitude <= (Position - player).sqrMagnitude)
+                if (Bumps(next, player))
                     return false;
             return true;
         }

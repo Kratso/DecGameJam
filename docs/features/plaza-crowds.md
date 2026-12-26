@@ -48,6 +48,7 @@ view at the exit can turn back. There is no on-screen population counter.
 The [scene component](../../Assets/HumanosVsPalomas/Runtime/Crowds/PlazaCrowd.cs)
 surveys the existing floor, curbs and obstacles once at load. It uses the
 three plazas' common, level 100 × 70 metre footprint and the street extensions.
+Walking works at any frame rate, including starts from a standstill above 168 frames a second.
 A* finds corners on a 40 cm grid. Local steering handles other walkers and
 the player. Pausing stops travel and gestures. Changing scenes discards
 the old crowd and its lines.

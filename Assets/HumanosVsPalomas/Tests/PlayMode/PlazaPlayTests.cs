@@ -236,10 +236,21 @@ namespace HumanosVsPalomas.PlayTests
                 Assert.IsFalse(part.enabled);
             byte before = IdOf(avatar);
 
-            avatar.ActRpc(PlazaAvatar.Action.Street, default);
+            avatar.ActRpc(PlazaAvatar.Action.Interact, default);
             Assert.AreEqual(PlazaAvatar.Stage.Leaving, avatar.Outing.Stage);
             Assert.IsFalse(avatar.GetComponent<HumanMotor>().enabled);
-            yield return Until(() => avatar.Away, 30);
+            // The test player draws over 1,000 frames a second. A walk from a standstill must start there too.
+            var trail = new System.Text.StringBuilder();
+            for (int i = 0; i < 30 && !avatar.Away; ++i)
+            {
+                float near = float.PositiveInfinity;
+                foreach (var walker in session.Crowd.People)
+                    if (walker.Actor != avatar.Body)
+                        near = Mathf.Min(near, Vector3.Distance(walker.Position, avatar.Body.transform.position));
+                trail.Append($"\n{i} {avatar.Outing.Stage} {avatar.Outing.Note} {avatar.Body.transform.position} next {near:F2} fps {1 / Time.smoothDeltaTime:F0}");
+                yield return new WaitForSecondsRealtime(1);
+            }
+            Assert.IsTrue(avatar.Away, trail.ToString());
             Assert.IsFalse(avatar.Shown);
             Assert.AreEqual(PlazaAvatar.Tasks.None, avatar.Done, "no credit for leaving alone");
             yield return new WaitForSeconds(.2f);
@@ -247,7 +258,7 @@ namespace HumanosVsPalomas.PlayTests
                 Assert.AreNotEqual(before, body.Id);
 
             yield return Until(() => avatar.Outing.Stage == PlazaAvatar.Stage.None, 60);
-            Assert.AreEqual(PlazaAvatar.Tasks.Street, avatar.Done);
+            Assert.AreEqual(PlazaAvatar.Tasks.Street, avatar.Done, "one errand");
             Assert.IsTrue(avatar.GetComponent<HumanMotor>().enabled && avatar.GetComponent<CharacterController>().enabled);
             Assert.IsTrue(PlazaCrowd.Inside(avatar.transform.position));
             Assert.AreNotEqual(before, IdOf(avatar));
@@ -257,6 +268,129 @@ namespace HumanosVsPalomas.PlayTests
             yield return WaitForStop();
             Assert.AreEqual(0, session.Street.Count);
             Assert.IsTrue(session.Crowd.Running, "solo crowd again");
+        }
+
+        [UnityTest, Timeout(180000)]
+        public IEnumerator AHumanQueuesBetweenNeighboursAndIsPaidOnce()
+        {
+            var session = game.Session;
+            var transport = session.gameObject.AddComponent<UnityTransport>();
+            transport.SetConnectionData("127.0.0.1", 0);
+            session.StartSession(true, transport);
+            yield return null;
+            var avatar = Object.Instantiate(session.Human, new Vector3(0, 0, 0), Quaternion.identity);
+            avatar.NetworkObject.CheckObjectVisibility = id => id == NetworkManager.ServerClientId;
+            avatar.NetworkObject.SpawnWithOwnership(NetworkManager.ServerClientId, true);
+            session.Street.OpenRound(session.Crowd, new List<PlazaAvatar> { avatar });
+            game.PauseControls();
+            var line = session.Crowd.LineAt(session.Layout.Newsstand.position);
+            Assert.AreEqual(Errand.Paper, line.Kind);
+            Assert.AreEqual(4, line.Count, "four neighbours start in line");
+            Time.timeScale = 3;
+            try
+            {
+                Place(avatar, line.Slot(3) + line.Side);
+                yield return null;
+                Assert.AreEqual(PlazaAvatar.Offer.Line, avatar.Available);
+                avatar.ActRpc(PlazaAvatar.Action.Interact, default);
+                yield return null;
+                Assert.AreEqual(PlazaAvatar.Refusal.LineFull, avatar.AtStop.Refusal);
+
+                yield return Until(() => line.Count == 3, 30);
+                Place(avatar, line.Slot(0) + line.Side * 1.2f);
+                avatar.ActRpc(PlazaAvatar.Action.Interact, default);
+                yield return null;
+                Assert.AreEqual(PlazaAvatar.Refusal.GoToBack, avatar.AtStop.Refusal);
+                Assert.IsTrue(avatar.GetComponent<HumanMotor>().enabled);
+
+                // Somebody who only stands in the lane cannot stop the line for good.
+                yield return Until(() => line.Count > 1, 30);
+                var blockedOut = line.At(1);
+                Place(avatar, line.Slot(0) - line.Face * .1f);
+                yield return Until(() => blockedOut.Line == null, 30);
+                Place(avatar, new Vector3(0, 0, 0));
+
+                // Give up the place before the paper changes hands.
+                yield return JoinLine(avatar, line);
+                Assert.Greater(avatar.AtStop.Place, 1, "somebody is ahead");
+                int count = line.Count;
+                avatar.ActRpc(PlazaAvatar.Action.Interact, default);
+                Assert.AreEqual(count, line.Count, "a repeated request takes no second place");
+                yield return Until(() => avatar.AtStop.Step == PlazaAvatar.Step.Buying, 60);
+                Interrupt(avatar);
+                Assert.AreNotEqual(avatar.Body, line.Count > 0 ? line.At(0).Actor : null, "the place is free at once");
+                yield return Until(() => avatar.AtStop.Step == PlazaAvatar.Step.None, 5);
+                Assert.IsFalse(avatar.Carrying);
+                Assert.AreEqual(PlazaAvatar.Tasks.None, avatar.Done);
+                Assert.IsTrue(avatar.GetComponent<HumanMotor>().enabled && avatar.GetComponent<CharacterController>().enabled);
+
+                // Then stay for it, and leave straight afterwards.
+                yield return JoinLine(avatar, line);
+                yield return Until(() => avatar.Carrying, 60);
+                Assert.AreEqual(PlazaAvatar.Tasks.Paper, avatar.Done);
+                Interrupt(avatar);
+                yield return Until(() => avatar.AtStop.Step == PlazaAvatar.Step.None, 5);
+                Assert.IsTrue(avatar.Carrying, "the paper stays in the hand");
+                Assert.AreEqual(PlazaAvatar.Tasks.Paper, avatar.Done);
+
+                Place(avatar, new Vector3(-11, 0, 0));
+                yield return null;
+                Assert.AreEqual(PlazaAvatar.Offer.Read, avatar.Available);
+                avatar.ActRpc(PlazaAvatar.Action.Interact, default);
+                yield return null;
+                Assert.AreEqual(PlazaAvatar.Step.Reading, avatar.AtStop.Step);
+                yield return Until(() => avatar.AtStop.Step == PlazaAvatar.Step.None, 15);
+                Assert.IsFalse(avatar.Carrying);
+
+                // A second paper looks the same and changes nothing. This time the body steps aside by itself.
+                yield return JoinLine(avatar, line);
+                yield return Until(() => avatar.AtStop.Step == PlazaAvatar.Step.SteppingAside, 60);
+                yield return Until(() => avatar.AtStop.Step == PlazaAvatar.Step.None, 15);
+                Assert.IsTrue(avatar.Carrying);
+                Assert.AreEqual(PlazaAvatar.Tasks.Paper, avatar.Done);
+                for (int i = 0; i < line.Count; ++i)
+                    Assert.AreNotEqual(avatar.Body, line.At(i).Actor);
+            }
+            finally
+            {
+                Time.timeScale = 1;
+            }
+        }
+
+        static void Place(PlazaAvatar avatar, Vector3 point)
+        {
+            var controller = avatar.GetComponent<CharacterController>();
+            controller.enabled = false;
+            avatar.transform.position = point;
+            controller.enabled = true;
+            // The visible body follows on the next frame. The request is checked against both.
+            avatar.Body.transform.position = point;
+        }
+
+        static IEnumerator JoinLine(PlazaAvatar avatar, ErrandLine line)
+        {
+            float end = Time.realtimeSinceStartup + 40;
+            while (avatar.AtStop.Step != PlazaAvatar.Step.InLine && Time.realtimeSinceStartup < end)
+            {
+                if (line.Count > 0 && line.HasRoom(false))
+                {
+                    Place(avatar, line.Tail);
+                    avatar.ActRpc(PlazaAvatar.Action.Interact, default);
+                }
+                yield return null;
+            }
+            string people = "";
+            for (int i = 0; i < line.Count; ++i)
+                people += $" {line.At(i).State} {line.At(i).Position}";
+            Assert.AreEqual(PlazaAvatar.Step.InLine, avatar.AtStop.Step, $"{avatar.AtStop.Refusal}, line{people}");
+        }
+
+        // Let go of the keys, then press one.
+        static void Interrupt(PlazaAvatar avatar)
+        {
+            avatar.Drive(Vector3.zero, 0, false);
+            avatar.Drive(Vector3.back, 0, false);
+            avatar.Drive(Vector3.zero, 0, false);
         }
 
         byte IdOf(PlazaAvatar avatar)
