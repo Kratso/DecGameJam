@@ -13,7 +13,7 @@ draws the teams and these movement controls apply to the role you receive.
 | --- | --- |
 | WASD | Walk relative to the camera at 1.4 m/s |
 | Shift | Run at 2.85 m/s |
-| Space | Jump on the spot or while moving. The clip lifts the body while the collider stays grounded. |
+| Space | Jump on the spot or while moving, in solo play only. Neighbours never jump, so online it would give a human away. The clip lifts the body while the collider stays grounded. |
 | Mouse | Look around without turning the character |
 
 | Paloma | |

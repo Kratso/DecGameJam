@@ -10,10 +10,10 @@ namespace HumanosVsPalomas
     {
         static readonly int Ground = Animator.StringToHash("Ground");
         static readonly int Seated = Animator.StringToHash("Seated");
-        static readonly int Waiting = Animator.StringToHash("Waiting");
-        static readonly int Reading = Animator.StringToHash("Reading");
-        static readonly int Sitting = Animator.StringToHash("Sitting");
-        static readonly int[] Triggers =
+        internal static readonly int Waiting = Animator.StringToHash("Waiting");
+        internal static readonly int Reading = Animator.StringToHash("Reading");
+        internal static readonly int Sitting = Animator.StringToHash("Sitting");
+        internal static readonly int[] Triggers =
         {
             Animator.StringToHash("BuyPaper"), Animator.StringToHash("PostLetter"),
             Animator.StringToHash("Feed"), Animator.StringToHash("WindowShop")
@@ -35,9 +35,19 @@ namespace HumanosVsPalomas
         public Activity State { get; private set; }
         public ErrandLine Line { get; private set; }
         public bool AtExit => State == Activity.Gone;
+        // The rest is what everyone may see. PlazaStreet copies it to the guests.
+        public int Look { get; set; }
+        /// <summary>Counts the gestures, so that a guest plays each one once.</summary>
+        public byte Gestures { get; private set; }
+        public byte Gesture { get; private set; }
+        public bool Carrying => readNext || (Destination == Errand.Paper && State == Activity.SteppingOut);
+        /// <summary>A player's body, led along a street for its owner.</summary>
+        public readonly bool Guided;
+        readonly CapsuleCollider body;
 
-        public Walker(PlazaCrowd crowd, GameObject actor, Vector3 position, bool regular)
+        public Walker(PlazaCrowd crowd, GameObject actor, Vector3 position, bool regular, bool guided = false)
         {
+            Guided = guided;
             this.crowd = crowd;
             this.regular = regular;
             Actor = actor;
@@ -45,14 +55,31 @@ namespace HumanosVsPalomas
             animator = actor.GetComponent<Animator>();
             animator.cullingMode = AnimatorCullingMode.CullUpdateTransforms;
             phase = crowd.Between(0, 1);
-            animator.Play("Base Layer.Ground", 0, phase);
+            if (!guided)
+                animator.Play("Base Layer.Ground", 0, phase);
             pace = crowd.Between(1.13f, 1.59f);
             // Block the player like another human. Camera sweeps and floor queries ignore this layer.
             actor.layer = 2;
-            var body = actor.AddComponent<CapsuleCollider>();
+            body = actor.AddComponent<CapsuleCollider>();
             body.center = new Vector3(0, .895f, 0);
             body.height = 1.75f;
             body.radius = .28f;
+        }
+
+        /// <summary>Walks straight to a point, with no plan of its own afterwards.</summary>
+        public void Head(Vector3 point, Errand errand)
+        {
+            plan.Clear();
+            across = true;
+            Destination = errand;
+            speed = pace;
+            Travel(point);
+        }
+
+        public void Release()
+        {
+            animator.SetBool(Waiting, false);
+            Object.Destroy(body);
         }
 
         public void Begin(ErrandLine line, bool entering)
@@ -226,6 +253,8 @@ namespace HumanosVsPalomas
             if (Destination != Errand.Window && props == null)
                 props = new ErrandProps(animator);
             animator.SetTrigger(Triggers[(int)Destination]);
+            Gesture = (byte)Destination;
+            ++Gestures;
             pause = Destination == Errand.Window ? crowd.Between(.35f, 4.5f) : crowd.Between(.12f, .55f);
             Change(Activity.Interacting);
         }
@@ -283,7 +312,7 @@ namespace HumanosVsPalomas
                 Next();
         }
 
-        public void Pose() => props?.Pose(readNext || (Destination == Errand.Paper && State == Activity.SteppingOut));
+        public void Pose() => props?.Pose(Carrying);
 
         public void Tick(float dt)
         {

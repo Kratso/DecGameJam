@@ -80,7 +80,8 @@ namespace HumanosVsPalomas
             Require(clientId != 0 && guest.Room[1].ClientId == clientId && guest.Room[1].SteamId == lobby.Owner,
                 "identity mapped to guest");
             host.Room.Draw();
-            yield return Until(() => guest.InRound && guest.Avatars.Count == 2 &&
+            yield return Until(() => guest.InRound && guest.Avatars.TryGetValue(clientId, out var own) &&
+                guest.Avatars.Count == (own.IsPigeon ? 1 : 2) && guest.Street.Count > 0 &&
                 host.Avatars.Count == 2 && !lobby.Accepting, "both avatars and locked lobby");
             game.PauseControls();
 

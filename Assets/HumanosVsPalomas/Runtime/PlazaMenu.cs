@@ -139,7 +139,7 @@ namespace HumanosVsPalomas
 
             if (playing && game.Player)
             {
-                string help = game.Current == TeamTest.Team.Human ? "WASD   Move     Shift   Run     Space   Jump" :
+                string help = game.Current == TeamTest.Team.Human ? "WASD   Move     Shift   Run     E   Leave by a street" :
                     "WASD   Fly     Space   Climb     Ctrl   Land     E   Perch     Left click   Dive";
                 Text(32, 424, 816, 42, help, 17, Cream, true);
                 if (Button(32, 532, 210, 46, "Tab   Resume", Teal))
@@ -182,14 +182,49 @@ namespace HumanosVsPalomas
                 Text(width - 390, 20, 360, 44, $"{voice.Status}     /     M   {(voice.Muted ? "Unmute" : "Mute all")}",
                     16, voice.Talking ? Cream : Gold, true, TextAnchor.MiddleCenter);
             }
-            if (!bird) return;
+            if (!bird)
+            {
+                if (session.Online && game.Player && game.Player.TryGetComponent<PlazaAvatar>(out var avatar))
+                    Errands(avatar, width, Screen.height / scale);
+                return;
+            }
             var motor = bird.GetComponent<PigeonMotor>();
             string message = motor.RecoveryLeft > 0 ? $"Recovering  {motor.RecoveryLeft:0.0}" :
                 motor.Current == PigeonMotor.Mode.Perch ? "Space   Take off" : bird.PerchInReach ? "E   Perch" : null;
+            Prompt(message, 230, width, Screen.height / scale);
+        }
+
+        // Only this player has the list. Nothing in the plaza shows whose errand it is.
+        void Errands(PlazaAvatar avatar, float width, float height)
+        {
+            if (avatar.ToDo == 0)
+                return;
+            bool done = (avatar.Done & PlazaAvatar.Tasks.Street) != 0;
+            Fill(20, 72, 322, 70, Shade);
+            Text(35, 76, 300, 28, $"Your errands     {(done ? 1 : 0)} / 1", 15, Gold, true);
+            Text(35, 104, 300, 30, (done ? "Done   " : "To do   ") + "Leave and come back", 16, Cream);
+
+            var trip = avatar.Outing;
+            string message = trip.Stage switch
+            {
+                PlazaAvatar.Stage.Leaving => "Leaving the plaza",
+                PlazaAvatar.Stage.Away => avatar.Left > 0 ? $"Back in  {Mathf.CeilToInt(avatar.Left)}" : "Waiting for a quiet street",
+                PlazaAvatar.Stage.Returning => trip.Note == PlazaAvatar.Note.Watched ? "Somebody was watching" :
+                    trip.Note == PlazaAvatar.Note.Blocked ? "The street was blocked" : "Coming back",
+                _ when !avatar.Shown || PlazaCrowd.StreetAt(avatar.Shown.position) < 0 => null,
+                _ when avatar.Left > 0 => $"Leave again in  {Mathf.CeilToInt(avatar.Left)}",
+                _ when trip.Note == PlazaAvatar.Note.Blocked => "E   Leave from the middle of the street",
+                _ => "E   Leave by this street"
+            };
+            Prompt(message, 380, width, height);
+        }
+
+        void Prompt(string message, float size, float width, float height)
+        {
             if (message == null) return;
-            float y = Screen.height / scale - 74;
-            Fill(width / 2 - 115, y, 230, 46, Shade);
-            Text(width / 2 - 115, y, 230, 46, message, 19, Cream, true, TextAnchor.MiddleCenter);
+            float x = (width - size) / 2, y = height - 74;
+            Fill(x, y, size, 46, Shade);
+            Text(x, y, size, 46, message, 19, Cream, true, TextAnchor.MiddleCenter);
         }
 
         void Text(float x, float y, float w, float h, string copy, int size, Color tint, bool bold = false,

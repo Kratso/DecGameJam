@@ -208,6 +208,74 @@ namespace HumanosVsPalomas.PlayTests
             Assert.IsTrue(game.Player);
         }
 
+        [UnityTest, Timeout(120000)]
+        public IEnumerator AHumanLeavesByAStreetAndComesBackAsSomebodyNew()
+        {
+            var session = game.Session;
+            Assert.IsTrue(session.Crowd.Running, "solo crowd");
+            var transport = session.gameObject.AddComponent<UnityTransport>();
+            transport.SetConnectionData("127.0.0.1", 0);
+            session.StartSession(true, transport);
+            yield return null;
+            Assert.IsFalse(session.Crowd.Running);
+            Assert.AreEqual(0, session.Crowd.People.Count, "empty plaza behind the lobby");
+
+            // The one player stands in the south street, so nobody is left to watch the exits.
+            var avatar = Object.Instantiate(session.Human, new Vector3(0, 0, -31.5f), Quaternion.identity);
+            avatar.NetworkObject.CheckObjectVisibility = id => id == NetworkManager.ServerClientId;
+            avatar.NetworkObject.SpawnWithOwnership(NetworkManager.ServerClientId, true);
+            session.Street.OpenRound(session.Crowd, new List<PlazaAvatar> { avatar });
+            int people = session.Street.Count;
+            Assert.That(people, Is.InRange(25, 35), "20 + 4 + up to 10 neighbours and the player");
+            var ids = new HashSet<byte>();
+            foreach (var (body, _) in session.Street.Bodies())
+                Assert.IsTrue(body.Id != 0 && ids.Add(body.Id));
+            yield return new WaitForSeconds(.3f);
+            Assert.IsTrue(avatar.Shown && avatar.CanLeave);
+            foreach (var part in avatar.GetComponentsInChildren<Renderer>())
+                Assert.IsFalse(part.enabled);
+            byte before = IdOf(avatar);
+
+            avatar.ActRpc(PlazaAvatar.Action.Street, default);
+            Assert.AreEqual(PlazaAvatar.Stage.Leaving, avatar.Outing.Stage);
+            Assert.IsFalse(avatar.GetComponent<HumanMotor>().enabled);
+            yield return Until(() => avatar.Away, 30);
+            Assert.IsFalse(avatar.Shown);
+            Assert.AreEqual(PlazaAvatar.Tasks.None, avatar.Done, "no credit for leaving alone");
+            yield return new WaitForSeconds(.2f);
+            foreach (var (body, _) in session.Street.Bodies())
+                Assert.AreNotEqual(before, body.Id);
+
+            yield return Until(() => avatar.Outing.Stage == PlazaAvatar.Stage.None, 60);
+            Assert.AreEqual(PlazaAvatar.Tasks.Street, avatar.Done);
+            Assert.IsTrue(avatar.GetComponent<HumanMotor>().enabled && avatar.GetComponent<CharacterController>().enabled);
+            Assert.IsTrue(PlazaCrowd.Inside(avatar.transform.position));
+            Assert.AreNotEqual(before, IdOf(avatar));
+            Assert.IsFalse(avatar.CanLeave);
+
+            session.Leave();
+            yield return WaitForStop();
+            Assert.AreEqual(0, session.Street.Count);
+            Assert.IsTrue(session.Crowd.Running, "solo crowd again");
+        }
+
+        byte IdOf(PlazaAvatar avatar)
+        {
+            foreach (var (body, shown) in game.Session.Street.Bodies())
+                if (shown == avatar.Shown)
+                    return body.Id;
+            Assert.Fail("The player is not in the street");
+            return 0;
+        }
+
+        static IEnumerator Until(System.Func<bool> ready, float seconds)
+        {
+            float end = Time.realtimeSinceStartup + seconds;
+            while (!ready() && Time.realtimeSinceStartup < end)
+                yield return null;
+            Assert.IsTrue(ready());
+        }
+
         IEnumerator WaitForStop()
         {
             float until = Time.realtimeSinceStartup + 6;

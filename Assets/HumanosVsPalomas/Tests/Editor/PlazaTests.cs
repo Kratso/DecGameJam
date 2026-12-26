@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.IO;
 using NUnit.Framework;
+using Unity.Collections;
 using Unity.Netcode;
 using Unity.Netcode.Components;
 using UnityEditor;
@@ -42,6 +43,81 @@ namespace HumanosVsPalomas.Tests
             Assert.IsFalse(PlazaAvatar.ValidInput(default, float.NaN, default));
             Assert.IsFalse(PlazaAvatar.ValidInput(default, 0, Vector3.positiveInfinity));
             Assert.IsFalse(PlazaAvatar.ValidInput(default, 0, Vector3.right * 201));
+        }
+
+        [Test]
+        public void PublicRecordsRoundTripInTheirFixedSize()
+        {
+            var body = new PublicBody
+            {
+                Id = 201, Generation = 3, Look = 11, Gesture = 2, Gestures = 255, Clip = -123456789, ClipTime = .5f,
+                Hold = PublicBody.Pose.Carrying | PublicBody.Pose.Waiting, Position = new Vector3(-53.2f, 0, 38.2f), Yaw = 271
+            };
+            using var writer = new FastBufferWriter(64, Allocator.Temp);
+            body.WriteMove(writer);
+            Assert.AreEqual(PublicBody.MoveBytes, writer.Length);
+            body.WriteFull(writer);
+            Assert.AreEqual(PublicBody.MoveBytes + PublicBody.FullBytes, writer.Length);
+            // The largest street, with three full records, must fit in one unfragmented packet.
+            Assert.Less(9 + 3 * PublicBody.FullBytes + 85 * PublicBody.MoveBytes, 1000);
+
+            using var reader = new FastBufferReader(writer, Allocator.Temp);
+            var move = new PublicBody();
+            move.ReadMove(reader);
+            var full = new PublicBody();
+            full.ReadFull(reader);
+            Assert.AreEqual((body.Id, body.Generation), (move.Id, move.Generation));
+            Assert.Less(Vector3.Distance(body.Position, move.Position), .002f);
+            Assert.AreEqual(body.Yaw, move.Yaw, .01f);
+            Assert.AreEqual((body.Look, body.Hold, body.Gesture, body.Gestures, body.Clip),
+                (full.Look, full.Hold, full.Gesture, full.Gestures, full.Clip));
+            Assert.AreEqual(.5f, full.ClipTime, .01f);
+        }
+
+        [Test]
+        public void PublicIdsAreShuffledAndNeverReturnUnderTheSameGeneration()
+        {
+            var ids = new BodyIds(new System.Random(40));
+            var seen = new HashSet<(byte, byte)>();
+            var order = new List<byte>();
+            for (int i = 0; i < 255 * 3; ++i)
+            {
+                var (id, generation) = ids.Take();
+                Assert.IsTrue(id != 0 && generation != 0 && seen.Add((id, generation)));
+                order.Add(id);
+                ids.Return(id);
+            }
+            Assert.AreEqual(255, new HashSet<byte>(order).Count);
+            CollectionAssert.AreNotEqual(new byte[] { 1, 2, 3, 4, 5, 6 }, order.GetRange(0, 6));
+        }
+
+        [Test]
+        public void AGuestIgnoresOldRoundsAndOvertakenPackets()
+        {
+            var view = new StreetView();
+            Assert.IsTrue(view.Start(2, 100, 0));
+            Assert.IsFalse(view.Start(2, 101, 0), "the same round twice");
+            Assert.IsFalse(view.Start(1, 200, 0), "an older round");
+            Assert.IsTrue(view.Advance(101, 0));
+            Assert.IsFalse(view.Advance(101, 0));
+            Assert.IsFalse(view.Advance(100, 0));
+            view.Clear();
+            Assert.IsFalse(view.Open);
+            Assert.IsFalse(view.Start(2, 300, 0), "a late baseline must not reopen the round");
+            Assert.IsTrue(view.Start(3, 300, 0));
+            view.Forget();
+            Assert.IsTrue(view.Start(1, 5, 0), "a new host counts from one");
+        }
+
+        [Test]
+        public void StreetOpeningsAreOnlyAtTheFourEdges()
+        {
+            Assert.AreEqual(0, PlazaCrowd.StreetAt(new Vector3(3, 0, 32)));
+            Assert.AreEqual(1, PlazaCrowd.StreetAt(new Vector3(0, 0, -31.5f)));
+            Assert.AreEqual(2, PlazaCrowd.StreetAt(new Vector3(-47, 0, -6)));
+            Assert.AreEqual(3, PlazaCrowd.StreetAt(new Vector3(47, 0, 0)));
+            Assert.AreEqual(-1, PlazaCrowd.StreetAt(Vector3.zero));
+            Assert.AreEqual(-1, PlazaCrowd.StreetAt(new Vector3(20, 0, 33)));
         }
 
         [Test]

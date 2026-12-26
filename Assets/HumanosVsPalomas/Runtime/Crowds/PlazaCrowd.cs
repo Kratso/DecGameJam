@@ -4,7 +4,10 @@ using UnityEngine.SceneManagement;
 
 namespace HumanosVsPalomas
 {
-    /// <summary>One local simulation per loaded plaza. All the actors belong to that scene.</summary>
+    /// <summary>
+    /// One simulation per loaded plaza. It runs alone in solo play and on the host online.
+    /// Guests keep it closed and show the host's crowd through PlazaStreet.
+    /// </summary>
     [DisallowMultipleComponent]
     public sealed class PlazaCrowd : MonoBehaviour
     {
@@ -13,15 +16,23 @@ namespace HumanosVsPalomas
         internal ErrandLine[] Lines { get; private set; }
         internal PlazaPaths Paths { get; private set; }
         internal int Target { get; private set; }
+        internal bool Running { get; private set; }
+        internal IReadOnlyList<GameObject> Cast => settings.neighbours;
 
+        // Seconds without a hidden street before the host uses the one farthest from any player.
+        const float Patience = 5;
         readonly List<Vector3> doors = new();
+        readonly List<int> sides = new();
         readonly List<GameObject> bag = new();
         CrowdSettings settings;
         System.Random random;
         CharacterController[] controls;
         Camera view;
-        int minimum, serial;
-        float reroll, arrival, refresh;
+        // Online, distance from a point to the nearest other player with a clear line to it, or infinity.
+        System.Func<Vector3, PlazaAvatar, float> watchers;
+        int minimum, serial, guided;
+        float reroll, arrival, refresh, starved;
+        bool ready;
         Transform group;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
@@ -52,20 +63,10 @@ namespace HumanosVsPalomas
         void Populate(MarketLayout layout, CrowdSettings preset)
         {
             settings = preset;
-            random = settings.seed == 0 ? new System.Random() : new System.Random(settings.seed + gameObject.scene.buildIndex);
-            minimum = settings.fixedPopulation > 0 ? settings.fixedPopulation : 20 + 4 * settings.startingHumans;
-            Roll();
             view = Camera.main;
             group = new GameObject("Neighbours").transform;
             group.SetParent(transform, false);
-
-            Lines = new[]
-            {
-                new ErrandLine(Errand.Paper, layout.Newsstand, 4),
-                new ErrandLine(Errand.Post, layout.Mailbox, 3),
-                new ErrandLine(Errand.Bench, layout.Bench, 2),
-                new ErrandLine(Errand.Window, layout.ShopWindow, 3)
-            };
+            Lines = BuildLines(layout);
             Physics.SyncTransforms();
             Paths = new PlazaPaths(layout, Lines);
             foreach (var line in Lines)
@@ -81,6 +82,37 @@ namespace HumanosVsPalomas
             AddDoors(Vector3.back, 35);
             AddDoors(Vector3.left, 50);
             AddDoors(Vector3.right, 50);
+            ready = true;
+            Open();
+        }
+
+        static ErrandLine[] BuildLines(MarketLayout layout) => new[]
+        {
+            new ErrandLine(Errand.Paper, layout.Newsstand, 4),
+            new ErrandLine(Errand.Post, layout.Mailbox, 3),
+            new ErrandLine(Errand.Bench, layout.Bench, 2),
+            new ErrandLine(Errand.Window, layout.ShopWindow, 3)
+        };
+
+        /// <summary>
+        /// Fills the plaza. Solo play uses the preset. The host passes the round's starting humans,
+        /// where they stand and who can see a point.
+        /// </summary>
+        internal void Open(int humans = 0, IEnumerable<Vector3> starts = null, System.Func<Vector3, PlazaAvatar, float> watched = null)
+        {
+            if (!ready)
+                return;
+            Close();
+            random = settings.seed == 0 ? new System.Random() : new System.Random(settings.seed + gameObject.scene.buildIndex);
+            minimum = settings.fixedPopulation > 0 ? settings.fixedPopulation :
+                20 + 4 * (humans > 0 ? humans : settings.startingHumans);
+            watchers = watched;
+            serial = 0;
+            arrival = refresh = starved = 0;
+            if (starts != null)
+                Players.AddRange(starts);
+            Roll();
+            Running = true;
 
             // Start in mid-routine. A shuffled bag gives each of the twelve looks a turn.
             int[] queues = { 4, 3, 2, 2 };
@@ -89,6 +121,57 @@ namespace HumanosVsPalomas
                     Spawn(Lines[i].Slot(j), Lines[i]);
             while (People.Count < Target)
                 Spawn(Spot(2.4f), null);
+        }
+
+        /// <summary>
+        /// Places for the round's humans anywhere in the empty plaza, each facing along a route. No neighbour
+        /// ever stands on the map's own human starts, so beginning there would tell the pigeons who is who.
+        /// </summary>
+        internal List<Pose> Starts(int humans)
+        {
+            var starts = new List<Pose>();
+            if (!ready)
+                return starts;
+            random ??= new System.Random();
+            Players.Clear();
+            var route = new List<Vector3>();
+            while (starts.Count < humans)
+            {
+                var point = Spot(2.4f);
+                var ahead = Vector3.zero;
+                for (int i = 0; i < 8 && ahead.sqrMagnitude < 25; ++i)
+                    if (Paths.Route(point, Spot(1.65f), route))
+                        ahead = route[0] - point;
+                Players.Add(point);
+                starts.Add(new Pose(point, ahead == Vector3.zero ? Quaternion.identity : Quaternion.LookRotation(ahead)));
+            }
+            return starts;
+        }
+
+        /// <summary>Removes everybody. The surveyed paths stay for the next opening.</summary>
+        internal void Close()
+        {
+            Running = false;
+            foreach (var walker in People)
+                if (!walker.Guided)
+                    Discard(walker.Actor);
+            People.Clear();
+            foreach (var line in Lines)
+                line.Clear();
+            Players.Clear();
+            bag.Clear();
+            controls = System.Array.Empty<CharacterController>();
+            watchers = null;
+            guided = 0;
+        }
+
+        // Destroy waits until the end of the frame. Hide the body and its collider at once.
+        static void Discard(GameObject actor)
+        {
+            if (!actor)
+                return;
+            actor.SetActive(false);
+            Destroy(actor);
         }
 
         void Roll()
@@ -106,8 +189,94 @@ namespace HumanosVsPalomas
                 if (!Paths.Clear(point))
                     point = outward * (limit - 1) + tangent * (6 * sign);
                 if (Paths.Clear(point))
+                {
                     doors.Add(point);
+                    sides.Add(Side(point));
+                }
             }
+        }
+
+        static int Side(Vector3 p) => Mathf.Abs(p.z) - 35 > Mathf.Abs(p.x) - 50 ? (p.z > 0 ? 0 : 1) : p.x < 0 ? 2 : 3;
+
+        /// <summary>The street whose opening a pedestrian stands in, or -1. Guests use it for the prompt.</summary>
+        internal static int StreetAt(Vector3 p)
+        {
+            int side = Side(p);
+            float outward = side < 2 ? 35 - Mathf.Abs(p.z) : 50 - Mathf.Abs(p.x);
+            return outward < 5 && Mathf.Abs(side < 2 ? p.x : p.z) < 8 ? side : -1;
+        }
+
+        internal static bool Inside(Vector3 p) => Mathf.Abs(p.x) < 46 && Mathf.Abs(p.z) < 31;
+
+        /// <summary>Walks a player's body out by the street it stands in, exactly as a neighbour leaves.</summary>
+        internal Walker LeadOut(GameObject actor, int look, Vector3 at)
+        {
+            int side = StreetAt(at);
+            var route = new List<Vector3>();
+            for (int i = 0, first = Pick(doors.Count); i < doors.Count; ++i)
+            {
+                int door = (first + i) % doors.Count;
+                if (sides[door] == side && Paths.Route(at, doors[door], route))
+                    return Guide(actor, look, at, doors[door], Errand.Leave);
+            }
+            return null;
+        }
+
+        /// <summary>Brings a player's body back by another street. Null while every other street is in view.</summary>
+        internal Walker LeadIn(GameObject actor, int look, int from, bool anywhere)
+        {
+            int door = FreeDoor(anywhere, from);
+            if (door < 0)
+                return null;
+            actor.transform.SetPositionAndRotation(doors[door], Quaternion.LookRotation(-doors[door]));
+            actor.SetActive(true);
+            return Guide(actor, look, doors[door], Spot(1.65f), Errand.Stroll);
+        }
+
+        /// <summary>Turns a player's body round when somebody would see it disappear.</summary>
+        internal void TurnBack(Walker walker) => walker.Head(Spot(1.65f), Errand.Stroll);
+
+        Walker Guide(GameObject actor, int look, Vector3 at, Vector3 goal, Errand errand)
+        {
+            at.y = 0;
+            var walker = new Walker(this, actor, at, false, true) { Look = look };
+            ++guided;
+            People.Add(walker);
+            walker.Head(goal, errand);
+            return walker;
+        }
+
+        /// <summary>Hands the body back to its player.</summary>
+        internal void Release(Walker walker)
+        {
+            if (!People.Remove(walker))
+                return;
+            --guided;
+            walker.Release();
+        }
+
+        /// <summary>Whether a player can see somebody at this point. A player on their way out does not count.</summary>
+        internal bool Seen(Vector3 point, PlazaAvatar self = null) =>
+            watchers != null ? !float.IsPositiveInfinity(watchers(point, self)) : InSight(point);
+
+        int FreeDoor(bool anywhere, int except = -1)
+        {
+            int first = Pick(doors.Count), best = -1;
+            float distance = 0;
+            for (int i = 0; i < doors.Count; ++i)
+            {
+                int k = (first + i) % doors.Count;
+                if (sides[k] == except || !Empty(doors[k], 1.65f))
+                    continue;
+                if (!Seen(doors[k]))
+                    return k;
+                if (anywhere && watchers != null && watchers(doors[k], null) > distance)
+                {
+                    distance = watchers(doors[k], null);
+                    best = k;
+                }
+            }
+            return best;
         }
 
         internal Vector3 Spot(float clearance)
@@ -150,10 +319,11 @@ namespace HumanosVsPalomas
                 bag.AddRange(settings.neighbours);
             int i = Pick(bag.Count);
             var prefab = bag[i];
+            int look = System.Array.IndexOf(settings.neighbours, prefab);
             bag.RemoveAt(i);
             var actor = Instantiate(prefab, point + Vector3.up * PlazaPaths.Height(point), Quaternion.identity, group);
             actor.name = $"{prefab.name} {++serial:00}";
-            var person = new Walker(this, actor, point, !entering && People.Count % 3 == 0);
+            var person = new Walker(this, actor, point, !entering && People.Count % 3 == 0) { Look = look };
             People.Add(person);
             person.Begin(line, entering);
         }
@@ -187,26 +357,26 @@ namespace HumanosVsPalomas
 
         bool EnterStreet()
         {
-            int first = Pick(doors.Count);
-            for (int i = 0; i < doors.Count; ++i)
+            int free = FreeDoor(starved > Patience);
+            if (free < 0)
+                return false;
+            starved = 0;
+            var door = doors[free];
+            Spawn(door, null, true);
+            // Occasionally arrive together and split up once their plans take them inside.
+            if (Neighbours < Target && Chance(.32f))
             {
-                var door = doors[(first + i) % doors.Count];
-                if (!Empty(door, 1.65f) || InSight(door))
-                    continue;
-                Spawn(door, null, true);
-                // Occasionally arrive together and split up once their plans take them inside.
-                if (People.Count < Target && Chance(.32f))
-                {
-                    var lane = Mathf.Abs(door.x) > Mathf.Abs(door.z)
-                        ? Vector3.forward * Mathf.Sign(door.z) : Vector3.right * Mathf.Sign(door.x);
-                    var beside = door - lane * 1.75f;
-                    if (Paths.Clear(beside) && Empty(beside, 1.5f) && !InSight(beside))
-                        Spawn(beside, null, true);
-                }
-                return true;
+                var lane = Mathf.Abs(door.x) > Mathf.Abs(door.z)
+                    ? Vector3.forward * Mathf.Sign(door.z) : Vector3.right * Mathf.Sign(door.x);
+                var beside = door - lane * 1.75f;
+                if (Paths.Clear(beside) && Empty(beside, 1.5f) && !Seen(beside))
+                    Spawn(beside, null, true);
             }
-            return false;
+            return true;
         }
+
+        // Players on their way out or in are walkers too, but never fill a neighbour's place.
+        int Neighbours => People.Count - guided;
 
         void LateUpdate()
         {
@@ -218,7 +388,7 @@ namespace HumanosVsPalomas
         void Update()
         {
             float dt = Time.deltaTime;
-            if (dt <= 0)
+            if (dt <= 0 || !Running)
                 return;
 
             if ((refresh -= dt) <= 0)
@@ -237,18 +407,20 @@ namespace HumanosVsPalomas
 
             if ((reroll -= dt) <= 0)
                 Roll();
-            if ((arrival -= dt) <= 0 && People.Count < Target && EnterStreet())
+            starved = Neighbours < Target ? starved + dt : 0;
+            if ((arrival -= dt) <= 0 && Neighbours < Target && EnterStreet())
                 arrival = Between(.7f, 1.8f);
 
             for (int i = People.Count - 1; i >= 0; --i)
             {
                 var walker = People[i];
                 walker.Tick(dt);
-                if (!walker.AtExit)
+                // PlazaAvatar decides what happens to a player at the end of the street.
+                if (!walker.AtExit || walker.Guided)
                     continue;
 
                 // If a player follows somebody down the street, let them turn back in view.
-                if (InSight(walker.Position) || (People.Count <= minimum && !EnterStreet()))
+                if (Seen(walker.Position) || (Neighbours <= minimum && !EnterStreet()))
                     walker.Begin(null, true);
                 else
                 {

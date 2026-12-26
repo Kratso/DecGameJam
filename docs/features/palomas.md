@@ -50,6 +50,7 @@ En la primera prueba, muévete con WASD respecto a la cámara y usa el ratón pa
 | Echar una carta | Cruzar la plaza en diagonal al quedar libre el buzón | Pasear bajo el toldo norte y acercarse con otro cliente |
 | Dar de comer a las palomas | Abandonar el banco en cuanto cuenta la tarea | Quedarse sentado aunque el reloj apriete |
 | Mirar el escaparate | Marcharse justo al cumplirse cuatro segundos | Esperar a que se mueva el grupo de al lado |
+| Salir por una calle y volver | Ir directo a una abertura y regresar con la misma ropa | Salir detrás de un grupo y entrar sin prisa |
 
 ### Jugar como paloma
 
@@ -125,7 +126,7 @@ La plaza debe tener tanta gente y tanto movimiento que seguir todas las entradas
 
 **Por qué hace falta tanto tránsito.** Con el rango anterior, de 20 a 28 vecinos para cuatro humanos, entraba alguien cada diez segundos. Una paloma podía recordar a casi todos y descartarlos. Ahora entraría alguien cada dos. En una simulación de ataques al azar sin límite de bajas, si cada paloma recuerda a cuatro recién llegados, gana entre el 0,5 % y el 1,7 % de las rondas según el reparto. Si los recordara a todos, ganaría entre el 15 % y el 97 %. La cifra de cuatro es un supuesto y la simulación ignora los toldos, las esquivas y los cambios de ropa.
 
-**Propuesta · Salir y volver.** El tránsito dificulta seguir a los recién llegados, pero quien entra sigue siendo un vecino seguro si los humanos no pueden salir. Se propone que un humano pueda salir por una abertura y vuelva por otra entre cinco y diez segundos después. Fuera no se le puede atacar, el regreso es automático y debe esperar 45 segundos para repetirlo. Así, entrar en la plaza deja de demostrar nada. Queda por confirmar.
+**Salir y volver.** Es uno de los recados. El humano sale por una abertura y vuelve por otra entre cinco y diez segundos después. Fuera no se le puede atacar, el regreso es automático y debe esperar 45 segundos para repetirlo. Si otro jugador ve la salida, da media vuelta y el recado no cuenta. Así, entrar en la plaza deja de demostrar nada. Confirmado el 26 de diciembre. Los tiempos son valores de partida. [Cómo funciona](mvp-b-shared-crowd.md).
 
 **Qué probar.** Pedir a la paloma que señale a los peatones que ha visto entrar y comprobar cuántos acierta. Si acierta casi siempre, aumentar el tránsito antes que el total. Si pierde a su sospechoso aunque no se esconda, reducirlo. Medir también en Unity el rendimiento y la red con 66 vecinos y 12 jugadores antes de fijar el máximo.
 

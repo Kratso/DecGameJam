@@ -33,10 +33,13 @@ namespace HumanosVsPalomas
                 online.Drive(direction, 0, run);
             else
                 motor.Move(direction, run);
-            if (!Input.GetKeyDown(KeyCode.Space))
-                return;
-            if (online) online.ActRpc(PlazaAvatar.Action.Jump, default);
-            else motor.Jump();
+            if (online)
+            {
+                if (Input.GetKeyDown(KeyCode.E) && online.CanLeave)
+                    online.ActRpc(PlazaAvatar.Action.Street, default);
+            }
+            else if (Input.GetKeyDown(KeyCode.Space))
+                motor.Jump();
         }
     }
 }

@@ -8,8 +8,11 @@ namespace HumanosVsPalomas
 {
     internal sealed class ProximityVoice
     {
-        const string Channel = "hvp.voice.v1";
-        const int Header = sizeof(ulong) + sizeof(ushort);
+        // A guest sends a sequence and speech. The host adds who spoke and from where, for those in earshot.
+        // Neither says which body is theirs.
+        internal const string Channel = "hvp.voice.v2";
+        const int Header = sizeof(ushort), Origin = sizeof(ulong) + 3 * sizeof(short);
+        const float Unit = .01f;
         public const float Range = 18;
         const float ClearRange = 3;
 
@@ -108,7 +111,7 @@ namespace HumanosVsPalomas
 
             expired.Clear();
             foreach (var pair in speakers)
-                if (!pair.Value || !pair.Value.UpdateGain(LocalGain(pair.Key)))
+                if (!pair.Value || !pair.Value.UpdateGain(LocalGain(pair.Key, pair.Value.transform.position)))
                     expired.Add(pair.Key);
             foreach (var id in expired)
                 Silence(id);
@@ -129,7 +132,7 @@ namespace HumanosVsPalomas
         internal void SendFrame(float[] samples)
         {
             if (!available || !manager || !session.InRound ||
-                !session.Avatars.TryGetValue(manager.LocalClientId, out var avatar))
+                !session.Avatars.TryGetValue(manager.LocalClientId, out var avatar) || avatar.Away)
                 return;
             if (encoder == null)
             {
@@ -147,13 +150,23 @@ namespace HumanosVsPalomas
             if (manager.IsServer)
                 Forward(avatar, sequence, encoded, size);
             else
-                Send(NetworkManager.ServerClientId, avatar.NetworkObjectId, sequence, encoded, size);
+                Send(NetworkManager.ServerClientId, null, sequence, encoded, size);
         }
 
-        void Send(ulong to, ulong objectId, ushort seq, byte[] packet, int size)
+        static short Pack(float metres) =>
+            (short)Mathf.Clamp(Mathf.RoundToInt(metres / Unit), short.MinValue, short.MaxValue);
+
+        void Send(ulong to, PlazaAvatar speaker, ushort seq, byte[] packet, int size)
         {
-            using var writer = new FastBufferWriter(Header + size, Allocator.Temp);
-            writer.WriteValueSafe(objectId);
+            using var writer = new FastBufferWriter(Origin + Header + size, Allocator.Temp);
+            if (speaker)
+            {
+                var ear = speaker.Ear;
+                writer.WriteValueSafe(speaker.Player);
+                writer.WriteValueSafe(Pack(ear.x));
+                writer.WriteValueSafe(Pack(ear.y));
+                writer.WriteValueSafe(Pack(ear.z));
+            }
             writer.WriteValueSafe(seq);
             writer.WriteBytesSafe(packet, size);
             manager.CustomMessagingManager.SendNamedMessage(Channel, to, writer, NetworkDelivery.Unreliable);
@@ -161,19 +174,30 @@ namespace HumanosVsPalomas
 
         void Receive(ulong sender, FastBufferReader reader)
         {
-            int size = reader.Length - reader.Position - Header;
+            int size = reader.Length - reader.Position - Header - (manager.IsServer ? 0 : Origin);
             if (!available || !session.InRound || size < 1 || size > Opus.MaxBytes ||
                 !manager.IsServer && sender != NetworkManager.ServerClientId)
                 return;
-            reader.ReadValueSafe(out ulong objectId);
+            // The connection says who a guest is. Its message cannot.
+            ulong owner = sender;
+            var ear = Vector3.zero;
+            PlazaAvatar avatar = null;
+            if (manager.IsServer)
+            {
+                if (!session.Avatars.TryGetValue(sender, out avatar) || avatar.IsOwner || avatar.Away)
+                    return;
+            }
+            else
+            {
+                reader.ReadValueSafe(out owner);
+                reader.ReadValueSafe(out short x);
+                reader.ReadValueSafe(out short y);
+                reader.ReadValueSafe(out short z);
+                ear = new Vector3(x, y, z) * Unit;
+                if (owner == manager.LocalClientId)
+                    return;
+            }
             reader.ReadValueSafe(out ushort seq);
-            if (!manager.SpawnManager.SpawnedObjects.TryGetValue(objectId, out var obj) ||
-                !session.Avatars.TryGetValue(obj.OwnerClientId, out var avatar) ||
-                avatar.NetworkObjectId != objectId || avatar.IsOwner)
-                return;
-            ulong owner = avatar.OwnerClientId;
-            if (manager.IsServer && sender != owner)
-                return;
             if (!budgets.TryGetValue(owner, out var budget))
                 budgets.Add(owner, budget = new Budget());
             if (!budget.Accept(Time.unscaledTimeAsDouble))
@@ -184,41 +208,40 @@ namespace HumanosVsPalomas
             if (manager.IsServer)
                 Forward(avatar, seq, received, size);
             else
-                Listen(avatar, seq, received, size);
+                Listen(owner, ear, seq, received, size);
         }
 
         void Forward(PlazaAvatar speaker, ushort seq, byte[] packet, int size)
         {
             foreach (var pair in session.Avatars)
             {
-                if (pair.Key == speaker.OwnerClientId ||
-                    Gain(speaker.transform.position, pair.Value.transform.position) <= 0)
+                if (pair.Key == speaker.Player || pair.Value.Away || Gain(speaker.Ear, pair.Value.Ear) <= 0)
                     continue;
                 if (pair.Key == NetworkManager.ServerClientId)
-                    Listen(speaker, seq, packet, size);
+                    Listen(speaker.Player, speaker.Ear, seq, packet, size);
                 else
-                    Send(pair.Key, speaker.NetworkObjectId, seq, packet, size);
+                    Send(pair.Key, speaker, seq, packet, size);
             }
         }
 
-        void Listen(PlazaAvatar avatar, ushort seq, byte[] packet, int size)
+        void Listen(ulong id, Vector3 ear, ushort seq, byte[] packet, int size)
         {
-            ulong id = avatar.OwnerClientId;
-            float volume = LocalGain(id);
+            float volume = LocalGain(id, ear);
             if (volume <= 0)
                 return;
             if (!speakers.TryGetValue(id, out var speaker))
-                speakers.Add(id, speaker = VoiceSpeaker.Create(avatar));
+                speakers.Add(id, speaker = VoiceSpeaker.Create());
+            speaker.transform.position = ear;
             try { speaker.Offer(seq, packet, size, volume); }
             catch (InvalidOperationException) { Disable(); }
         }
 
-        float LocalGain(ulong id)
+        float LocalGain(ulong id, Vector3 ear)
         {
-            if (Muted || IsMuted(id) || !session.Avatars.TryGetValue(id, out var speaker) ||
-                !session.Avatars.TryGetValue(manager.LocalClientId, out var listener))
+            if (Muted || IsMuted(id) || !session.InRound ||
+                !session.Avatars.TryGetValue(manager.LocalClientId, out var listener) || listener.Away)
                 return 0;
-            return Gain(speaker.transform.position, listener.transform.position);
+            return Gain(ear, listener.Ear);
         }
 
         internal static float Gain(Vector3 from, Vector3 to)
@@ -244,8 +267,10 @@ namespace HumanosVsPalomas
         {
             Silence(id);
             budgets.Remove(id);
-            if (manager && manager.LocalClientId == id)
-                StopTalking();
+            if (!manager || manager.LocalClientId != id)
+                return;
+            StopTalking();
+            ClearSpeakers();
         }
 
         void Disable()

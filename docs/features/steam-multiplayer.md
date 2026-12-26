@@ -141,7 +141,8 @@ The optional UDP forwarder delays each direction by 35–85 ms and drops about
 packets are lost. The harness will retry a failed admission once and report
 the retry count. Reports include RTT, peak UDP payload per guest, role
 agreement, animation, movement, settled position error, voice filtering and
-teardown. Use `--partition` to cut all traffic during a third round with
+teardown. Every player must also show the same pedestrians within 3 cm while
+the host stands still, and one human leaves by a street and returns. Use `--partition` to cut all traffic during a third round with
 active voice. The host should get an empty lobby, guests should return to
 the menu and no voice should remain. This checks play across processes on
 one machine.
