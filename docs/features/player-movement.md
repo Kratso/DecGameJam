@@ -5,14 +5,15 @@ Issue [#26](https://github.com/Kratso/DecGameJam/issues/26)
 ## Try it
 
 Open [ElMercado](../../Assets/HumanosVsPalomas/Scenes/ElMercado.unity) and press Play. Choose a team
-with the buttons or with 1 and 2. Tab or Esc opens the menu again. Each choice replaces your character
-with a new one at that team's next start.
+under **Explore solo** with the buttons or with 1 and 2. Tab or Esc opens the menu again. Each choice
+replaces your character at the next start. In the [Steam playtest](steam-multiplayer.md), the host
+draws the teams and these movement controls apply to the role you receive.
 
 | Human | |
 | --- | --- |
 | WASD | Walk relative to the camera at 1.4 m/s |
 | Shift | Run at 2.85 m/s |
-| Space | Jump on the spot or while moving. The clip lifts the body, not the collider. |
+| Space | Jump on the spot or while moving. The clip lifts the body while the collider stays grounded. |
 | Mouse | Look around without turning the character |
 
 | Paloma | |
@@ -28,8 +29,9 @@ with a new one at that team's next start.
 ## Goal
 
 Let the team feel both sides of [the design](palomas.md) on any map before errands and neighbours
-exist. Running, jumping and all speeds are starting values to tune. Out of scope: errands, neighbours,
-eliminations, marking, zoom, outfit changes, awning turns and multiplayer. Every dive counts as a miss.
+exist. Running, jumping and all speeds are starting values to tune. This phase excludes errands, neighbours,
+eliminations, marking, zoom, outfit changes and awning turns. Every dive counts as a miss.
+[Issue #31](https://github.com/Kratso/DecGameJam/issues/31) builds multiplayer on this phase.
 
 ## How it fits together
 

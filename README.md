@@ -6,14 +6,26 @@ Install the exact Unity Editor version in ProjectSettings/ProjectVersion.txt via
 
 1. Open the repository root with Unity **6000.6.7f1**. Open
    [ElMercado.unity](Assets/HumanosVsPalomas/Scenes/ElMercado.unity) and press Play.
-   The fixed overview shows the first map at 16:9. This is a layout prototype.
-   Pick a team to [move around](docs/features/player-movement.md). Errands, NPCs and multiplayer are still to come.
+   Choose **Explore solo** to [move around](docs/features/player-movement.md)
+   or try the [Steam playtest](docs/features/steam-multiplayer.md) with friends.
+   Errands, combat and NPCs are outside this movement playtest.
 2. Select **El mercado** in the Hierarchy and inspect **Market Layout**.
    Run **Humanos vs Palomas → Check market layout** to check references,
    ground support and clearance. Look for the result in the Console.
 3. In **File → Build Profiles**, select Windows x64, keep ElMercado first
    and enabled, and build to `Builds/`. Launch the player and compare the
    view. Install the Windows build module if needed.
+
+### Play with friends on Windows x64
+
+Start Steam and launch the same build with the same App ID on both PCs. See the
+[local App ID instructions](docs/features/steam-multiplayer.md#start-a-steam-playtest)
+for builds run outside Steam. **Host a lobby**, then **Invite friends** or
+**Copy ID**. The host chooses how many of the 2–12 players will be pigeons and
+clicks **Draw teams**. Open the menu with Tab or Esc.
+
+Hold **V** to talk. Both teams hear you within 18 m. **M** mutes incoming
+voices. Use the menu to mute a single player. Solo play works offline.
 
 ### Develop against the scene
 
@@ -36,11 +48,11 @@ Confirm the Game view has a lit cube and the Console has no errors. For the
 rehearsal build, use a Windows build profile with **Override Global Scene List**
 and only Smoke enabled. Keep the global scene list for El mercado.
 
-Install Python 3 and run the same repository check as GitHub Actions:
+Install Python 3 and run the same repository check as GitHub Actions.
 
     python tools/check_repository.py
 
-This check validates tracked Unity metadata and repository conventions. Run the Unity acceptance checks separately. Use the Editor if your agent's Unity integration is unavailable. Follow the [team rehearsal](docs/rehearsal.md) before the jam.
+This check validates tracked Unity metadata and repository conventions. Run Unity acceptance checks separately. Agents use the [shared queue](docs/workflows/unity-queue.md) for all Unity work. Follow the [team rehearsal](docs/rehearsal.md) before the jam.
 
 ## GitHub setup
 
