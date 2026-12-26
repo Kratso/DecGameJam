@@ -1,0 +1,32 @@
+fileFormatVersion: 2
+guid: 1ca497c0f9f74221ac28c6887ecf02fc
+ModelImporter:
+  serializedVersion: 24200
+  internalIDToNameTable: []
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: NeighbourEnamel
+    second: {fileID: 2100000, guid: 2658273d04e85d198e114d46c929c7d7, type: 2}
+  materials:
+    materialImportMode: 2
+    materialName: 0
+    materialSearch: 1
+    materialLocation: 1
+  animations:
+    clipAnimations: []
+    isReadable: 0
+  meshes:
+    globalScale: 1
+    useFileScale: 1
+    importBlendShapes: 0
+    importCameras: 0
+    importLights: 0
+    bakeAxisConversion: 1
+  tangentSpace:
+    normalImportMode: 0
+    tangentImportMode: 3
+  importAnimation: 0
+  animationType: 0
+  avatarSetup: 0

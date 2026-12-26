@@ -1,0 +1,40 @@
+fileFormatVersion: 2
+guid: 5efc07dfad3c5c76be427799246e9afb
+ModelImporter:
+  serializedVersion: 24200
+  internalIDToNameTable: []
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: NeighbourEnamel
+    second: {fileID: 2100000, guid: 2658273d04e85d198e114d46c929c7d7, type: 2}
+  materials:
+    materialImportMode: 2
+    materialName: 0
+    materialSearch: 1
+    materialLocation: 1
+  animations:
+    motionNodeName:
+    clipAnimations: []
+    isReadable: 0
+  meshes:
+    globalScale: 1
+    useFileScale: 1
+    importBlendShapes: 0
+    importCameras: 0
+    importLights: 0
+  tangentSpace:
+    normalImportMode: 0
+    tangentImportMode: 3
+  importAnimation: 0
+  humanDescription:
+    serializedVersion: 3
+    human: []
+    skeleton: []
+  autoGenerateAvatarMappingIfUnspecified: 1
+  animationType: 3
+  avatarSetup: 1
+  userData:
+  assetBundleName:
+  assetBundleVariant:
