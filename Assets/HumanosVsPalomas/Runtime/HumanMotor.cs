@@ -6,10 +6,6 @@ namespace HumanosVsPalomas
     [DisallowMultipleComponent, RequireComponent(typeof(CharacterController), typeof(Animator))]
     public sealed class HumanMotor : MonoBehaviour
     {
-        // Foot speed of the Walk and Run clips in m/s. Blending by real speed keeps the feet from sliding.
-        const float WalkClipSpeed = 0.93f, RunClipSpeed = 2.85f;
-
-        static readonly int Speed = Animator.StringToHash("Speed");
         static readonly int JumpTrigger = Animator.StringToHash("Jump");
         static readonly int Ground = Animator.StringToHash("Ground");
 
@@ -82,19 +78,9 @@ namespace HumanosVsPalomas
                 transform.rotation = Quaternion.RotateTowards(transform.rotation,
                     Quaternion.LookRotation(direction), turnSpeed * dt);
 
-            // Use the distance actually covered, so walking into a wall settles into Idle.
-            var covered = body.velocity;
-            covered.y = 0;
-            float speed = covered.magnitude;
-            float blend = speed < WalkClipSpeed
-                ? speed / WalkClipSpeed
-                : 1 + Mathf.InverseLerp(WalkClipSpeed, RunClipSpeed, speed);
-            animator.SetFloat(Speed, blend, 0.08f, dt);
+            PedestrianVisual.Stride(animator, body.velocity, dt);
             if (worn)
-                // Neighbours stand on the pavement itself, without the controller's skin.
-                worn.SetPositionAndRotation(new Vector3(transform.position.x,
-                    PlazaPaths.Height(new Vector3(transform.position.x, 0, transform.position.z)),
-                    transform.position.z), transform.rotation);
+                worn.SetPositionAndRotation(PedestrianVisual.Ground(transform.position), transform.rotation);
         }
     }
 }

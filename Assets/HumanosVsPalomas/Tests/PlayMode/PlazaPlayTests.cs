@@ -208,6 +208,114 @@ namespace HumanosVsPalomas.PlayTests
             Assert.IsTrue(game.Player);
         }
 
+        [UnityTest]
+        public IEnumerator TheSameLookRendersOnceForBothShoppersOnHostAndGuest()
+        {
+            var session = game.Session;
+            var transport = session.gameObject.AddComponent<UnityTransport>();
+            transport.SetConnectionData("127.0.0.1", 0);
+            session.StartSession(true, transport);
+            yield return null;
+            var avatar = Object.Instantiate(session.Human, Vector3.zero, Quaternion.identity);
+            avatar.NetworkObject.SpawnWithOwnership(NetworkManager.ServerClientId, true);
+            session.Street.OpenRound(session.Crowd, new List<PlazaAvatar> { avatar });
+            game.PauseControls();
+            var neighbour = session.Crowd.People.Find(w => w.Look == avatar.Look);
+            Assert.NotNull(neighbour, "The starting crowd should include every outfit");
+            var prefab = session.Crowd.Cast[avatar.Look];
+            foreach (var part in avatar.GetComponentsInChildren<Renderer>(true))
+                Assert.IsFalse(part.enabled, "A second mesh or shadow reveals the player");
+
+            var guest = new StreetView();
+            try
+            {
+                guest.Start(1, 0, 0);
+                foreach (var (body, shown) in session.Street.Bodies())
+                {
+                    if (shown != avatar.Shown && shown != neighbour.Actor.transform) continue;
+                    Assert.AreEqual(avatar.Look, body.Look);
+                    CheckLook(prefab, shown);
+                    guest.Show(0, body);
+                }
+                guest.Tick(0, 1f / 30, session.Crowd);
+                Assert.AreEqual(2, guest.Count);
+                foreach (var (body, shown) in guest.Bodies())
+                {
+                    CheckLook(prefab, shown);
+                    var source = session.Street.Find(body.Id, body.Generation);
+                    Assert.Less(Vector3.Distance(source.position, shown.position), .001f);
+                }
+            }
+            finally { guest.Clear(); }
+        }
+
+        static void CheckLook(GameObject prefab, Transform shown)
+        {
+            Assert.AreEqual(2, shown.gameObject.layer);
+            Assert.AreEqual(prefab.transform.localScale, shown.lossyScale);
+            var animator = shown.GetComponent<Animator>();
+            var original = prefab.GetComponent<Animator>();
+            Assert.IsFalse(animator.applyRootMotion);
+            Assert.AreSame(original.avatar, animator.avatar);
+            Assert.AreSame(original.runtimeAnimatorController, animator.runtimeAnimatorController);
+            Assert.IsTrue(animator.GetBoneTransform(HumanBodyBones.LeftHand));
+            Assert.IsTrue(animator.GetBoneTransform(HumanBodyBones.RightHand));
+            var skin = shown.GetComponentInChildren<SkinnedMeshRenderer>();
+            var model = prefab.GetComponentInChildren<SkinnedMeshRenderer>();
+            Assert.AreEqual(1, shown.GetComponentsInChildren<Renderer>().Length);
+            Assert.IsTrue(skin.enabled);
+            Assert.AreSame(model.sharedMesh, skin.sharedMesh);
+            Assert.AreSame(model.sharedMaterial, skin.sharedMaterial);
+            Assert.AreEqual(model.shadowCastingMode, skin.shadowCastingMode);
+            Assert.AreEqual(model.receiveShadows, skin.receiveShadows);
+        }
+
+        [UnityTest]
+        public IEnumerator TheFeetStopAtAWallEvenWithRunHeld()
+        {
+            var session = game.Session;
+            var transport = session.gameObject.AddComponent<UnityTransport>();
+            transport.SetConnectionData("127.0.0.1", 0);
+            session.StartSession(true, transport);
+            yield return null;
+            var start = new Vector3(-11, 0, 0);
+            var avatar = Object.Instantiate(session.Human, start, Quaternion.identity);
+            avatar.NetworkObject.SpawnWithOwnership(NetworkManager.ServerClientId, true);
+            game.PauseControls();
+            // Use an empty aisle to avoid a passer-by changing the stopping distance.
+            avatar.Dress(session.Crowd, 0, session.transform);
+            var animator = avatar.Body.GetComponent<Animator>();
+            var wall = new GameObject("Test wall").AddComponent<BoxCollider>();
+            wall.transform.position = start + new Vector3(0, 1, 2.5f);
+            wall.size = new Vector3(3, 2, .2f);
+            Physics.SyncTransforms();
+            float previous = Time.captureDeltaTime;
+            try
+            {
+                foreach (int rate in new[] { 24, 120 })
+                {
+                    Time.captureDeltaTime = 1f / rate;
+                    Place(avatar, start);
+                    avatar.Drive(Vector3.forward, 0, true);
+                    for (int frame = 0; frame < rate / 2; ++frame)
+                        yield return null;
+                    Assert.Greater(animator.GetFloat("Speed"), 1.8f, $"running at {rate} fps");
+                    for (int frame = 0; frame < rate; ++frame)
+                        yield return null;
+                    Assert.That(avatar.Body.transform.position.z, Is.InRange(2f, 2.25f));
+                    Assert.Less(animator.GetFloat("Speed"), .02f, $"against wall at {rate} fps");
+                    avatar.StopInput();
+                }
+            }
+            finally
+            {
+                Time.captureDeltaTime = previous;
+                Object.Destroy(wall.gameObject);
+                Object.Destroy(avatar.Body);
+                avatar.Undress();
+            }
+        }
+
         [UnityTest, Timeout(120000)]
         public IEnumerator AHumanLeavesByAStreetAndComesBackAsSomebodyNew()
         {
@@ -331,6 +439,8 @@ namespace HumanosVsPalomas.PlayTests
                 Interrupt(avatar);
                 yield return Until(() => avatar.AtStop.Step == PlazaAvatar.Step.None, 5);
                 Assert.IsTrue(avatar.Carrying, "the paper stays in the hand");
+                Assert.AreEqual(AnimatorCullingMode.AlwaysAnimate, avatar.Body.GetComponent<Animator>().cullingMode);
+                Assert.IsTrue(avatar.Body.transform.Find("FoldedPaper(Clone)").gameObject.activeInHierarchy);
                 Assert.AreEqual(PlazaAvatar.Tasks.Paper, avatar.Done);
 
                 Place(avatar, new Vector3(-11, 0, 0));
@@ -341,6 +451,8 @@ namespace HumanosVsPalomas.PlayTests
                 Assert.AreEqual(PlazaAvatar.Step.Reading, avatar.AtStop.Step);
                 yield return Until(() => avatar.AtStop.Step == PlazaAvatar.Step.None, 15);
                 Assert.IsFalse(avatar.Carrying);
+                Assert.AreEqual(AnimatorCullingMode.CullUpdateTransforms, avatar.Body.GetComponent<Animator>().cullingMode);
+                Assert.IsFalse(avatar.Body.transform.Find("FoldedPaper(Clone)").gameObject.activeInHierarchy);
 
                 // A second paper looks the same and changes nothing. This time the body steps aside by itself.
                 yield return JoinLine(avatar, line);

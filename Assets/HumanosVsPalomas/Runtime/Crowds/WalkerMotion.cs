@@ -7,7 +7,6 @@ namespace HumanosVsPalomas
     {
         const float Space = .68f;
         const float Acceleration = 9;
-        static readonly int Speed = Animator.StringToHash("Speed");
         static readonly float[] Turns = { 0, 25, -25, 50, -50, 80, -80, 110, -110 };
         readonly List<Vector3> path = new(12);
         readonly List<Walker> nearby = new(8);
@@ -35,20 +34,12 @@ namespace HumanosVsPalomas
             return Quaternion.Angle(t.rotation, target) < 1;
         }
 
-        // Same walk and run clip speeds as the player. A hold in traffic settles back to idle.
-        internal static void Stride(Animator animator, float actual, float dt)
-        {
-            float blend = actual < .93f ? actual / .93f : 1 + Mathf.InverseLerp(.93f, 2.85f, actual);
-            animator.SetFloat(Speed, blend, .08f, dt);
-        }
-
         void Animate(Vector3 start, float dt)
         {
             velocity = (Position - start) / dt;
-            float actual = velocity.magnitude;
-            Stride(animator, actual, dt);
-            if (actual > 0)
-                Actor.transform.position = Position + Vector3.up * PlazaPaths.Height(Position);
+            PedestrianVisual.Stride(animator, velocity, dt);
+            if (velocity.sqrMagnitude > 0)
+                Actor.transform.position = PedestrianVisual.Ground(Position);
         }
 
         bool Occupied(Vector3 point)
