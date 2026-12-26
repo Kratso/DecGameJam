@@ -273,8 +273,7 @@ namespace HumanosVsPalomas
                 refusal = PlazaAvatar.Refusal.LineFull;
                 return null;
             }
-            var place = line.Slot(line.Count);
-            var way = place - at;
+            var way = line.Tail - at;
             if (!line.Behind(at) || way.sqrMagnitude > Reach * Reach)
             {
                 refusal = line.Count == 0 ? PlazaAvatar.Refusal.GoToCounter : PlazaAvatar.Refusal.GoToBack;

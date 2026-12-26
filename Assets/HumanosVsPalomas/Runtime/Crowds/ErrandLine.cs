@@ -41,12 +41,28 @@ namespace HumanosVsPalomas
 
         public Vector3 Exit(int side) => Front + Side * (side * 1.64f) - Face * .24f;
 
-        /// <summary>Metres to the nearest place anybody can stand in this line, counting the service place.</summary>
+        /// <summary>Metres to the lane, from the counter to where the neighbours join.</summary>
         public float Distance(Vector3 point)
         {
-            var back = Slot(capacity - 1) - Slot(0);
+            var back = Entrance - Slot(0);
             float t = Mathf.Clamp01(Vector3.Dot(point - Slot(0), back) / back.sqrMagnitude);
             return Vector3.Distance(point, Slot(0) + back * t);
+        }
+
+        /// <summary>
+        /// Where the next customer joins. A neighbour has its place from the moment it reaches the entrance, so
+        /// this can be well behind the free slot. Standing in that gap would stop the neighbour on its way up.
+        /// </summary>
+        public Vector3 Tail
+        {
+            get
+            {
+                var place = Slot(Count);
+                if (Count == 0)
+                    return place;
+                float late = Gap - Vector3.Dot(customers[Count - 1].Position - place, Face);
+                return late > 0 ? place - Face * late : place;
+            }
         }
 
         /// <summary>Whether the last customer is physically ahead of this point.</summary>

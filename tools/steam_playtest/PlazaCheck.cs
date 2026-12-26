@@ -450,11 +450,11 @@ namespace HumanosVsPalomas
                     if (Host && session.Avatars[buyer] is var seat && seat.AtStop.Step == PlazaAvatar.Step.None &&
                         !File.Exists(FileFor(part, 0)) && !File.Exists(FileFor("joined-" + part, 0)) &&
                         line.Count > 0 && line.HasRoom(false) &&
-                        Vector3.Distance(seat.transform.position, line.Slot(line.Count)) > 1)
+                        Vector3.Distance(seat.transform.position, line.Tail) > .8f)
                     {
                         var controller = seat.GetComponent<CharacterController>();
                         controller.enabled = false;
-                        seat.transform.position = line.Slot(line.Count);
+                        seat.transform.position = line.Tail;
                         controller.enabled = true;
                     }
                     if (me)

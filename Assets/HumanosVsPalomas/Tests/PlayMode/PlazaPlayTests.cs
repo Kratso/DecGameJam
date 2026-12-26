@@ -239,7 +239,17 @@ namespace HumanosVsPalomas.PlayTests
             avatar.ActRpc(PlazaAvatar.Action.Interact, default);
             Assert.AreEqual(PlazaAvatar.Stage.Leaving, avatar.Outing.Stage);
             Assert.IsFalse(avatar.GetComponent<HumanMotor>().enabled);
-            yield return Until(() => avatar.Away, 30);
+            var trail = new System.Text.StringBuilder();
+            for (int i = 0; i < 30 && !avatar.Away; ++i)
+            {
+                float near = float.PositiveInfinity;
+                foreach (var walker in session.Crowd.People)
+                    if (walker.Actor != avatar.Body)
+                        near = Mathf.Min(near, Vector3.Distance(walker.Position, avatar.Body.transform.position));
+                trail.Append($"\n{i} {avatar.Outing.Stage} {avatar.Outing.Note} {avatar.Body.transform.position} next {near:F2} fps {1 / Time.smoothDeltaTime:F0}");
+                yield return new WaitForSecondsRealtime(1);
+            }
+            Assert.IsTrue(avatar.Away, trail.ToString());
             Assert.IsFalse(avatar.Shown);
             Assert.AreEqual(PlazaAvatar.Tasks.None, avatar.Done, "no credit for leaving alone");
             yield return new WaitForSeconds(.2f);
@@ -291,6 +301,13 @@ namespace HumanosVsPalomas.PlayTests
                 yield return null;
                 Assert.AreEqual(PlazaAvatar.Refusal.GoToBack, avatar.AtStop.Refusal);
                 Assert.IsTrue(avatar.GetComponent<HumanMotor>().enabled);
+
+                // Somebody who only stands in the lane cannot stop the line for good.
+                yield return Until(() => line.Count > 1, 30);
+                var blockedOut = line.At(1);
+                Place(avatar, line.Slot(0) - line.Face * .1f);
+                yield return Until(() => blockedOut.Line == null, 30);
+                Place(avatar, new Vector3(0, 0, 0));
 
                 // Give up the place before the paper changes hands.
                 yield return JoinLine(avatar, line);
@@ -356,12 +373,15 @@ namespace HumanosVsPalomas.PlayTests
             {
                 if (line.Count > 0 && line.HasRoom(false))
                 {
-                    Place(avatar, line.Slot(line.Count));
+                    Place(avatar, line.Tail);
                     avatar.ActRpc(PlazaAvatar.Action.Interact, default);
                 }
                 yield return null;
             }
-            Assert.AreEqual(PlazaAvatar.Step.InLine, avatar.AtStop.Step);
+            string people = "";
+            for (int i = 0; i < line.Count; ++i)
+                people += $" {line.At(i).State} {line.At(i).Position}";
+            Assert.AreEqual(PlazaAvatar.Step.InLine, avatar.AtStop.Step, $"{avatar.AtStop.Refusal}, line{people}");
         }
 
         // Let go of the keys, then press one.

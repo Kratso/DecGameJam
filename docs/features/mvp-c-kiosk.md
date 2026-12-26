@@ -21,13 +21,14 @@ hand contact and sounds (#46).
 - **Afterwards.** The body steps clear of the counter by itself and the player regains control. The paper stays in the
   hand for ten seconds. E opens it for 4 to 8 seconds, like a neighbour. Moving puts it away.
 - **Again.** Another purchase looks the same and changes nothing. A request sent twice takes one place.
-- A player who cannot reach their place for six seconds gets control back, so a blocked line recovers.
+- A neighbour walks up from the entrance after taking its place. The end of the line is behind that neighbour.
+- Whoever cannot move up for six seconds gives up their place. A player gets control back and a neighbour walks on.
 - Solo play has no player errands.
 
 | Private refusal | When |
 | --- | --- |
 | Line full | Four people are in line |
-| Move to the back of the line | Beside or ahead of the last customer, or too far from the free place |
+| Move to the back of the line | Beside or ahead of the last customer, or too far behind them |
 | Step up to the counter | Nobody waits and the player is too far back |
 | Somebody or something is in the way | Scenery blocks the step into place, or the line did not move |
 | Find a clear spot to read | In the line's way or too close to a wall |
@@ -76,4 +77,4 @@ protocol is now 3, so older builds cannot join. #42 is still open and does not o
 ## Known limits
 
 - The other three stops still serve neighbours only, so a player who never uses them stands out over time.
-- Standing in the line without pressing E holds it up, as in solo play. It is an obvious tell.
+- Standing in the line without pressing E sends neighbours away after six seconds. It is an obvious tell.

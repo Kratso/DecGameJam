@@ -22,7 +22,7 @@ namespace HumanosVsPalomas
         internal static readonly int GroundPath = Animator.StringToHash("Base Layer.Ground");
         /// <summary>The gesture that ends another one early.</summary>
         internal const byte Stop = byte.MaxValue;
-        // A line can hold up for good if somebody stands in it. Then a player gets their legs back.
+        // A player can stand in a line without joining it. Whoever cannot move up for this long gives up.
         const float LongestBlock = 6;
 
         readonly PlazaCrowd crowd;
@@ -271,6 +271,11 @@ namespace HumanosVsPalomas
         {
             int place = Line.Index(this);
             Vector3 spot = Line.Slot(place);
+            if (Stuck && !Guided)
+            {
+                GiveUp();
+                return;
+            }
             if (!At(spot))
             {
                 waitingFor = 0;
@@ -280,6 +285,7 @@ namespace HumanosVsPalomas
                 return;
             }
 
+            blocked = 0;
             if (place != 0)
             {
                 Face(Line.Face, dt);
@@ -333,12 +339,33 @@ namespace HumanosVsPalomas
             Change(Activity.SteppingOut);
         }
 
+        // The lane itself is off limits to the route finder. Step out sideways first.
+        void GiveUp()
+        {
+            var side = crowd.Lines[(int)last].Side;
+            foreach (float across in new[] { 1.64f, -1.64f, 2.4f, -2.4f })
+            {
+                var point = Position + side * across;
+                if (!crowd.Paths.Clear(point) || Occupied(point))
+                    continue;
+                exit = point;
+                Line?.Release(this);
+                Line = null;
+                animator.SetBool(Waiting, false);
+                Destination = Errand.Stroll;
+                Change(Activity.SteppingOut);
+                return;
+            }
+        }
+
         void ClearSpot(float dt)
         {
             if (!At(exit))
             {
                 Advance(exit, dt);
-                if (blocked > 1)
+                if (Line == null && blocked > 1)
+                    GiveUp();
+                else if (blocked > 1)
                 {
                     var other = Line.Exit(Vector3.Dot(exit - Line.Front, Line.Side) > 0 ? -1 : 1);
                     if (crowd.Paths.Clear(other) && !Occupied(other))
@@ -348,7 +375,7 @@ namespace HumanosVsPalomas
                 return;
             }
             var stop = Line;
-            Line.Release(this);
+            Line?.Release(this);
             Line = null;
             if (Guided)
                 Change(Activity.Looking);
