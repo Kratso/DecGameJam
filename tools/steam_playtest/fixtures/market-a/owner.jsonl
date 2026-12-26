@@ -1,0 +1,6 @@
+{"v":1,"round":1,"seq":1,"tick":0,"type":"RoleBound","actor":"q7","gen":1,"role":"Human","tasks":["Quiosco"]}
+{"v":1,"round":1,"seq":2,"tick":6,"type":"QueueAccepted","actor":"q7","gen":1,"cause":6,"slot":1}
+{"v":1,"round":1,"seq":3,"tick":110,"type":"QueueAccepted","actor":"q7","gen":1,"cause":11,"slot":0}
+{"v":1,"round":1,"seq":4,"tick":153,"type":"TaskCredited","actor":"q7","gen":1,"action":"a2","cause":13,"completed":1,"required":1}
+{"v":1,"round":1,"seq":5,"tick":645,"type":"Recap","cause":19,"completed":1,"required":1,"survived":false}
+{"v":1,"round":2,"seq":1,"tick":0,"type":"RoleBound","actor":"b2","gen":1,"role":"Pigeon"}
