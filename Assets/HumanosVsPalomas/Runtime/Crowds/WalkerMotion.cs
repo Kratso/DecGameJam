@@ -13,6 +13,7 @@ namespace HumanosVsPalomas
         readonly List<Walker> nearby = new(8);
         Vector3 velocity, goal, lastFree;
         float held;
+        bool sidestepping;
         float progress;
         int corner;
 
@@ -85,6 +86,7 @@ namespace HumanosVsPalomas
                 return;
             }
             corner = 0;
+            sidestepping = false;
             progress = (path[0] - Position).magnitude;
             blocked = 0;
         }
@@ -118,6 +120,7 @@ namespace HumanosVsPalomas
             if (pocket != Position && crowd.Paths.Route(pocket, goal, path))
             {
                 path.Insert(0, pocket);
+                sidestepping = true;
                 progress = 1.65f;
                 corner = 0;
                 blocked = 0;
@@ -135,12 +138,16 @@ namespace HumanosVsPalomas
                 return true;
             if (remaining < .49f && (corner + 1 == path.Count || crowd.Paths.Straight(Position, goal)))
                 return true;
-            if (!readNext && Destination < Errand.Stroll && remaining < 5 &&
-                !crowd.Lines[(int)Destination].HasRoom(hurry))
-                return true;
+            if (!readNext && Destination < Errand.Stroll && remaining < 5)
+            {
+                var line = crowd.Lines[(int)Destination];
+                if (!line.HasRoom(hurry) || (line.Count > 0 && held > .7f && remaining < 1.44f))
+                    return true;
+            }
             while (corner + 1 < path.Count && (path[corner] - Position).sqrMagnitude < .08f)
             {
                 ++corner;
+                sidestepping = false;
                 progress = (path[corner] - Position).magnitude;
                 blocked = 0;
             }
@@ -149,7 +156,7 @@ namespace HumanosVsPalomas
                 lastFree = Position;
                 held = 0;
             }
-            else if ((held += dt) > 2.1f)
+            else if ((held += dt) > 1.65f)
                 MakeRoom();
 
             var delta = path[corner] - Position;
@@ -171,7 +178,9 @@ namespace HumanosVsPalomas
 
             Vector3 direction = delta.normalized;
             float desired = Mathf.Min(speed, Mathf.Sqrt(2 * Acceleration * distance));
-            Vector3 move = Steer(direction, desired, distance);
+            // Commit to an agreed sidestep instead of immediately turning back towards the blockage.
+            // Safe still checks every footstep for a collision or a player entering the gap.
+            Vector3 move = sidestepping ? direction * Mathf.Min(pace, desired) : Steer(direction, desired, distance);
             var step = Vector3.ClampMagnitude(Vector3.MoveTowards(velocity, move, Acceleration * dt) * dt, distance);
             if (!Safe(step))
                 step = Vector3.ClampMagnitude(move * dt, distance);

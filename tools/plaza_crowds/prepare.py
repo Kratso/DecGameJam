@@ -41,8 +41,9 @@ def prepare(destination, fitted):
             shutil.copyfile(src, dst)
         shutil.copyfile(PROJECT / (name + ".meta"), destination / (name + ".meta"))
 
-    for name in ("CrowdCheck.cs", "CrowdCheck.cs.meta"):
-        shutil.copyfile(TOOLS / name, destination / "Assets" / name)
+    for file, folder in (("CrowdCheck.cs", "Assets"), ("CrowdAssets.cs", GAME + "/Editor")):
+        for suffix in ("", ".meta"):
+            shutil.copyfile(TOOLS / (file + suffix), destination / folder / (file + suffix))
     git(destination, "add", "--", "Assets")
     print(f"Added the cast, routines and player check to {destination}.")
     if not fitted:
