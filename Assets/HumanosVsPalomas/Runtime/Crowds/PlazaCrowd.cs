@@ -103,7 +103,6 @@ namespace HumanosVsPalomas
             if (!ready)
                 return;
             Close();
-            Lines = BuildLines(GetComponent<MarketLayout>());
             random = settings.seed == 0 ? new System.Random() : new System.Random(settings.seed + gameObject.scene.buildIndex);
             minimum = settings.fixedPopulation > 0 ? settings.fixedPopulation :
                 20 + 4 * (humans > 0 ? humans : settings.startingHumans);
@@ -157,6 +156,8 @@ namespace HumanosVsPalomas
                 if (!walker.Guided)
                     Discard(walker.Actor);
             People.Clear();
+            foreach (var line in Lines)
+                line.Clear();
             Players.Clear();
             bag.Clear();
             controls = System.Array.Empty<CharacterController>();

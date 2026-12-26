@@ -56,5 +56,7 @@ namespace HumanosVsPalomas
         }
 
         public void Release(Walker walker) => customers.Remove(walker);
+
+        public void Clear() => customers.Clear();
     }
 }

@@ -397,9 +397,10 @@ namespace HumanosVsPalomas
                     }
                     yield return null;
                 }
-                yield return Until(() => Mine.Shown, "new body");
-                Require(away && Mine.Outing.Stage == PlazaAvatar.Stage.None && !Mine.CanLeave &&
-                    PlazaCrowd.Inside(Mine.Shown.position), "control after the return");
+                // The street is shown a moment later than the private credit.
+                yield return Until(() => Mine.Shown && PlazaCrowd.Inside(Mine.Shown.position), "new body inside", 3);
+                Require(away, "time out of sight");
+                Require(Mine.Outing.Stage == PlazaAvatar.Stage.None && !Mine.CanLeave, "rest after the return");
                 var from = Mine.Shown.position;
                 float until = Now + 1.2f;
                 while (Now < until)
@@ -418,7 +419,8 @@ namespace HumanosVsPalomas
             yield return new WaitForSecondsRealtime(.4f);
             yield return Barrier("street-errand", true);
             var after = File.ReadAllText(Path.Combine(folder, "humans"));
-            Require(before.Split(' ')[0] != after.Split(' ')[0] && !old && Humans().Length == clients - 1,
+            // The host hides and reuses its body. A guest must have destroyed the first one.
+            Require(before.Split(' ')[0] != after.Split(' ')[0] && (Host || !old) && Humans().Length == clients - 1,
                 "a new pedestrian for the same player");
             Debug.Log("PLAZA street errand completed");
         }
