@@ -9,6 +9,9 @@ namespace HumanosVsPalomas
     {
         internal enum Action : byte { Jump, Perch, Dive }
 
+        // Hold the most recent direction for at most six network ticks.
+        const float InputTimeout = 6f / PlazaSession.TickRate;
+
         struct Flight : INetworkSerializable
         {
             public PigeonMotor.Mode Mode;
@@ -122,7 +125,12 @@ namespace HumanosVsPalomas
             if (IsServer)
                 Apply(Vector3.zero, 0, false, false, default);
             else
-                StopRpc(++sent);
+            {
+                // A reliable stop can queue behind a retransmission. Also
+                // clear input on the ordinary movement channel immediately.
+                DriveRpc(++sent, Vector3.zero, 0, false, false, default);
+                StopRpc(sent);
+            }
         }
 
         // No more updates follow a menu opening or lost focus. Deliver the
@@ -144,7 +152,7 @@ namespace HumanosVsPalomas
                 !ValidInput(direction, climb, target))
                 return;
             received = sequence;
-            expires = Time.unscaledTime + 0.35f;
+            expires = Time.unscaledTime + InputTimeout;
             Apply(direction, climb, run, aim, target);
         }
 

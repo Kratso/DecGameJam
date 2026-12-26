@@ -69,6 +69,9 @@ namespace HumanosVsPalomas.Tests
                 Assert.IsTrue(prefab.GetComponent<PlazaAvatar>());
                 var sync = prefab.GetComponent<NetworkTransform>();
                 Assert.IsTrue(sync.Interpolate && sync.UseUnreliableDeltas);
+                Assert.IsFalse(sync.UseHalfFloatPrecision);
+                Assert.AreEqual(.05f, sync.PositionMaxInterpolationTime);
+                Assert.AreEqual(.05f, sync.RotationMaxInterpolationTime);
                 Assert.AreEqual(NetworkTransform.AuthorityModes.Server, sync.AuthorityMode);
                 var animation = prefab.GetComponent<NetworkAnimator>();
                 Assert.AreEqual(prefab.GetComponent<Animator>(), animation.Animator);

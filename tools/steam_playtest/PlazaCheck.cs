@@ -108,6 +108,13 @@ namespace HumanosVsPalomas
             yield return Barrier("spawned");
             yield return Move();
             yield return Barrier("moved");
+            // Compare settled coordinates in the verifier before the host
+            // teleports anyone for the voice exercise. No peer reads the logs.
+            var final = session.Avatars.OrderBy(p => p.Key).Where(p => !p.Value.IsPigeon)
+                .Select(p => p.Value.transform.position)
+                .Select(p => $"{Mathf.RoundToInt(p.x * 100)},{Mathf.RoundToInt(p.z * 100)}");
+            Debug.Log("PLAZA settled " + string.Join(" ", final));
+            yield return Barrier("settled");
             yield return Voice();
             yield return Barrier("voice");
             if (Host) session.Room.ReturnToLobby();
@@ -142,6 +149,18 @@ namespace HumanosVsPalomas
 
         IEnumerator Connected(string stage)
         {
+            if (!Host)
+            {
+                yield return Until(() => !session.Online || session.State == PlazaSession.Phase.Connected,
+                    stage + " transport");
+                if (!session.Online)
+                {
+                    // The impaired proxy also drops handshake packets. Exercise a
+                    // single explicit retry via the same session entry point.
+                    Debug.Log($"PLAZA retry {stage} after {session.Message}");
+                    session.StartSession(false, transport);
+                }
+            }
             yield return Until(() => session.State == PlazaSession.Phase.Connected &&
                 session.Room && session.Room.Count == clients, stage);
             Require(session.Manager.IsConnectedClient && session.Manager.IsHost == Host, "client state");
@@ -195,7 +214,19 @@ namespace HumanosVsPalomas
             }
             Mine.StopInput();
             yield return Barrier("stop");
-            yield return new WaitForSecondsRealtime(.55f);
+            if (Host)
+            {
+                var bodies = session.Avatars.Values.Where(a => !a.IsPigeon)
+                    .Select(a => a.GetComponent<CharacterController>()).ToArray();
+                float since = Now;
+                float Fastest() => bodies.Max(body => Vector3.ProjectOnPlane(body.velocity, Vector3.up).magnitude);
+                while (Fastest() > .1f && Now - since < 1.25f)
+                    yield return null;
+                Debug.Log($"PLAZA stop movers={bodies.Length} seconds={Now - since:F3} maxSpeed={Fastest():F3}");
+                Require(Fastest() < .1f && Now - since < .85f, "input kept moving after stop");
+            }
+            else
+                yield return new WaitForSecondsRealtime(.55f);
             float shortest = session.Avatars.Min(p => Vector3.Distance(initial[p.Key], p.Value.transform.position));
             var bird = session.Avatars.Values.Single(a => a.IsPigeon);
             string movements = string.Join(", ", session.Avatars.Select(p =>
@@ -205,11 +236,6 @@ namespace HumanosVsPalomas
                 $"movement {movements} bird {bird.GetComponent<PigeonMotor>().Current}");
             Require(sawJump.Count == clients - 1, $"jump clips {sawJump.Count}");
             Require(bird.GetComponent<Animator>().GetBool("Airborne"), "wing animation");
-            if (Host)
-                foreach (var avatar in session.Avatars.Values)
-                    if (!avatar.IsPigeon)
-                        Require(avatar.GetComponent<CharacterController>().velocity.sqrMagnitude < .05f,
-                            "input kept moving after stop");
             yield return Barrier("flying");
             if (Mine.IsPigeon)
             {

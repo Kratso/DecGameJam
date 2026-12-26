@@ -1,7 +1,9 @@
 """Build the isolated verification player or exercise its real NGO connections."""
 import argparse
+from collections import Counter
 from contextlib import ExitStack
 import heapq
+import math
 from pathlib import Path
 import random
 import re
@@ -83,7 +85,8 @@ def exercise(args):
     with udp(args.address) as probe:
         host = probe.getsockname()
     peers = []
-    randomizer = random.Random(31)
+    randomizer = random.Random(args.seed)
+    traffic = Counter()
     pending = []
     with ExitStack() as stack:
         # One UDP endpoint per guest. Delays affect both directions, including
@@ -103,7 +106,8 @@ def exercise(args):
             stack.callback(stop, process)
 
         sent = dropped = 0
-        deadline = time.monotonic() + 160
+        started = time.monotonic()
+        deadline = started + 160
         while any(p.poll() is None for p in peers):
             if time.monotonic() > deadline or any(p.poll() not in (0, None) for p in peers):
                 break
@@ -118,6 +122,10 @@ def exercise(args):
                         continue
                     if source[0] != args.address:
                         continue
+                    # Count offered UDP payload bytes per guest in one-second
+                    # intervals, before simulated loss. Log only the totals.
+                    second = int(time.monotonic() - started)
+                    traffic[proxy, source == host, second] += len(packet)
                     if source != host:
                         routes[proxy] = source
                     target = routes[proxy] if source == host else host
@@ -134,20 +142,36 @@ def exercise(args):
                 time.sleep(.05)
         if routes:
             print(f"UDP delay 35-85 ms per direction. Forwarded {sent}, dropped {dropped}.")
+            for direction in (False, True):
+                peak = max((value for (_, down, _), value in traffic.items() if down == direction), default=0)
+                label = "down" if direction else "up"
+                print(f"UDP peak per guest {label} {peak / 1024:.1f} KiB/s before loss")
         failed = False
         draws = []
+        positions = []
+        retries = 0
         for i, peer in enumerate(peers):
             report = directory / f"{i}.log"
             log = report.read_text(encoding="utf-8", errors="replace") if report.exists() else ""
             records = [line for line in log.splitlines() if line.startswith("PLAZA ")]
             print(f"Process {i} (exit {peer.poll()})", *records, sep="\n")
+            retries += sum(line.startswith("PLAZA retry ") for line in records)
             draws.append([line for line in records if line.startswith("PLAZA draw")])
+            for line in records:
+                if line.startswith("PLAZA settled "):
+                    positions.append([tuple(map(int, point.split(","))) for point in line.split()[2:]])
             if (peer.poll() != 0 or f"PLAZA PASS {i}" not in records or
                     re.search(r"Exception:|\[Error\]|FAIL |Assertion failed", log)):
                 print(log[-2200:])
                 failed = True
-        if failed or len(draws[0]) != 2 or any(d != draws[0] for d in draws[1:]):
+        print(f"Connection retries {retries}")
+        if (failed or len(draws[0]) != 2 or any(d != draws[0] for d in draws[1:]) or
+                len(positions) != args.players or any(len(p) != args.players - 1 for p in positions)):
             raise SystemExit("Plaza verification failed.")
+        drift = max(math.dist(a, b) for client in positions[1:] for a, b in zip(positions[0], client))
+        print(f"Maximum settled human position difference {drift:.1f} cm")
+        if drift > 25:
+            raise SystemExit("Human replicas diverged after stopping.")
 
 
 def stop(process):
@@ -174,6 +198,7 @@ if __name__ == "__main__":
     run.add_argument("--players", type=int, choices=range(2, 13), default=3)
     run.add_argument("--address", default="127.0.0.1")
     run.add_argument("--impaired", action="store_true")
+    run.add_argument("--seed", type=int, default=31, help="Random seed for simulated UDP loss and latency.")
     run.set_defaults(action=exercise)
     options = cli.parse_args()
     options.action(options)
