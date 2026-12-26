@@ -139,7 +139,7 @@ namespace HumanosVsPalomas
 
             if (playing && game.Player)
             {
-                string help = game.Current == TeamTest.Team.Human ? "WASD   Move     Shift   Run     E   Leave by a street" :
+                string help = game.Current == TeamTest.Team.Human ? "WASD   Move     Shift   Run     E   Use a stop or street" :
                     "WASD   Fly     Space   Climb     Ctrl   Land     E   Perch     Left click   Dive";
                 Text(32, 424, 816, 42, help, 17, Cream, true);
                 if (Button(32, 532, 210, 46, "Tab   Resume", Teal))
@@ -199,24 +199,65 @@ namespace HumanosVsPalomas
         {
             if (avatar.ToDo == 0)
                 return;
-            bool done = (avatar.Done & PlazaAvatar.Tasks.Street) != 0;
-            Fill(20, 72, 322, 70, Shade);
-            Text(35, 76, 300, 28, $"Your errands     {(done ? 1 : 0)} / 1", 15, Gold, true);
-            Text(35, 104, 300, 30, (done ? "Done   " : "To do   ") + "Leave and come back", 16, Cream);
-
-            var trip = avatar.Outing;
-            string message = trip.Stage switch
+            Fill(20, 72, 322, 98, Shade);
+            int count = 0;
+            float y = 104;
+            foreach (var (task, text) in Names)
             {
-                PlazaAvatar.Stage.Leaving => "Leaving the plaza",
-                PlazaAvatar.Stage.Away => avatar.Left > 0 ? $"Back in  {Mathf.CeilToInt(avatar.Left)}" : "Waiting for a quiet street",
-                PlazaAvatar.Stage.Returning => trip.Note == PlazaAvatar.Note.Watched ? "Somebody was watching" :
-                    trip.Note == PlazaAvatar.Note.Blocked ? "The street was blocked" : "Coming back",
-                _ when !avatar.Shown || PlazaCrowd.StreetAt(avatar.Shown.position) < 0 => null,
-                _ when avatar.Left > 0 => $"Leave again in  {Mathf.CeilToInt(avatar.Left)}",
-                _ when trip.Note == PlazaAvatar.Note.Blocked => "E   Leave from the middle of the street",
-                _ => "E   Leave by this street"
-            };
-            Prompt(message, 380, width, height);
+                if ((avatar.ToDo & task) == 0) continue;
+                bool done = (avatar.Done & task) != 0;
+                if (done) ++count;
+                Text(35, y, 300, 28, (done ? "Done   " : "To do   ") + text, 16, done ? Gold : Cream);
+                y += 29;
+            }
+            Text(35, 76, 300, 28, $"Your errands     {count} / {Names.Length}", 15, Gold, true);
+            Prompt(Situation(avatar), 420, width, height);
+        }
+
+        static readonly (PlazaAvatar.Tasks, string)[] Names =
+        {
+            (PlazaAvatar.Tasks.Paper, "Buy a newspaper"), (PlazaAvatar.Tasks.Street, "Leave and come back")
+        };
+
+        static string Situation(PlazaAvatar avatar)
+        {
+            var trip = avatar.Outing;
+            switch (trip.Stage)
+            {
+                case PlazaAvatar.Stage.Leaving: return "Leaving the plaza";
+                case PlazaAvatar.Stage.Away:
+                    return avatar.Left > 0 ? $"Back in  {Mathf.CeilToInt(avatar.Left)}" : "Waiting for a quiet street";
+                case PlazaAvatar.Stage.Returning:
+                    return trip.Note == PlazaAvatar.Note.Watched ? "Somebody was watching" :
+                        trip.Note == PlazaAvatar.Note.Blocked ? "The street was blocked" : "Coming back";
+            }
+            var stop = avatar.AtStop;
+            switch (stop.Step)
+            {
+                case PlazaAvatar.Step.InLine:
+                    return (stop.Place == 1 ? "Your turn" : $"Number {stop.Place} in line") + "     Move to leave";
+                case PlazaAvatar.Step.Buying: return "Buying a newspaper";
+                case PlazaAvatar.Step.SteppingAside: return "Stepping aside";
+                case PlazaAvatar.Step.Reading: return "Reading     Move to stop";
+                case PlazaAvatar.Step.Stopping: return null;
+            }
+            switch (stop.Refusal)
+            {
+                case PlazaAvatar.Refusal.LineFull: return "Line full";
+                case PlazaAvatar.Refusal.GoToBack: return "Move to the back of the line";
+                case PlazaAvatar.Refusal.GoToCounter: return "Step up to the counter";
+                case PlazaAvatar.Refusal.Blocked: return "Somebody or something is in the way";
+                case PlazaAvatar.Refusal.NoRoomToRead: return "Find a clear spot to read";
+            }
+            switch (avatar.Available)
+            {
+                case PlazaAvatar.Offer.Line: return "E   Join the newspaper line";
+                case PlazaAvatar.Offer.Read: return "E   Read the paper";
+                case PlazaAvatar.Offer.Street:
+                    return trip.Note == PlazaAvatar.Note.Blocked ? "E   Leave from the middle of the street" : "E   Leave by this street";
+            }
+            return avatar.Shown && avatar.Left > 0 && PlazaCrowd.StreetAt(avatar.Shown.position) >= 0
+                ? $"Leave again in  {Mathf.CeilToInt(avatar.Left)}" : null;
         }
 
         void Prompt(string message, float size, float width, float height)

@@ -218,8 +218,17 @@ namespace HumanosVsPalomas
             animator.SetBool(Walker.Reading, (body.Hold & PublicBody.Pose.Reading) != 0);
             animator.SetBool(Walker.Sitting, (body.Hold & PublicBody.Pose.Sitting) != 0);
             // A new arrival joins its clip part of the way through. Never replay the gesture from the start.
-            if (!first && body.Gestures != person.Body.Gestures && body.Gesture < Walker.Triggers.Length)
-                animator.SetTrigger(Walker.Triggers[body.Gesture]);
+            if (!first && body.Gestures != person.Body.Gestures)
+            {
+                if (body.Gesture < Walker.Triggers.Length)
+                    animator.SetTrigger(Walker.Triggers[body.Gesture]);
+                else if (body.Gesture == Walker.Stop)
+                {
+                    foreach (int trigger in Walker.Triggers)
+                        animator.ResetTrigger(trigger);
+                    animator.CrossFade(Walker.GroundPath, .15f, 0, 0);
+                }
+            }
             if (body.Gestures != person.Body.Gestures || first && body.Gestures != 0)
                 person.Busy = 8;
             person.Body = body;

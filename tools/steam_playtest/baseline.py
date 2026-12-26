@@ -11,13 +11,13 @@ PROJECT = Path(__file__).resolve().parents[2]
 RECEIPTS = PROJECT / "Builds" / "market-a-requests"
 STAGES = (
     ("initial", "joined"),
-    ("spawned", "walked", "flying", "moved", "settled", "street-errand", "lobby"),
+    ("spawned", "walked", "flying", "moved", "settled", "street-errand", "kiosk", "lobby"),
     ("redrawn", "departure", "rejoined", "offline", "rehosted"),
     ("fresh-draw", "offline-again", "solo"),
 )
 EXPECTED = [(r, i, name) for r, group in enumerate(STAGES) for i, name in enumerate(group, 1)]
 BIRD = {"spawned": "Perch", "walked": "Perch", "flying": "Fly", "moved": "Ground",
-        "settled": "Ground", "street-errand": "Perch", "redrawn": "Perch", "fresh-draw": "Perch"}
+        "settled": "Ground", "street-errand": "Perch", "kiosk": "Perch", "redrawn": "Perch", "fresh-draw": "Perch"}
 STREET_CM = 3
 SOLO = {"initial", "offline", "offline-again", "solo"}  # The guest has also left by "departure".
 

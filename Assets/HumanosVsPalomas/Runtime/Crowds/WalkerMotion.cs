@@ -60,13 +60,31 @@ namespace HumanosVsPalomas
             return false;
         }
 
+        // A player can stand closer than neighbours do. Always let the two move apart.
+        bool Bumps(Vector3 next, Vector3 other)
+        {
+            float distance = (next - other).sqrMagnitude;
+            return distance < Space * Space && distance <= (Position - other).sqrMagnitude;
+        }
+
+        bool Obstructed(Vector3 next)
+        {
+            foreach (var other in crowd.People)
+                if (other != this && Bumps(next, other.Position))
+                    return true;
+            foreach (var player in crowd.Players)
+                if (Bumps(next, player))
+                    return true;
+            return false;
+        }
+
         // Exact short moves in the reserved lane. Never pass the customer in front.
         void Advance(Vector3 target, float dt, bool backwards = false)
         {
             var next = Vector3.MoveTowards(Position, target, dt * (backwards ? .8f : 1.34f));
             if (!backwards)
                 Face(target - Position, dt);
-            if (Occupied(next))
+            if (Obstructed(next))
                 blocked += dt;
             else
             {
@@ -204,10 +222,10 @@ namespace HumanosVsPalomas
             if (!crowd.Paths.Clear(next))
                 return false;
             foreach (var other in nearby)
-                if ((next - other.Position).sqrMagnitude < Space * Space)
+                if (Bumps(next, other.Position))
                     return false;
             foreach (var player in crowd.Players)
-                if ((next - player).sqrMagnitude < Space * Space && (next - player).sqrMagnitude <= (Position - player).sqrMagnitude)
+                if (Bumps(next, player))
                     return false;
             return true;
         }

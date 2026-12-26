@@ -5,6 +5,12 @@ namespace HumanosVsPalomas
     /// <summary>Follow the animated hands after the controller has evaluated the current pose.</summary>
     sealed class ErrandProps
     {
+        /// <summary>
+        /// Seconds from the start of a purchase until the folded paper is in the hand: 33 network ticks, the
+        /// end of the lift in Collect at 52% of the 2.1 s clip. The host awards the errand at this moment.
+        /// </summary>
+        public const float PaperContact = 33f / 30;
+
         static readonly int Purchase = Animator.StringToHash("BuyPaper");
         static readonly int Read = Animator.StringToHash("ReadPaper");
         static readonly int Post = Animator.StringToHash("PostLetter");

@@ -89,9 +89,7 @@ namespace HumanosVsPalomas
             look = "Paloma01", mode = avatar.GetComponent<PigeonMotor>().Current.ToString()
         };
 
-        // Walker names have a local spawn suffix. Only export a known prefab look.
-        string Look(Walker walker) => settings.neighbours.First(p =>
-            walker.Actor.name.StartsWith(p.name + " ", StringComparison.Ordinal)).name;
+        string Look(Walker walker) => settings.neighbours[walker.Look].name;
 
         Visitor Observe(Walker walker)
         {

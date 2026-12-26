@@ -164,6 +164,7 @@ namespace HumanosVsPalomas
             Debug.Log("PLAZA settled " + string.Join(" ", final));
             yield return Barrier("settled", true);
             yield return LeaveAndReturn();
+            yield return BuyPaper();
             yield return Voice();
             yield return Barrier("voice");
             if (Host) session.Room.ReturnToLobby();
@@ -382,14 +383,14 @@ namespace HumanosVsPalomas
             Require(old && PlazaCrowd.StreetAt(old.position) == 1, "street opening");
             if (me)
             {
-                Require(Mine.ToDo == PlazaAvatar.Tasks.Street && Mine.Done == 0 && Mine.CanLeave, "street errand offered");
+                Require((Mine.ToDo & PlazaAvatar.Tasks.Street) != 0 && Mine.Done == 0 && Mine.CanLeave, "street errand offered");
                 // A bird or a neighbour can be in the way. A person would try again too.
                 float end = Now + 60;
                 bool away = false;
                 while (Mine.Done == 0)
                 {
                     Require(Now < end, $"street errand {Mine.Outing.Stage} {Mine.Outing.Note}");
-                    if (Mine.CanLeave) Mine.ActRpc(PlazaAvatar.Action.Street, default);
+                    if (Mine.CanLeave) Mine.ActRpc(PlazaAvatar.Action.Interact, default);
                     if (Mine.Away)
                     {
                         away = true;
@@ -423,6 +424,77 @@ namespace HumanosVsPalomas
             Require(before.Split(' ')[0] != after.Split(' ')[0] && (Host || !old) && Humans().Length == clients - 1,
                 "a new pedestrian for the same player");
             Debug.Log("PLAZA street errand completed");
+        }
+
+        // The same traveller queues among the neighbours, gives up at the counter, queues again and is served.
+        IEnumerator BuyPaper()
+        {
+            ulong buyer = ulong.Parse(File.ReadAllText(Path.Combine(folder, "traveller")));
+            bool me = Me == buyer;
+            var body = Humans()[0];
+            var animator = body.GetComponent<Animator>();
+            int buy = Animator.StringToHash("BuyPaper"), ground = Animator.StringToHash("Ground");
+            int Clip() => animator.IsInTransition(0) ? 0 : animator.GetCurrentAnimatorStateInfo(0).shortNameHash;
+            bool Carried() => session.Street.Bodies().Any(b => b.transform == body &&
+                (b.body.Hold & PublicBody.Pose.Carrying) != 0);
+            yield return Barrier("kiosk-ready");
+            var line = session.Crowd.LineAt(session.Layout.Newsstand.position);
+            foreach (string part in new[] { "cancelled", "bought" })
+            {
+                bool saw = false, finished = false;
+                float end = Now + 80, press = 0, buying = float.PositiveInfinity;
+                while (!finished)
+                {
+                    Require(Now < end, $"kiosk {part} {(me ? Mine.AtStop.Step + " " + Mine.AtStop.Refusal : "")}");
+                    // Stands in for walking there. The host alone knows where the line ends.
+                    if (Host && session.Avatars[buyer] is var seat && seat.AtStop.Step == PlazaAvatar.Step.None &&
+                        !File.Exists(FileFor(part, 0)) && !File.Exists(FileFor("joined-" + part, 0)) &&
+                        line.Count > 0 && line.HasRoom(false) &&
+                        Vector3.Distance(seat.transform.position, line.Slot(line.Count)) > 1)
+                    {
+                        var controller = seat.GetComponent<CharacterController>();
+                        controller.enabled = false;
+                        seat.transform.position = line.Slot(line.Count);
+                        controller.enabled = true;
+                    }
+                    if (me)
+                    {
+                        if (Mine.AtStop.Step == PlazaAvatar.Step.InLine && !File.Exists(FileFor("joined-" + part, 0)))
+                            File.WriteAllText(FileFor("joined-" + part, 0), "");
+                        if (Mine.Available == PlazaAvatar.Offer.Line && Now > press && !File.Exists(FileFor("joined-" + part, 0)))
+                        {
+                            press = Now + .3f;
+                            // One press, received twice.
+                            Mine.ActRpc(PlazaAvatar.Action.Interact, default);
+                            Mine.ActRpc(PlazaAvatar.Action.Interact, default);
+                        }
+                        // Leave everybody time to see it start. The paper changes hands after 1.1 seconds.
+                        if (Mine.AtStop.Step == PlazaAvatar.Step.Buying)
+                            buying = Mathf.Min(buying, Now);
+                        bool stop = part == "cancelled" && Now - buying > .4f;
+                        Mine.Drive(stop ? Vector3.back : Vector3.zero, 0, false);
+                        if (part == "cancelled")
+                            Require((Mine.Done & PlazaAvatar.Tasks.Paper) == 0, "credit before the paper changed hands");
+                    }
+                    saw |= Clip() == buy;
+                    if (me && saw && Mine.AtStop.Step == PlazaAvatar.Step.None && File.Exists(FileFor("joined-" + part, 0)))
+                    {
+                        Mine.StopInput();
+                        File.WriteAllText(FileFor(part, 0), "");
+                    }
+                    finished = saw && File.Exists(FileFor(part, 0)) && Clip() == ground;
+                    yield return null;
+                }
+                if (part == "bought")
+                    yield return Until(Carried, "a paper in the hand", 3);
+                else
+                    Require(!Carried(), "no paper after giving up");
+                if (me)
+                    Require((Mine.Done & PlazaAvatar.Tasks.Paper) != 0 == (part == "bought"), "private credit " + part);
+                yield return Barrier("kiosk-" + part);
+            }
+            yield return Barrier("kiosk", true);
+            Debug.Log("PLAZA kiosk cancelled once and bought once");
         }
 
         IEnumerator Walk()

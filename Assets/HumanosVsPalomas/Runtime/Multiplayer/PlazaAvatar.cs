@@ -8,11 +8,15 @@ namespace HumanosVsPalomas
     // for its player, and stays invisible. Everybody sees the human through PlazaStreet, like any neighbour.
     internal sealed class PlazaAvatar : NetworkBehaviour
     {
-        internal enum Action : byte { Jump, Perch, Dive, Street }
+        internal enum Action : byte { Jump, Perch, Dive, Interact }
+        /// <summary>What E would do here.</summary>
+        internal enum Offer { None, Street, Line, Read }
         internal enum Stage : byte { None, Leaving, Away, Returning }
         internal enum Note : byte { None, Watched, Blocked }
+        internal enum Step : byte { None, InLine, Buying, SteppingAside, Reading, Stopping }
+        internal enum Refusal : byte { None, LineFull, GoToBack, GoToCounter, Blocked, NoRoomToRead }
         // The player's private list. Other errands need their own player actions first.
-        [System.Flags] internal enum Tasks : byte { None, Street = 1 }
+        [System.Flags] internal enum Tasks : byte { None, Street = 1, Paper = 2 }
 
         // Seconds out of sight, before any street will do, between two trips and after a failed one.
         const float ShortestAway = 5, LongestAway = 10, AnyStreet = 5, Rest = 45, Retry = 3;
@@ -52,12 +56,36 @@ namespace HumanosVsPalomas
             }
         }
 
+        // The player's own view of a stop. Everybody else sees only the pedestrian.
+        internal struct Visit : INetworkSerializable, System.IEquatable<Visit>
+        {
+            public Step Step;
+            public Refusal Refusal;
+            public byte Place;
+            public bool Paper;
+
+            public void NetworkSerialize<T>(BufferSerializer<T> s) where T : IReaderWriter
+            {
+                s.SerializeValue(ref Step);
+                s.SerializeValue(ref Refusal);
+                s.SerializeValue(ref Place);
+                s.SerializeValue(ref Paper);
+            }
+
+            public bool Equals(Visit other) =>
+                Step == other.Step && Refusal == other.Refusal && Place == other.Place && Paper == other.Paper;
+        }
+
+        // Seconds a refusal stays up, and a paper stays in the hand. Neighbours carry one a few metres.
+        const float NoteTime = 2.5f, CarryTime = 10;
+
         static NetworkVariable<T> Private<T>() => new(default, NetworkVariableReadPermission.Owner);
 
         readonly NetworkVariable<Flight> flight = new();
         // Nobody else receives a human's object at all. The permission is a second lock.
         readonly NetworkVariable<ushort> actor = Private<ushort>();
         readonly NetworkVariable<Trip> trip = Private<Trip>();
+        readonly NetworkVariable<Visit> visit = Private<Visit>();
         readonly NetworkVariable<Tasks> tasks = Private<Tasks>(), done = Private<Tasks>();
         PlazaSession session;
         HumanMotor human;
@@ -68,8 +96,11 @@ namespace HumanosVsPalomas
         PlazaCrowd crowd;
         Walker guide;
         int leftBy;
-        bool credit, following;
-        float walking;
+        bool credit, following, still, paid;
+        float walking, noteUntil, carryUntil;
+        Refusal refusal;
+        ErrandProps props;
+        byte gestured, gesture;
         public bool IsPigeon => bird;
         // NGO can hand an object to the host before it despawns after a disconnect.
         internal ulong Player { get; private set; }
@@ -86,8 +117,29 @@ namespace HumanosVsPalomas
         internal Transform Shown => bird ? transform : !IsServer ?
             session.Street.Find((byte)actor.Value, (byte)(actor.Value >> 8)) :
             Body && Body.activeSelf ? Body.transform : null;
-        internal bool CanLeave => human && trip.Value.Stage == Stage.None && Left <= 0 && Shown &&
-            PlazaCrowd.StreetAt(Shown.position) >= 0;
+        internal Visit AtStop => visit.Value;
+        // Public on the host, through PlazaStreet.
+        internal bool Carrying { get; private set; }
+        internal byte Gesture => guide != null && guide.Gestures != 0 ? guide.Gesture : gesture;
+        internal byte Gestures => (byte)(gestured + (guide != null ? guide.Gestures : 0));
+        internal bool CanLeave => Available == Offer.Street;
+        /// <summary>The host and the player work this out alike. Only the host knows if a line has room.</summary>
+        internal Offer Available
+        {
+            get
+            {
+                if (!human || trip.Value.Stage != Stage.None || visit.Value.Step != Step.None || !session.Crowd)
+                    return Offer.None;
+                var body = Shown;
+                if (!body)
+                    return Offer.None;
+                var p = body.position;
+                p.y = 0;
+                return session.Crowd.LineAt(p) != null ? Offer.Line :
+                    PlazaCrowd.StreetAt(p) >= 0 && Left <= 0 ? Offer.Street :
+                    visit.Value.Paper ? Offer.Read : Offer.None;
+            }
+        }
         internal Transform ReservedPerch => bird ? bird.Perch : null;
         internal Transform NearestPerch() => PigeonControls.NearestPerch(bird, session.Perches, session);
 
@@ -145,7 +197,8 @@ namespace HumanosVsPalomas
             Body.layer = gameObject.layer = 2;
             HideSeat();
             human.Wear(Body.GetComponent<Animator>());
-            tasks.Value = Tasks.Street;
+            props = new ErrandProps(Body.GetComponent<Animator>());
+            tasks.Value = Tasks.Street | Tasks.Paper;
         }
 
         /// <summary>The round is over. PlazaStreet destroys the body.</summary>
@@ -156,6 +209,7 @@ namespace HumanosVsPalomas
             human.enabled = false;
             Body = null;
             guide = null;
+            props = null;
         }
 
         internal void Bind(byte id, byte generation) => actor.Value = (ushort)(id | generation << 8);
@@ -165,7 +219,10 @@ namespace HumanosVsPalomas
             if (!IsSpawned || !human)
                 return;
             if (IsServer && Body && Time.deltaTime > 0)
+            {
                 Travel();
+                Attend();
+            }
             if (!IsOwner)
                 return;
             // Hold the last view while the body is out of the plaza or still on its way here.
@@ -195,10 +252,133 @@ namespace HumanosVsPalomas
                 Set(Stage.None, 0, Note.Blocked);
                 return;
             }
-            GetComponent<CharacterController>().enabled = human.enabled = false;
+            TakeOver();
+            Carrying = false;
             walking = 0;
             credit = true;
             Set(Stage.Leaving);
+        }
+
+        // The neighbours' code moves the body. The player's motor and collider rest.
+        void TakeOver()
+        {
+            GetComponent<CharacterController>().enabled = human.enabled = false;
+        }
+
+        void LetGo()
+        {
+            gesture = Gesture;
+            gestured = Gestures;
+            crowd.Release(guide);
+            guide = null;
+        }
+
+        void HandBack()
+        {
+            var pace = guide.Velocity;
+            LetGo();
+            human.Resume(transform.position, transform.rotation, pace);
+            GetComponent<CharacterController>().enabled = human.enabled = true;
+        }
+
+        void Interact()
+        {
+            if (!Body || guide != null)
+                return;
+            switch (Available)
+            {
+                case Offer.Street:
+                    LeaveByStreet();
+                    return;
+                case Offer.Line:
+                    guide = crowd.Queue(Body, Look, transform.position, crowd.LineAt(Flat(transform.position)), out refusal);
+                    break;
+                case Offer.Read:
+                    guide = crowd.Read(Body, Look, transform.position);
+                    refusal = guide == null ? Refusal.NoRoomToRead : Refusal.None;
+                    break;
+                default:
+                    return;
+            }
+            noteUntil = Time.time + NoteTime;
+            if (guide == null)
+                return;
+            TakeOver();
+            // Neighbours open their paper or put it away before they do anything else.
+            Carrying = still = paid = false;
+            Report();
+        }
+
+        static Vector3 Flat(Vector3 p) => new(p.x, 0, p.z);
+
+        bool Visiting => guide != null && trip.Value.Stage == Stage.None;
+
+        // Follows the body through a stop, awards the errand and returns control.
+        void Attend()
+        {
+            if (Visiting)
+            {
+                transform.SetPositionAndRotation(Body.transform.position, Body.transform.rotation);
+                Collect();
+                if (guide.Stuck)
+                {
+                    guide.Cancel();
+                    refusal = Refusal.Blocked;
+                    noteUntil = Time.time + NoteTime;
+                }
+                if (guide.Free)
+                {
+                    HandBack();
+                    carryUntil = Time.time + CarryTime;
+                }
+            }
+            else if (guide == null && Time.time > carryUntil)
+                Carrying = false;
+            if (Time.time > noteUntil)
+                refusal = Refusal.None;
+            Report();
+        }
+
+        // The paper is in the hand at the same moment for everybody. Only this player learns that it counted.
+        void Collect()
+        {
+            if (paid || !guide.Bought)
+                return;
+            paid = Carrying = true;
+            done.Value |= tasks.Value & Tasks.Paper;
+        }
+
+        void Report()
+        {
+            var step = !Visiting ? Step.None : guide.State switch
+            {
+                Activity.InLine => Step.InLine,
+                Activity.Interacting => Step.Buying,
+                Activity.SteppingOut => Step.SteppingAside,
+                Activity.Reading => Step.Reading,
+                _ => Step.Stopping
+            };
+            var now = new Visit
+            {
+                Step = step, Refusal = refusal, Paper = Carrying,
+                Place = (byte)(step == Step.InLine ? guide.Line.Index(guide) + 1 : 0)
+            };
+            if (!now.Equals(visit.Value))
+                visit.Value = now;
+        }
+
+        // Moving gives up the place in line or the action. The keys held when pressing E do not count.
+        void Interrupt(bool moving)
+        {
+            if (!Visiting || guide.State == Activity.Looking)
+                return;
+            if (!moving)
+                still = true;
+            else if (still)
+            {
+                Collect();
+                guide.Cancel();
+            }
         }
 
         // The same walk, exits and entrances as a neighbour, one leg at a time.
@@ -223,8 +403,7 @@ namespace HumanosVsPalomas
             {
                 if (guide.AtExit && !crowd.Seen(guide.Position, this))
                 {
-                    crowd.Release(guide);
-                    guide = null;
+                    LetGo();
                     Body.SetActive(false);
                     Set(Stage.Away, Random.Range(ShortestAway, LongestAway));
                     return;
@@ -235,11 +414,7 @@ namespace HumanosVsPalomas
             }
             else if (stage == Stage.Returning && (PlazaCrowd.Inside(guide.Position) || guide.State != Activity.Walking))
             {
-                var pace = guide.Velocity;
-                crowd.Release(guide);
-                guide = null;
-                human.Resume(transform.position, transform.rotation, pace);
-                GetComponent<CharacterController>().enabled = human.enabled = true;
+                HandBack();
                 if (credit)
                     done.Value |= Tasks.Street;
                 Set(Stage.None, credit ? Rest : Retry, trip.Value.Note);
@@ -250,6 +425,8 @@ namespace HumanosVsPalomas
         {
             if (!IsSpawned || !IsServer)
                 return;
+            if (Body && Body.activeSelf && Time.deltaTime > 0)
+                props.Pose(Carrying);
             if (bird && flight.Value.Mode != bird.Current)
                 PublishFlight();
             if (Time.unscaledTime >= expires)
@@ -338,7 +515,10 @@ namespace HumanosVsPalomas
         void Apply(Vector3 direction, float climb, bool run, bool aim, Vector3 target)
         {
             if (human)
+            {
+                Interrupt(direction.sqrMagnitude > .01f);
                 human.Move(direction, run);
+            }
             else
             {
                 bird.Move(direction, climb, run);
@@ -362,8 +542,8 @@ namespace HumanosVsPalomas
                 case Action.Jump when bird:
                     bird.TakeOff();
                     break;
-                case Action.Street when human:
-                    LeaveByStreet();
+                case Action.Interact when human:
+                    Interact();
                     break;
                 case Action.Perch when bird:
                     // Reserve the point as soon as the approach starts.

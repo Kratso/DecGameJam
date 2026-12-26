@@ -9,7 +9,7 @@ namespace HumanosVsPalomas
     {
         public const int Capacity = 12;
         public const uint TickRate = 30;
-        public const ushort Protocol = 2;
+        public const ushort Protocol = 3;
         public enum Phase { Offline, Opening, Connecting, Connected, Leaving }
 
         /// <summary>By client. The host has everybody. A guest has the birds and its own human.</summary>

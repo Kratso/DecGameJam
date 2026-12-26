@@ -41,6 +41,18 @@ namespace HumanosVsPalomas
 
         public Vector3 Exit(int side) => Front + Side * (side * 1.64f) - Face * .24f;
 
+        /// <summary>Metres to the nearest place anybody can stand in this line, counting the service place.</summary>
+        public float Distance(Vector3 point)
+        {
+            var back = Slot(capacity - 1) - Slot(0);
+            float t = Mathf.Clamp01(Vector3.Dot(point - Slot(0), back) / back.sqrMagnitude);
+            return Vector3.Distance(point, Slot(0) + back * t);
+        }
+
+        /// <summary>Whether the last customer is physically ahead of this point.</summary>
+        public bool Behind(Vector3 point) =>
+            Count == 0 || Vector3.Dot(customers[Count - 1].Position - point, Face) >= .85f;
+
         public bool HasRoom(bool inAHurry) => inAHurry ? Count == 0 : Count < capacity;
 
         public bool Join(Walker walker, bool inAHurry)
@@ -49,7 +61,7 @@ namespace HumanosVsPalomas
                 return false;
             // Two arrivals can reach opposite edges of the entrance on the same frame.
             // Admit the second only once the tail is physically ahead, so they cannot swap.
-            if (Count > 0 && Vector3.Dot(customers[Count - 1].Position - walker.Position, Face) < .85f)
+            if (!Behind(walker.Position))
                 return false;
             customers.Add(walker);
             return true;

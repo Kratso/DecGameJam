@@ -35,8 +35,8 @@ namespace HumanosVsPalomas
                 motor.Move(direction, run);
             if (online)
             {
-                if (Input.GetKeyDown(KeyCode.E) && online.CanLeave)
-                    online.ActRpc(PlazaAvatar.Action.Street, default);
+                if (Input.GetKeyDown(KeyCode.E) && online.Available != PlazaAvatar.Offer.None)
+                    online.ActRpc(PlazaAvatar.Action.Interact, default);
             }
             else if (Input.GetKeyDown(KeyCode.Space))
                 motor.Jump();
