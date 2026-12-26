@@ -138,13 +138,48 @@ namespace HumanosVsPalomas
             yield return Barrier("departure");
             if (index == clients - 1) session.StartSession(false, transport);
             yield return Connected("rejoined");
+            if (args.Contains("-partition"))
+                yield return Partition();
             if (Host) session.Leave();
             yield return Until(() => !session.Online && !game.Player && session.Avatars.Count == 0, "host loss");
-            Require(!session.Voice.Talking && game.MenuOpen, "return to menu");
+            Require(!session.Voice.Talking && game.MenuOpen && !FindAnyObjectByType<VoiceSpeaker>(),
+                "silent return to menu");
             game.Choose(TeamTest.Team.Human);
             Require(game.Player && !game.Player.GetComponent<PlazaAvatar>(), "return to solo");
             Debug.Log($"PLAZA PASS {index}");
             Application.Quit();
+        }
+
+        IEnumerator Partition()
+        {
+            if (Host)
+            {
+                session.Room.SetPigeons(1);
+                session.Room.Draw();
+            }
+            yield return Spawned(1);
+            yield return Barrier("third-round");
+            Arrange(false);
+            yield return new WaitForSecondsRealtime(.65f);
+            yield return Barrier("transmit");
+            var tone = Tone();
+            float end = Now + 1;
+            while (Now < end)
+            {
+                session.Voice.SendFrame(tone);
+                yield return new WaitForSecondsRealtime(.018f);
+            }
+            Require(session.Avatars.Keys.Any(session.Voice.Hearing), "active voice before loss");
+            // When all peers reach this barrier the UDP runner cuts both
+            // directions. Nobody sends a disconnect or requests a normal leave.
+            yield return Barrier("partition");
+            if (Host)
+                yield return Until(() => session.Room && session.Room.Count == 1 && !session.InRound &&
+                    session.Avatars.Count == 0 && !game.Player, "host recovered after losing all guests");
+            else
+                yield return Until(() => !session.Online, "guest recovered after host loss");
+            Require(!FindAnyObjectByType<VoiceSpeaker>(), "speaker survived network loss");
+            Debug.Log($"PLAZA loss recovered role={(Host ? "host" : "guest")}");
         }
 
         IEnumerator Connected(string stage)
@@ -311,6 +346,14 @@ namespace HumanosVsPalomas
             Debug.Log("PLAZA invalid voice silent");
         }
 
+        static float[] Tone()
+        {
+            var tone = new float[Opus.Samples];
+            for (int i = 0; i < tone.Length; ++i)
+                tone[i] = .02f * Mathf.Sin(i * 2 * Mathf.PI * 400 / Opus.Rate);
+            return tone;
+        }
+
         IEnumerator Voice()
         {
             Arrange(false);
@@ -329,9 +372,7 @@ namespace HumanosVsPalomas
             yield return Barrier("perched");
             Debug.Log("PLAZA perch restored");
             var voice = session.Voice;
-            var tone = new float[Opus.Samples];
-            for (int i = 0; i < tone.Length; ++i)
-                tone[i] = .02f * Mathf.Sin(i * 2 * Mathf.PI * 400 / Opus.Rate);
+            var tone = Tone();
             yield return InvalidVoice(tone);
             foreach (string stage in new[] { "nearby", "muted", "individual", "distant" })
             {

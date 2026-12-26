@@ -94,24 +94,34 @@ def exercise(args):
         routes = {}
         for i in range(args.players):
             port = host[1]
-            if i and args.impaired:
+            if i and (args.impaired or args.partition):
                 proxy = stack.enter_context(udp(args.address))
                 port = proxy.getsockname()[1]
                 routes[proxy] = None
             cmd = [str(player), "-batchmode", "-nographics", "-job-worker-count", "2",
                    "-logFile", str(directory / f"{i}.log"),
                    "-plazaCheck", str(directory), str(i), str(args.players), str(port), args.address]
+            if args.partition:
+                cmd.append("-partition")
             process = subprocess.Popen(cmd, cwd=player.parent, startupinfo=hidden())
             peers.append(process)
             stack.callback(stop, process)
 
         sent = dropped = 0
+        cut = False
+        next_check = 0
         started = time.monotonic()
         deadline = started + 160
         while any(p.poll() is None for p in peers):
             if time.monotonic() > deadline or any(p.poll() not in (0, None) for p in peers):
                 break
             if routes:
+                if args.partition and not cut and time.monotonic() >= next_check:
+                    next_check = time.monotonic() + .025
+                    if all((directory / f"partition-{i}").exists() for i in range(args.players)):
+                        cut = True
+                        pending.clear()
+                        print("UDP partition started with active voice", flush=True)
                 ready, _, _ = select.select(list(routes), [], [], .002)
                 for proxy in ready:
                     try:
@@ -120,7 +130,7 @@ def exercise(args):
                         # Windows reports ICMP errors here for datagrams still in
                         # flight after the departing guest closes its old socket.
                         continue
-                    if source[0] != args.address:
+                    if cut or source[0] != args.address:
                         continue
                     # Count offered UDP payload bytes per guest in one-second
                     # intervals, before simulated loss. Log only the totals.
@@ -165,7 +175,8 @@ def exercise(args):
                 print(log[-2200:])
                 failed = True
         print(f"Connection retries {retries}")
-        if (failed or len(draws[0]) != 2 or any(d != draws[0] for d in draws[1:]) or
+        rounds = 3 if args.partition else 2
+        if (failed or args.partition != cut or len(draws[0]) != rounds or any(d != draws[0] for d in draws[1:]) or
                 len(positions) != args.players or any(len(p) != args.players - 1 for p in positions)):
             raise SystemExit("Plaza verification failed.")
         drift = max(math.dist(a, b) for client in positions[1:] for a, b in zip(positions[0], client))
@@ -198,6 +209,8 @@ if __name__ == "__main__":
     run.add_argument("--players", type=int, choices=range(2, 13), default=3)
     run.add_argument("--address", default="127.0.0.1")
     run.add_argument("--impaired", action="store_true")
+    run.add_argument("--partition", action="store_true",
+                     help="Add a third round and cut all UDP traffic after voice starts. Includes --impaired.")
     run.add_argument("--seed", type=int, default=31, help="Random seed for simulated UDP loss and latency.")
     run.set_defaults(action=exercise)
     options = cli.parse_args()

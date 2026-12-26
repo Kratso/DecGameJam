@@ -129,6 +129,7 @@ python tools/steam_playtest/verify.py build Builds/GroupQA
 python tools/steam_playtest/verify.py run "<group test exe>" --players 2
 python tools/steam_playtest/verify.py run "<group test exe>" --players 3 --impaired
 python tools/steam_playtest/verify.py run "<group test exe>" --players 12 --impaired
+python tools/steam_playtest/verify.py run "<group test exe>" --players 3 --partition
 ```
 
 The runner starts independent processes on loopback. Use `--address` with
@@ -140,7 +141,10 @@ The optional UDP forwarder delays each direction by 35–85 ms and drops about
 packets are lost. The harness will retry a failed admission once and report
 the retry count. Reports include RTT, peak UDP payload per guest, role
 agreement, animation, movement, settled position error, voice filtering and
-teardown. This checks play across processes on one machine.
+teardown. Use `--partition` to cut all traffic during a third round with
+active voice. The host should get an empty lobby, guests should return to
+the menu and no voice should remain. This checks play across processes on
+one machine.
 
 #### Check Steam with one signed-in account
 
