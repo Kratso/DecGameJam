@@ -131,7 +131,11 @@ python tools/steam_playtest/verify.py run "<group test exe>" --players 3 --impai
 python tools/steam_playtest/verify.py run "<group test exe>" --players 12 --impaired
 python tools/steam_playtest/verify.py run "<group test exe>" --players 3 --partition
 python tools/steam_playtest/verify.py run "<group test exe>" --street --seed 41
+python tools/steam_playtest/verify.py run "<group test exe>" --kiosk --seed 45
 ```
+
+The [T3 kiosk check](mvp-c-kiosk.md#reproduce-the-gameplay-checks) runs two impaired loopback
+processes and compares the host ledger, owner receipts and public transfer times.
 
 The T6 `--street` case uses two loopback players and the impaired UDP relay. Only this
 test sets the population to eight and picks four looks twice. It holds the baseline,

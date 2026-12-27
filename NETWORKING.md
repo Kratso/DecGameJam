@@ -50,7 +50,7 @@ the simulation. This model is for playtesting with people you trust.
 ## What goes over the network
 
 - The Steam lobby stores the original owner's ID in `hvp.host` and
-  `humanos-palomas/4/ElMercado` in `hvp.game`. Increase `PlazaSession.Protocol`
+  `humanos-palomas/5/ElMercado` in `hvp.game`. Increase `PlazaSession.Protocol`
   for incompatible wire or map changes. Steam invitations and lobby IDs share
   the same join path. A cancelled request finishes and leaves any abandoned
   lobby before the next request starts.
@@ -87,12 +87,12 @@ the simulation. This model is for playtesting with people you trust.
 
 ### The shared street
 
-`hvp.street.v2` starts with a kind, a 16-bit round and a 32-bit network tick.
+`hvp.street.v3` starts with a kind, a 16-bit round and a 32-bit network tick.
 The host sends everything except Bound. It ignores the tick in that acknowledgement.
 
 | Message | Delivery | Content |
 | --- | --- | --- |
-| Begin, Show, Change | Reliable, ordered | Each 21-byte record holds ID, generation, position, heading, look, held pose, gesture, gesture count, action start tick, clip and clip time |
+| Begin, Show, Change | Reliable, ordered | Each 22-byte record holds ID, generation, position, heading, look, held pose, gesture, gesture count, action start tick, kiosk place, clip and clip time |
 | Bound, Play | Reliable, ordered | Header only |
 | Hide, End | Reliable, ordered | ID and generation, or nothing |
 | Motion, 30 Hz | Unreliable, sequenced | Three full records in rotation and 8 bytes for each body: ID, generation, X and Z in 2 mm steps, heading |
@@ -105,7 +105,7 @@ The host sends everything except Bound. It ignores the tick in that acknowledgem
   leaves gives up its ID. The number's next use has a higher generation. Records
   travel in ID order.
 - 85 pedestrians are the most a draw can produce, with eleven humans. Motion then
-  takes 752 bytes per tick, below NGO's 1,296-byte limit for one
+  takes 755 bytes per tick, below NGO's 1,296-byte limit for one
   packet, and about 22 KiB/s per guest.
 - Guests play everything back 100 ms after the host's tick, so gestures, exits and steps
   stay in order. They ignore old rounds, old generations and overtaken packets. The
@@ -114,6 +114,11 @@ The host sends everything except Bound. It ignores the tick in that acknowledgem
   remembers the last generation after removal until the draw ends.
 - Height comes from the same map on each computer. Papers and letters
   follow the animation, as in solo play.
+- The [kiosk](docs/features/mvp-c-kiosk.md) place is public for every customer. Zero means
+  outside the line and one through four give the current order. A ticket number stays
+  private to its holder and the host. A reliable interaction carries the requested activity.
+  The host checks it again and owns the transfer at the start tick plus 33. Only the owner
+  receives the visit, refusals, life state and completed task.
 - `CheckObjectVisibility` limits a human's object to the host and its player. It uses
   `SpawnWithOwnership` because NGO shows an object from `SpawnAsPlayerObject` to everybody.
   The errand list, the trip and the player's own pedestrian ID are variables on that object.

@@ -58,9 +58,13 @@ namespace HumanosVsPalomas.PlayTests
             yield return OpenKiosk(0);
             Ask(1, roundOffset: -1);
             Ask(2, age: 61);
+            customer.RequestRpc(game.Session.Street.Round, 3, game.Session.Manager.ServerTime.Tick,
+                PlazaAvatar.Action.Interact, default, (PlazaAvatar.Offer)255);
             Assert.Zero(kiosk.Count);
             Place(customer, kiosk.Slot(0) - kiosk.Face * 1.51f);
-            Ask(3);
+            // A client naming the counter as its aim cannot claim to be standing there.
+            customer.RequestRpc(game.Session.Street.Round, 3, game.Session.Manager.ServerTime.Tick,
+                PlazaAvatar.Action.Interact, kiosk.Slot(0), PlazaAvatar.Offer.Line);
             Assert.AreEqual(PlazaAvatar.Refusal.GoToCounter, customer.AtStop.Refusal);
             Assert.Zero(customer.AtStop.Ticket);
             Place(customer, kiosk.Slot(0) - kiosk.Face * 1.5f);
@@ -166,8 +170,10 @@ namespace HumanosVsPalomas.PlayTests
             finally { clock.Tick -= Observe; }
         }
 
-        [UnityTest]
-        public IEnumerator AShopperBetweenTwoNeighboursTakesTheReopenedSide()
+        [UnityTest] public IEnumerator AShopperBetweenTwoNeighboursTakesTheReopenedLeft() => Reopen(-1);
+        [UnityTest] public IEnumerator AShopperBetweenTwoNeighboursTakesTheReopenedRight() => Reopen(1);
+
+        IEnumerator Reopen(int side)
         {
             yield return OpenKiosk(1);
             var first = kiosk.At(0);
@@ -198,13 +204,37 @@ namespace HumanosVsPalomas.PlayTests
                 Assert.AreSame(middle, kiosk.At(0));
                 Assert.AreEqual(PlazaAvatar.Tasks.Paper, customer.Done);
                 Assert.AreEqual(0, last.ServiceTick, "nobody passes the blocked customer");
-                right.enabled = false;
+                (side < 0 ? left : right).enabled = false;
                 yield return Until(() => middle.Ticket == 0, 5);
-                Assert.Greater(Vector3.Dot(customer.transform.position - kiosk.Front, kiosk.Side), 1.3f);
+                Assert.Greater(side * Vector3.Dot(customer.transform.position - kiosk.Front, kiosk.Side), 1.3f);
                 Assert.AreSame(last, kiosk.At(0));
                 yield return Until(() => last.Bought, 10);
                 Assert.AreEqual(1, last.KioskPlace);
                 Assert.AreEqual(PlazaAvatar.Tasks.Paper, customer.Done);
+            }
+            finally
+            {
+                Object.Destroy(left.gameObject);
+                Object.Destroy(right.gameObject);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator AProlongedObstructionReturnsControlAndKeepsThePaper()
+        {
+            yield return OpenKiosk(0);
+            Ask(1);
+            var left = Block(kiosk.Exit(-1));
+            var right = Block(kiosk.Exit(1));
+            try
+            {
+                yield return Until(() => customer.AtStop.Step == PlazaAvatar.Step.SteppingAside, 10);
+                yield return Until(() => customer.AtStop.Step == PlazaAvatar.Step.None, 9);
+                Assert.AreEqual(PlazaAvatar.Refusal.Blocked, customer.AtStop.Refusal);
+                Assert.AreEqual(PlazaAvatar.Tasks.Paper, customer.Done);
+                Assert.IsTrue(customer.Carrying && customer.GetComponent<HumanMotor>().enabled);
+                Assert.Zero(customer.AtStop.Ticket);
+                Assert.Zero(kiosk.Count);
             }
             finally
             {

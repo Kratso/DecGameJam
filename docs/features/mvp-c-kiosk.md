@@ -22,7 +22,9 @@ hand contact and sounds (#46).
   hand for ten seconds. E opens it for 4 to 8 seconds, like a neighbour. Moving puts it away.
 - **Again.** Another purchase looks the same and changes nothing. A request sent twice takes one place.
 - A neighbour walks up from the entrance after taking its place. The end of the line is behind that neighbour.
-- Whoever cannot move up for six seconds gives up their place. A player gets control back and a neighbour walks on.
+- Whoever cannot move up for six seconds gives up their place. At the counter a customer tries either
+  exit and waits through brief obstructions. If both remain blocked for six seconds, the player
+  gets control back with any earned paper and a neighbour looks for a wider gap.
 - Solo play has no player errands.
 
 | Private refusal | When |
@@ -32,20 +34,27 @@ hand contact and sounds (#46).
 | Step up to the counter | Nobody waits and the player is too far back |
 | Somebody or something is in the way | Scenery blocks the step into place, or the line did not move |
 | Find a clear spot to read | In the line's way or too close to a wall |
+| Already queued | A fresh join request while holding a ticket. An identical packet is ignored |
 
 ## How it works
 
 The host turns the player's body into a `Walker` for the length of the visit. It uses the same line, steps,
 pauses, clip and exits as the neighbours. `PlazaAvatar.Interact` decides what E does and `Attend` follows the visit.
-`ErrandLine` keeps one order for everybody. The player's own computer receives `Visit` (step, place, refusal and paper)
+`ErrandLine` keeps one order for everybody. The player's own computer receives `Visit` (ticket, step, place, refusal and paper)
 and the errand list. Nobody else does.
+
+The host checks the route into the reserved lane with a capsule cast. It checks the current ticket
+and distance again before advancing the line. An interaction names the intended activity, so an old
+kiosk request cannot start reading or take a street exit. Only the host can end a life with
+`PlazaAvatar.EndLife()`. The hook releases a ticket immediately and preserves any earned credit.
 
 ### For UI (#46)
 
 | Need | Where |
 | --- | --- |
-| Public start of a purchase | A Change message with a new gesture count and gesture 0, stamped with the host's tick |
-| Paper in the hand | 33 ticks later, `ErrandProps.PaperContact`. Change it together with the lift in `ErrandProps.Collect` |
+| Public line | `PublicBody.KioskPlace` runs from 1 at the counter to 4 at the rear. Zero means outside the line |
+| Public start of a purchase | A Change message with a new gesture count and gesture 0. Round, ID, generation and `ActionTick` identify the purchase |
+| Paper in the hand | `ActionTick + PublicBody.PaperTicks` (33 ticks). The host checks the front ticket before granting it. Edit Mode compares this deadline with `ErrandProps.PaperContact` |
 | Public cancellation | A Change message with gesture 255. The clip blends to `Ground` in 0.15 s |
 | Folded and open paper | The Carrying and Reading flags. They are the same for neighbours and players |
 | Private queue place, refusal and progress | `PlazaAvatar.AtStop`, `ToDo` and `Done` on the owner |
@@ -91,6 +100,16 @@ Team 2 owns prompts, models, the hand socket, animations and sound.
   In T3 compare a guest between two neighbours with NPC-only service. Inspect the host ticket order,
   private owner messages and public events. Inject duplicated and delayed requests and interrupt on
   each side of the deadline. Repeat the normal group and street tests.
+
+### Reproduce the gameplay checks
+
+1. Queue Play Mode. The kiosk tests include tick 32 cancellation, tick 33 retention, life loss on ticks
+   32 and 34, displacement, disconnect, reset, the exact 1.5 m radius and a two-sided obstruction.
+2. Build the [isolated group player](steam-multiplayer.md#simulate-a-group-without-steam) from this commit
+   and run `python tools/steam_playtest/verify.py run "<queued exe>" --kiosk --seed 45`.
+3. Check `kiosk.json` and the paired `T3` lines. Draw one serves neighbours only. Draws two and three
+   exchange the human and pigeon roles. Compare the public queues and events on both processes with
+   the host tickets and owner receipts. Only one grant may appear in each mixed draw.
 
 ## Known limits
 

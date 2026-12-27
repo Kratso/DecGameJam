@@ -182,7 +182,7 @@ namespace HumanosVsPalomas
             var target = point + Vector3.up * 1.65f;
             foreach (var avatar in session.Avatars.Values)
             {
-                if (!avatar || avatar == self || avatar.Away)
+                if (!avatar || avatar == self || avatar.Away || !avatar.Alive)
                     continue;
                 var eye = avatar.Ear;
                 float distance = Vector3.Distance(eye, target);

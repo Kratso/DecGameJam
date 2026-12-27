@@ -54,7 +54,7 @@ namespace HumanosVsPalomas
         public bool Bought { get; private set; }
         /// <summary>A guided body that has finished, or stopped, and can go back to its player.</summary>
         public bool Free => Guided && State == Activity.Looking && Settled(Ground);
-        public bool Stuck => State == Activity.InLine && blocked > LongestBlock;
+        public bool Stuck => (State == Activity.InLine || State == Activity.SteppingOut) && blocked > LongestBlock;
         public bool Carrying => readNext || Bought;
         /// <summary>A player's body, led along a street for its owner.</summary>
         public readonly bool Guided;
@@ -376,7 +376,7 @@ namespace HumanosVsPalomas
             foreach (float across in new[] { 1.64f, -1.64f, 2.4f, -2.4f })
             {
                 var point = Position + side * across;
-                if (!crowd.Paths.Clear(point) || Occupied(point))
+                if (!CanExit(point))
                     continue;
                 exit = point;
                 Line?.Release(this);
@@ -397,7 +397,14 @@ namespace HumanosVsPalomas
                     int side = Vector3.Dot(exit - Line.Front, Line.Side) > 0 ? -1 : 1;
                     var other = Line.Exit(side);
                     if (!CanExit(other))
+                    {
+                        // Keep the front reserved through a brief obstruction. A prolonged
+                        // one gives the player control or sends a neighbour to a wider gap.
+                        blocked += dt;
+                        if (Stuck && !Guided)
+                            GiveUp();
                         return;
+                    }
                     exit = other;
                 }
                 Advance(exit, dt);

@@ -352,8 +352,13 @@ namespace HumanosVsPalomas
                     guide = crowd.Queue(Body, Look, transform.position, line, out refusal);
                     break;
                 case Offer.Read:
-                    if (!Carrying || Available != Offer.Read || crowd.LineAt(Flat(transform.position)) != null)
+                    if (!Carrying)
                         return;
+                    if (Available != Offer.Read || crowd.LineAt(Flat(transform.position)) != null)
+                    {
+                        Refuse(Refusal.NoRoomToRead);
+                        return;
+                    }
                     guide = crowd.Read(Body, Look, transform.position);
                     refusal = guide == null ? Refusal.NoRoomToRead : Refusal.None;
                     break;
