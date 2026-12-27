@@ -117,14 +117,17 @@ namespace HumanosVsPalomas
             yield return StreetSnapshot("opening");
             street.Changed += StreetEvent;
             yield return Barrier("listening-events");
+            // The guest may take more than three ticks to receive Play. A cumulative threshold
+            // would then anchor this sample before the deliberate 1.2 second snapshot pause.
+            int pausedSteps = crowd.HostSteps;
             if (Host) Time.timeScale = 1;
-            yield return Until(() => !Host || crowd.HostSteps >= 3, "clock started");
+            yield return Until(() => !Host || crowd.HostSteps >= pausedSteps + 3, "clock resumed");
             int tick = crowd.HostTick, steps = crowd.HostSteps;
             yield return new WaitForSecondsRealtime(2);
             if (Host)
             {
-                Require(crowd.HostTick - tick == crowd.HostSteps - steps && crowd.HostSteps - steps >= 50, "clock drift");
                 Debug.Log($"T6 clock steps={crowd.HostSteps - steps} ticks={crowd.HostTick - tick}");
+                Require(crowd.HostTick - tick == crowd.HostSteps - steps && crowd.HostSteps - steps >= 50, "clock drift");
             }
             yield return StreetSnapshot("actions");
             for (int visit = 1; visit <= 2; ++visit)
