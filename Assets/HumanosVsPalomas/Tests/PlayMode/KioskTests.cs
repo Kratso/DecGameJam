@@ -21,6 +21,12 @@ namespace HumanosVsPalomas.PlayTests
             transport.SetConnectionData("127.0.0.1", 0);
             session.StartSession(true, transport);
             yield return null;
+            StartKioskRound(keep, beforePublish);
+        }
+
+        void StartKioskRound(int keep, System.Action beforePublish = null)
+        {
+            var session = game.Session;
             customer = Object.Instantiate(session.Human, Vector3.zero, Quaternion.identity);
             customer.NetworkObject.SpawnWithOwnership(NetworkManager.ServerClientId, true);
             // Instantiate only the front neighbour. Removing a normal full market would make

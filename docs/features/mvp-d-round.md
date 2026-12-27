@@ -108,7 +108,43 @@ Check the market perches, ground, layer 2 neighbour and the kiosk's service tick
 line toward the buyer. A neighbour crosses it on draws 2 and 3. Cover stops draw 4.
 All four contacts must resolve on tick 33 with the same verdicts and recaps as phase 1.
 
-## Phase 3 — Connect live contacts and the kiosk
+## Phase 3 — Recover on a free roof and clear the draw
+
+Kratso with Codex owns `feature/47-3-roof-recovery`. Keep the host rules in
+`Runtime/Multiplayer` and use the existing market perches from isolated tests.
+Only the fixtures and detached round check drive the new mechanics.
+
+- T2 checks the three recovery deadlines, menus, simultaneous mistakes, duplicate
+  contacts and the first terminal hit. One penalty must leave other birds free to act.
+- T4 returns each penalised bird to a distinct unoccupied slot, including at the
+  11-pigeon split. Prevent takeoff, movement and attack for 300 host ticks.
+- T5 clears reservations, active dives and subscriptions on departure, cancellation
+  and result. Draw again with swapped roles and reject stale releases and completions.
+  Exercise teardown with an actual kiosk ticket in the market fixture.
+
+### Host rules
+
+Start birds in draw order on the existing market slots. An approach reserves one slot.
+Reject occupied spots and release failed approaches immediately. A blocked launch keeps
+its place. A committed dive frees it. A nonterminal neighbour hit assigns the lowest
+free slot in attacker order, even during a menu. [RoundRoofs](../../Assets/HumanosVsPalomas/Runtime/Multiplayer/RoundRoofs.cs)
+uses the existing host motor to settle there. Unlocking allows takeoff or another dive
+but leaves the slot occupied until the bird departs. A terminal hit freezes the result
+without moving the bird again.
+
+The last impact reaches gameplay before the draw ends. The `Ended` callback runs once
+and clears outstanding flights without waiting for another tick. Retain the completed
+draw's recaps for the result. A new draw starts with fresh seats and reservations.
+
+### Verification
+
+Repeat the verification above. Look for `RoundTests`, `RoofRecovery`, `CancellingADive`
+and `TenReversedDraws`. In the detached check the host trace must show
+`ROUND roof 3 0 474 774` for the one nonterminal penalty. Each side must receive only
+its own recap. Both processes must record one reset per draw before going on.
+Live input, room, voice and network integration remain for the following phases.
+
+## Phase 4 — Connect live contacts and the kiosk
 
 After C, claim the shared scripts on #47. Bind the ready roster and clock to the actual room,
 baseline acknowledgement, input and owner messages. T4 must sweep launch and travel at 18 m/s
@@ -116,7 +152,7 @@ up to 40 m against static cover, initial overlaps and moving bodies including la
 Resolve the first eligible hit, including full buffers. Apply life loss before same-tick kiosk
 credit, release tickets, cancel speech and inputs, and enforce the return to a roof.
 
-## Phase 4 — Verify the playable rematch
+## Phase 5 — Verify the playable rematch
 
 Run T4 and T5 in the market and repeat the two-process cases with real input and contact.
 Verify teardown, preserved lobby mutes, zero stale actors or task state, and replay with exchanged

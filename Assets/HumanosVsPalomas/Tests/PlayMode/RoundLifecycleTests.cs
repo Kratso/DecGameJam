@@ -1,6 +1,7 @@
 using System.Collections;
 using NUnit.Framework;
 using Unity.Netcode;
+using UnityEngine;
 using UnityEngine.TestTools;
 using static HumanosVsPalomas.MatchRound;
 
@@ -105,6 +106,82 @@ namespace HumanosVsPalomas.PlayTests
                 Assert.AreEqual(1, lobby.Count);
                 Assert.IsTrue(lobby.Join(2));
                 Assert.AreEqual(RoundLobby.Block.NotReady, lobby.DrawBlock);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator TenReversedDrawsClearRoofLocksAndUnfinishedDivesWithoutAnotherTick()
+        {
+            var lobby = Pair();
+            lobby.Configure(1, RoundLobby.Limit.Unlimited);
+            var sweep = new DiveSweep(Physics.defaultPhysicsScene, System.Array.Empty<Collider>());
+            var walkers = new[] { new DiveBody(1, 1, null, Vector3.zero, Vector3.zero) };
+            int impacts = 0, ends = 0;
+            long now = 0;
+            ushort previous = 0;
+            for (int draw = 1; draw <= 10; ++draw)
+            {
+                ulong bird = draw % 2 == 1 ? 0UL : 1UL;
+                ulong buyer = 1 - bird;
+                var game = Draw(lobby, now, bird == 1);
+                var dives = new RoundDives(game, sweep);
+                game.ImpactResolved += _ => ++impacts;
+                game.Ended += () => ++ends;
+                game.Step(game.Id, game.Starts);
+                Assert.AreNotEqual(previous, game.Id);
+                Assert.IsFalse(game.TakeOff(previous, bird));
+                Assert.AreEqual(0, game.PerchOf(bird));
+                Assert.IsNull(game.PerchOf(buyer));
+                Assert.Zero(game.ForOwner(bird).AttackAt);
+                Assert.Zero(game.Mistakes);
+                Assert.IsFalse(game.ForOwner(buyer).Paper);
+                Assert.IsTrue(game.CanMove(bird) && game.CanMove(buyer));
+                Assert.AreEqual(Rejection.WrongRound, game.Release(new Dive(previous, bird, 1)));
+                game.Step(previous, game.Deadline, completed: new[] { buyer });
+                Assert.AreEqual(game.Starts, game.Now);
+
+                // Reuse the same visit and sequence on every draw, with the opposite owner.
+                Rejection Fly(ushort sequence) => dives.Release(new Dive(game.Id, bird, sequence),
+                    PigeonMotor.Mode.Fly, Vector3.up * 2.2f, 0, Vector3.zero);
+                Assert.AreEqual(Rejection.None, Fly(1));
+                dives.Step(game.Now + 1, walkers, new[] { buyer });
+                Assert.IsTrue(game.ForOwner(buyer).Paper);
+                Assert.AreEqual(1, game.Mistakes);
+                Assert.AreEqual(0, game.PerchOf(bird));
+                Assert.IsFalse(game.CanMove(bird));
+                if (draw % 3 == 0)
+                {
+                    game.SetMenu(game.Id, bird, true);
+                    lobby.ReturnToLobby();
+                    Assert.AreEqual(Stop.Cancelled, game.AbortedBy);
+                }
+                else
+                {
+                    game.Step(game.Id, game.Deadline - 1);
+                    Assert.AreEqual(Rejection.None, Fly(2));
+                    Assert.AreEqual(1, dives.ActiveCount);
+                    if (draw % 3 == 1)
+                    {
+                        Assert.IsTrue(lobby.Leave(1));
+                        Assert.AreEqual(Stop.Departure, game.AbortedBy);
+                    }
+                    else
+                    {
+                        game.Step(game.Id, game.Deadline);
+                        Assert.AreEqual(Result.LivingFinisher, game.Outcome);
+                    }
+                }
+                Assert.Zero(dives.ActiveCount);
+                Assert.IsNull(game.PerchOf(bird));
+                lobby.ReturnToLobby();
+                if (lobby.Count == 1) Assert.IsTrue(lobby.Join(1));
+                Assert.AreEqual(RoundLobby.Block.NotReady, lobby.DrawBlock);
+                dives.Step(game.Now + 1, walkers);
+                Assert.AreEqual(draw, impacts);
+                Assert.AreEqual(draw, ends);
+                previous = game.Id;
+                now = game.Now + 1;
+                yield return null;
             }
         }
 

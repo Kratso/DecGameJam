@@ -53,6 +53,7 @@ namespace HumanosVsPalomas
         sealed class Seat
         {
             public Recap Own;
+            public int? Perch;
             public bool Loaded, Menu, Diving;
             public ushort Sequence, InFlight;
         }
@@ -77,6 +78,8 @@ namespace HumanosVsPalomas
         // Host only. Process the actual outcome (including a duplicate reduced to a miss)
         // before any same-tick task credit. Never forward the private target to a guest.
         public event Action<Impact> ImpactResolved;
+        // Runs once, after any final impact. End a draw even if the host never ticks it again.
+        public event Action Ended;
 
         internal MatchRound(ushort id, long tick, ulong[] shuffled, int pigeons, int? limit)
         {
@@ -86,8 +89,13 @@ namespace HumanosVsPalomas
             LoadUntil = tick + LoadTicks;
             waiting = shuffled.Length;
             Survivors = waiting - pigeons;
+            // PlazaRoom spawns birds in draw order. Only impact resolution sorts by client.
             for (int i = 0; i < waiting; ++i)
-                seats.Add(shuffled[i], new Seat { Own = new Recap { Bird = i < pigeons } });
+                seats.Add(shuffled[i], new Seat
+                {
+                    Own = new Recap { Bird = i < pigeons },
+                    Perch = i < pigeons ? i : null
+                });
             birds = new ulong[pigeons];
             Array.Copy(shuffled, birds, pigeons);
             Array.Sort(birds);
@@ -118,11 +126,13 @@ namespace HumanosVsPalomas
                 return;
             Stage = Phase.Aborted;
             AbortedBy = reason;
+            ClearPlay();
         }
 
         public void SetMenu(ushort round, ulong client, bool open)
         {
-            if (round == Id && seats.TryGetValue(client, out var seat))
+            if (round == Id && Stage != Phase.Finished && Stage != Phase.Aborted &&
+                seats.TryGetValue(client, out var seat))
                 seat.Menu = open;
         }
 
@@ -131,6 +141,33 @@ namespace HumanosVsPalomas
 
         public bool CanMove(ulong id) => CanTransmit(id) && !seats[id].Diving &&
             (seats[id].Own.LastContact != Contact.Neighbour || Now >= seats[id].Own.AttackAt);
+
+        // Host indices into PlazaSession.Perches. An approach already occupies its slot.
+        public int? PerchOf(ulong id) => seats.TryGetValue(id, out var seat) ? seat.Perch : null;
+
+        bool PerchFree(int slot)
+        {
+            foreach (ulong bird in birds)
+                if (seats[bird].Perch == slot) return false;
+            return true;
+        }
+
+        public bool ReservePerch(ushort round, ulong id, int slot)
+        {
+            if (round != Id || !CanMove(id) || !seats[id].Own.Bird || seats[id].Perch.HasValue ||
+                slot < 0 || slot >= PlazaSession.Capacity - 1 || !PerchFree(slot))
+                return false;
+            seats[id].Perch = slot;
+            return true;
+        }
+
+        public bool TakeOff(ushort round, ulong id)
+        {
+            if (round != Id || !CanMove(id) || !seats[id].Perch.HasValue)
+                return false;
+            seats[id].Perch = null;
+            return true;
+        }
 
         // The host supplies only current visits. A previously eliminated body cannot shield a living one.
         internal bool CanHit(ushort visit, ulong? player) =>
@@ -152,6 +189,7 @@ namespace HumanosVsPalomas
             if (seat.Diving) return Rejection.Diving;
             if (Now < seat.Own.AttackAt) return Rejection.Recovering;
             if (path != Rejection.None) return path;
+            seat.Perch = null;
             seat.InFlight = dive.Sequence;
             seat.Diving = true;
             return Rejection.None;
@@ -192,7 +230,7 @@ namespace HumanosVsPalomas
                         var hit = contacts[i];
                         if (hit.Dive.Bird == bird && Apply(hit, seats[bird]))
                         {
-                            if (Stage == Phase.Finished) return;
+                            if (Stage != Phase.Playing) return;
                             break;
                         }
                     }
@@ -240,16 +278,50 @@ namespace HumanosVsPalomas
             bird.Own.LastImpact = bird.InFlight;
             bird.Own.LastContact = kind;
             bird.Own.AttackAt = Now + (kind == Contact.Human ? 2 : kind == Contact.Neighbour ? 10 : 3) * Hz;
-            if (Survivors == 0) Finish(Result.LastHumanDown);
-            else if (Mistakes == Limit) Finish(Result.MistakeLimit);
-            ImpactResolved?.Invoke(kind == impact.Kind ? impact : new Impact(impact.Dive, kind));
+            var resolved = kind == impact.Kind ? impact : new Impact(impact.Dive, kind);
+            if (Survivors == 0) Finish(Result.LastHumanDown, resolved);
+            else if (Mistakes == Limit) Finish(Result.MistakeLimit, resolved);
+            else
+            {
+                if (kind == Contact.Neighbour)
+                {
+                    // This bird released its slot on commitment. At most ten other
+                    // birds each occupy one of the eleven return positions.
+                    int slot = 0;
+                    while (!PerchFree(slot)) ++slot;
+                    bird.Perch = slot;
+                }
+                ImpactResolved?.Invoke(resolved);
+            }
             return true;
         }
 
-        void Finish(Result result)
+        void Finish(Result result, Impact? last = null)
         {
             Stage = Phase.Finished;
             Outcome = result;
+            try
+            {
+                if (last.HasValue) ImpactResolved?.Invoke(last.Value);
+            }
+            finally { ClearPlay(); }
+        }
+
+        void ClearPlay()
+        {
+            // The final owner recaps stay frozen. No active permission, reservation,
+            // visit or listener is carried into a new draw.
+            foreach (var seat in seats.Values)
+            {
+                seat.Perch = null;
+                seat.Menu = seat.Diving = false;
+                seat.Sequence = seat.InFlight = 0;
+            }
+            fallenNeighbours.Clear();
+            ImpactResolved = null;
+            var end = Ended;
+            Ended = null;
+            end?.Invoke();
         }
     }
 }
