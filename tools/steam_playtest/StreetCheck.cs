@@ -29,7 +29,7 @@ namespace HumanosVsPalomas
 
         static void StreetEvent(ushort round, int tick, PlazaStreet.Kind kind, PublicBody b)
         {
-            string pose = kind == PlazaStreet.Kind.Hide ? "-" : $"{b.Look}.{(int)b.Hold}.{b.Gesture}.{b.Gestures}.{b.ActionTick}";
+            string pose = kind == PlazaStreet.Kind.Hide ? "-" : $"{b.Look}.{(int)b.Hold}.{b.Gesture}.{b.Gestures}.{b.ActionTick}.{b.KioskPlace}";
             Debug.Log($"T6 event {round} {tick} {kind} {b.Id}.{b.Generation} {pose}");
         }
 
@@ -41,7 +41,7 @@ namespace HumanosVsPalomas
             var bodies = session.Street.Bodies().ToList();
             Debug.Log($"PLAZA street {stage} " + string.Join(" ", bodies.Select(b =>
                 $"{b.body.Id}.{b.body.Generation}.{b.body.Look}.{(int)b.body.Hold}." +
-                $"{b.body.Gesture}.{b.body.Gestures}.{b.body.ActionTick}:" +
+                $"{b.body.Gesture}.{b.body.Gestures}.{b.body.ActionTick}.{b.body.KioskPlace}:" +
                 $"{Mathf.RoundToInt(b.transform.position.x * 100)},{Mathf.RoundToInt(b.transform.position.z * 100)}")));
             Debug.Log($"T6 headings {stage} " + string.Join(" ", bodies.Select(b =>
                 $"{b.body.Id}:{Mathf.RoundToInt(b.transform.eulerAngles.y * 100)}")));

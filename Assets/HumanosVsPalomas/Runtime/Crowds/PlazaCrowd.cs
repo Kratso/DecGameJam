@@ -19,12 +19,13 @@ namespace HumanosVsPalomas
         internal bool Running { get; private set; }
         internal int HostTick { get; private set; }
         internal int HostSteps { get; private set; }
+        internal bool Hosted => watchers != null;
         internal IReadOnlyList<GameObject> Cast => settings.neighbours;
 
         // Seconds without a hidden street before the host uses the one farthest from any player.
         const float Patience = 5;
         // Metres from a player to the place they ask for.
-        const float Reach = 1.5f;
+        internal const float Reach = 1.5f;
         readonly List<Vector3> doors = new();
         readonly List<int> sides = new();
         readonly List<GameObject> bag = new();
@@ -261,7 +262,7 @@ namespace HumanosVsPalomas
         internal ErrandLine LineAt(Vector3 point)
         {
             var kiosk = Lines[(int)Errand.Paper];
-            return kiosk.Distance(point) < Reach ? kiosk : null;
+            return kiosk.Distance(point, true) <= Reach ? kiosk : null;
         }
 
         /// <summary>
@@ -271,18 +272,36 @@ namespace HumanosVsPalomas
         internal Walker Queue(GameObject actor, int look, Vector3 at, ErrandLine line, out PlazaAvatar.Refusal refusal)
         {
             at.y = 0;
+            if (!Running || line != Lines[(int)Errand.Paper])
+            {
+                refusal = PlazaAvatar.Refusal.Blocked;
+                return null;
+            }
+            if (People.Exists(walker => walker.Actor == actor))
+            {
+                refusal = PlazaAvatar.Refusal.AlreadyQueued;
+                return null;
+            }
+            var way = line.Tail - at;
+            if (line.Distance(at, true) > Reach)
+            {
+                refusal = line.Count == 0 ? PlazaAvatar.Refusal.GoToCounter : PlazaAvatar.Refusal.GoToBack;
+                return null;
+            }
             if (!line.HasRoom(false))
             {
                 refusal = PlazaAvatar.Refusal.LineFull;
                 return null;
             }
-            var way = line.Tail - at;
             if (!line.Behind(at) || way.sqrMagnitude > Reach * Reach)
             {
                 refusal = line.Count == 0 ? PlazaAvatar.Refusal.GoToCounter : PlazaAvatar.Refusal.GoToBack;
                 return null;
             }
-            if (Physics.CapsuleCast(at + Vector3.up * .5f, at + Vector3.up * 1.4f, .15f, way.normalized, way.magnitude,
+            // The navigation grid deliberately reserves the lane against through traffic.
+            // A customer checks the actual short step into the lane instead.
+            if (way.sqrMagnitude > 0 &&
+                Physics.CapsuleCast(at + Vector3.up * .5f, at + Vector3.up * 1.4f, .23f, way.normalized, way.magnitude,
                     Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
             {
                 refusal = PlazaAvatar.Refusal.Blocked;
@@ -290,8 +309,11 @@ namespace HumanosVsPalomas
             }
             refusal = PlazaAvatar.Refusal.None;
             var walker = Guide(actor, look, at);
-            walker.Queue(line);
-            return walker;
+            if (walker.Queue(line))
+                return walker;
+            Release(walker);
+            refusal = PlazaAvatar.Refusal.Blocked;
+            return null;
         }
 
         /// <summary>Lets a player read their paper here. Null in a line or too close to a wall.</summary>

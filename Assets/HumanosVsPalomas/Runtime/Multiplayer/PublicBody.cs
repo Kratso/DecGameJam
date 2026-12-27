@@ -14,9 +14,10 @@ namespace HumanosVsPalomas
 
         // Two millimetres over the 100 x 70 m plaza and its side streets.
         const float Unit = .002f;
-        public const int MoveBytes = 8, FullBytes = 21;
+        public const int MoveBytes = 8, FullBytes = 22;
+        public const int PaperTicks = 33;
 
-        public byte Id, Generation, Look, Gesture, Gestures;
+        public byte Id, Generation, Look, Gesture, Gestures, KioskPlace;
         public Pose Hold;
         public Vector3 Position;
         public float Yaw;
@@ -26,7 +27,8 @@ namespace HumanosVsPalomas
         public int Clip;
         public float ClipTime;
 
-        public bool SamePose(in PublicBody other) => Hold == other.Hold && Gestures == other.Gestures;
+        public bool SamePose(in PublicBody other) =>
+            Hold == other.Hold && Gestures == other.Gestures && KioskPlace == other.KioskPlace;
 
         static short Pack(float metres) => (short)Mathf.Clamp(Mathf.RoundToInt(metres / Unit), short.MinValue, short.MaxValue);
 
@@ -58,6 +60,7 @@ namespace HumanosVsPalomas
             writer.WriteValueSafe(Gesture);
             writer.WriteValueSafe(Gestures);
             writer.WriteValueSafe(ActionTick);
+            writer.WriteValueSafe(KioskPlace);
             writer.WriteValueSafe(Clip);
             writer.WriteValueSafe((byte)Mathf.RoundToInt(Mathf.Repeat(ClipTime, 1) * 255));
         }
@@ -71,6 +74,7 @@ namespace HumanosVsPalomas
             reader.ReadValueSafe(out Gesture);
             reader.ReadValueSafe(out Gestures);
             reader.ReadValueSafe(out ActionTick);
+            reader.ReadValueSafe(out KioskPlace);
             reader.ReadValueSafe(out Clip);
             reader.ReadValueSafe(out byte time);
             ClipTime = time / 255f;

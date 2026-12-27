@@ -17,6 +17,7 @@ import tempfile
 import time
 
 import baseline
+import kiosk
 
 TOOLS = Path(__file__).resolve().parent
 PROJECT = TOOLS.parents[1]
@@ -42,7 +43,7 @@ def build(args):
             if source.count(before) != 1:
                 raise SystemExit(f"Review the one-account fixture against {file} before building.")
             path.write_text(source.replace(before, after), encoding="utf-8")
-    checks = ["SteamCheck.cs"] if args.steam else ["PlazaCheck.cs", "MarketTrace.cs", "StreetCheck.cs"]
+    checks = ["SteamCheck.cs"] if args.steam else ["PlazaCheck.cs", "MarketTrace.cs", "StreetCheck.cs", "KioskCheck.cs"]
     for check in checks:
         for name in (check, check + ".meta"):
             shutil.copyfile(checkout / "tools" / "steam_playtest" / name, checkout / RUNTIME / name)
@@ -118,6 +119,8 @@ def exercise(args):
                 cmd.append("-partition")
             if args.street:
                 cmd.append("-street")
+            if args.kiosk:
+                cmd.append("-kiosk")
             if args.baseline:
                 cmd.append("-baseline")
                 if args.crowd_seed is not None:
@@ -211,6 +214,14 @@ def exercise(args):
                     print(log[-2200:])
                 failed = True
         print(f"Connection retries {retries}")
+        if args.kiosk:
+            if failed or not dropped or not reordered:
+                raise SystemExit("T3 needs two successful processes, packet loss and reordering.")
+            metrics = kiosk.compare(logs)
+            metrics.update(seed=args.seed, dropped=dropped, reordered=reordered)
+            (directory / "kiosk.json").write_text(json.dumps(metrics, indent=2) + "\n", encoding="utf-8")
+            print("T3 passed", metrics)
+            return
         if args.street:
             if failed or not dropped or not reordered:
                 raise SystemExit("T6 needs two successful processes, packet loss and reordering.")
@@ -260,7 +271,7 @@ def check_street(logs, shown):
         raise SystemExit("T6 missing a complete street checkpoint.")
     headings = []
     for role, log in zip(("street", "perch"), logs):
-        fields = "ActionTick,Clip,ClipTime,Generation,Gesture,Gestures,Hold,Id,Look,Position,Yaw"
+        fields = "ActionTick,Clip,ClipTime,Generation,Gesture,Gestures,Hold,Id,KioskPlace,Look,Position,Yaw"
         required = {f"T6 view {role} fields={fields}", "T6 abort 1 clear", "T6 abort 2 clear", "T6 solo clear"}
         if not required.issubset(log.splitlines()):
             raise SystemExit(f"T6 {role} privacy or cleanup evidence missing.")
@@ -345,6 +356,7 @@ if __name__ == "__main__":
     run.add_argument("--address", default="127.0.0.1")
     run.add_argument("--impaired", action="store_true")
     run.add_argument("--street", action="store_true", help="T6 with eight neighbours and two impaired loopback peers.")
+    run.add_argument("--kiosk", action="store_true", help="T3 with NPC-only service and both owner assignments.")
     run.add_argument("--partition", action="store_true",
                      help="Add a third round and cut all UDP traffic after voice starts. Includes --impaired.")
     run.add_argument("--seed", type=int, help="Random seed for simulated UDP loss and latency (default 31).")
@@ -357,7 +369,11 @@ if __name__ == "__main__":
     compare.set_defaults(action=compare_runs)
     options = cli.parse_args()
     if options.action == exercise:
-        options.players = options.players or (2 if options.baseline or options.street else 3)
+        options.players = options.players or (2 if options.baseline or options.street or options.kiosk else 3)
+        if options.kiosk:
+            if options.players != 2 or options.baseline or options.street or options.partition or options.address != "127.0.0.1":
+                cli.error("--kiosk requires two loopback players without --street, --baseline or --partition")
+            options.impaired = True
         if options.street:
             if options.players != 2 or options.baseline or options.partition or options.address != "127.0.0.1":
                 cli.error("--street requires two loopback players without --baseline or --partition")
