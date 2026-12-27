@@ -447,6 +447,14 @@ namespace HumanosVsPalomas
             bool me = Me == buyer;
             var body = Humans()[0];
             var animator = body.GetComponent<Animator>();
+            var subject = session.Street.Bodies().Single(p => p.transform == body).body;
+            void Trace(ushort round, int tick, PlazaStreet.Kind kind, PublicBody current)
+            {
+                if (kind == PlazaStreet.Kind.Change && current.Id == subject.Id && current.Generation == subject.Generation)
+                    Debug.Log($"PLAZA purchase {round} {tick} {current.Id}.{current.Generation} " +
+                        $"{current.Gesture}.{current.Gestures}.{current.ActionTick}.{(int)current.Hold}");
+            }
+            session.Street.Changed += Trace;
             int buy = Animator.StringToHash("BuyPaper"), ground = Animator.StringToHash("Ground");
             int Clip() => animator.IsInTransition(0) ? 0 : animator.GetCurrentAnimatorStateInfo(0).shortNameHash;
             bool Carried() => session.Street.Bodies().Any(b => b.transform == body &&
@@ -459,7 +467,8 @@ namespace HumanosVsPalomas
                 float end = Now + 80, press = 0, buying = float.PositiveInfinity;
                 while (!finished)
                 {
-                    Require(Now < end, $"kiosk {part} {(me ? Mine.AtStop.Step + " " + Mine.AtStop.Refusal : "")}");
+                    Require(session.InRound && animator && Now < end,
+                        $"kiosk {part} saw={saw} {(me && session.InRound ? Mine.AtStop.Step + " " + Mine.AtStop.Refusal : "")}");
                     // Stands in for walking there. The host alone knows where the line ends.
                     if (Host && session.Avatars[buyer] is var seat && seat.AtStop.Step == PlazaAvatar.Step.None &&
                         !File.Exists(FileFor(part, 0)) && !File.Exists(FileFor("joined-" + part, 0)) &&
@@ -508,6 +517,7 @@ namespace HumanosVsPalomas
                 yield return Barrier("kiosk-" + part);
             }
             yield return Barrier("kiosk", true);
+            session.Street.Changed -= Trace;
             Debug.Log("PLAZA kiosk cancelled once and bought once");
         }
 

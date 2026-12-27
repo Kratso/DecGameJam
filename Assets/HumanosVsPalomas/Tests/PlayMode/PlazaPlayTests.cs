@@ -324,6 +324,34 @@ namespace HumanosVsPalomas.PlayTests
         }
 
         [UnityTest]
+        public IEnumerator MotionCannotConsumeAReliableActionInFlight()
+        {
+            var guest = new StreetView();
+            var crowd = game.Session.Crowd;
+            var body = new PublicBody { Id = 7, Generation = 1, Position = new Vector3(-11, 0, 0) };
+            guest.Start(1, 10, 0);
+            guest.Show(10, body);
+            guest.Tick(0, 0, crowd);
+            try
+            {
+                body.Gestures = 1;
+                body.ActionTick = 12;
+                guest.Advance(14, .13);
+                guest.Repair(14, body);
+                guest.Tick(.3, .3f, crowd);
+                Assert.Zero(guest.Bodies()[0].Item1.Gestures, "motion must wait for the reliable action");
+                Assert.IsTrue(guest.Change(12, body));
+                guest.Tick(.34, .04f, crowd);
+                Assert.AreEqual(1, guest.Bodies()[0].Item1.Gestures);
+                Assert.IsFalse(guest.Change(12, body));
+                guest.Tick(1, .66f, crowd);
+                Assert.AreEqual(12, guest.Bodies()[0].Item1.ActionTick);
+                yield return null;
+            }
+            finally { guest.Clear(); }
+        }
+
+        [UnityTest]
         public IEnumerator RepairRestoresTheHeldPoseWithoutReplayingAnOlderGesture()
         {
             var guest = new StreetView();
