@@ -8,6 +8,7 @@ def require(ok, message):
 
 def records(log):
     draws = {str(n): {} for n in range(1, 7)}
+    current = 0
     for line in log.splitlines():
         if not line.startswith("KDR "):
             continue
@@ -15,6 +16,8 @@ def records(log):
         require(len(parts) >= 4, f"malformed trace {line}")
         _, kind, draw, *fields = parts
         require(draw in draws and kind not in draws[draw], f"unexpected or duplicate {line}")
+        require(current <= int(draw) <= current + 1, f"out-of-order draw {draw}")
+        current = int(draw)
         draws[draw][kind] = fields
     return draws
 
@@ -59,7 +62,8 @@ def compare(logs):
                     expected["grant"] = ["None", "Paper"]
             different = sorted(k for k in actual.keys() | expected.keys() if actual.get(k) != expected.get(k))
             require(not different, f"draw {draw} {side} unexpected fields {different}")
-            require([k for k in actual if k in public] == list(public), f"draw {draw} {side} public event order")
+            sequence = [k for k in actual if k in public or k == "result"]
+            require(sequence == [*public, "result"], f"draw {draw} {side} public event order")
         summary[f"draw{draw}"] = dict(bird="host" if host_bird else "guest", start=start, impact=impact,
                                        transfer=start + 33 if paid else None, recovery=impact + 60)
     return summary

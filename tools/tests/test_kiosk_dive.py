@@ -49,6 +49,8 @@ class KioskDiveTraceTest(unittest.TestCase):
     def test_missed_event_wrong_owner_private_leak_or_duplicate_fails(self):
         host, guest = traces()
         for pair in ([host], [guest, host], [host, guest.replace("hide 4 4.2", "hide 4 4.3")],
+                     [host.replace("buyer 2 7 False", "buyer 2 8 False"), guest],
+                     [host, guest.replace("buyer 1 7 False", "buyer 1 8 False")],
                      [host, guest.replace("KDR grant 5 None Paper", "")],
                      [host, guest.replace("KDR transfer 5 4.2 533", "")],
                      [host, guest + "\nKDR grant 5 None Paper"], [host + "\nKDR grant 5 None Paper", guest],
@@ -56,3 +58,13 @@ class KioskDiveTraceTest(unittest.TestCase):
                      [host, guest + "\nKDR hide 6 4.2 634"], [host, guest + "\nKDR buyer 6 7 False Paper 0"]):
             with self.assertRaises(SystemExit):
                 kiosk_dive.compare(pair)
+
+    def test_replayed_draw_or_result_before_removal_fails(self):
+        host, guest = traces()
+        for marker in ("KDR hide 1", "KDR result 1"):
+            lines = guest.splitlines()
+            late = next(line for line in lines if line.startswith(marker))
+            lines.remove(late)
+            lines.insert(2 if marker == "KDR hide 1" else len(lines), late)
+            with self.subTest(marker=marker), self.assertRaises(SystemExit):
+                kiosk_dive.compare([host, "\n".join(lines)])

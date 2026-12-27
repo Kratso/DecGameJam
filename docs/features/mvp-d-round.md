@@ -152,8 +152,9 @@ in `tools/steam_playtest`. Keep the market, live controls and shipped protocol u
 
 - T4 checks a protected human under both canvas panels at each of the six stalls.
   Prove the same dive could reach the human if the panel were absent.
-- T5 interrupts input during a committed dive. Check that the dive resolves once,
-  the host keeps time and no held input or stale release survives the interruption.
+- T5 interrupts input during a committed dive. The buyer stops moving and remains
+  vulnerable. The bird resolves the dive once. The host keeps time and no held
+  aim or stale release survives the interruption.
 - T6 compares a real kiosk visit with an impact before, on and after the transfer.
   Check both role assignments. Only a purchase completed before impact should count.
 
@@ -165,8 +166,8 @@ Advancing the host clock or ending the draw closes that tick to further receipts
 ### Verification
 
 Repeat the verification above. Look for `PaperRequiresAllContacts`,
-`DiveStopsAtBothCanvasPanels`, `DiveSurvivesFocusLoss` and the three `DiveOnTick`
-tests. The focus test calls the same pause path as losing focus. It does not switch
+`DiveStopsAtBothCanvasPanels`, both `FocusLoss` cases and the three `DiveOnTick`
+tests. The focus tests call the same pause path as losing focus. They do not switch
 OS windows. The canvas control omits one panel from the query without editing the map.
 
 1. Run `python tools/steam_playtest/verify.py build Builds/KioskDiveReview` from the

@@ -49,7 +49,7 @@ namespace HumanosVsPalomas
             var previous = Vector3.zero;
             string receipt = null, serving = null;
             bool hidden = false, paid = false;
-            uint ticket = 0;
+            uint hostTicket = 0;
 
             void Receive(ulong sender, FastBufferReader reader)
             {
@@ -86,7 +86,7 @@ namespace HumanosVsPalomas
             void Resolve(Impact hit)
             {
                 Require(hit.Kind == Contact.Human && hit.Target == buyer.Player && buyer.Alive &&
-                    front.Ticket == ticket && match.Now == front.ServiceTick + impactAge, "wrong counter impact");
+                    front.Ticket == hostTicket && match.Now == front.ServiceTick + impactAge, "wrong counter impact");
                 buyer.EndLife();
                 Require(!buyer.Alive && !buyer.Carrying && !buyer.Body.activeSelf && front.Ticket == 0 &&
                     !session.Crowd.People.Contains(front) && Kiosk.Count == 0, "impact left a live visit");
@@ -105,7 +105,7 @@ namespace HumanosVsPalomas
                     var start = aim - Kiosk.Face * 1.6f + Vector3.up * (1.2f - .185f);
                     Require(dives.Release(new Dive(draw, bird, 1), PigeonMotor.Mode.Fly, start, 0, aim) ==
                         Rejection.None, "kiosk release rejected");
-                    Debug.Log($"KDR launch {draw} {visit.Id}.{visit.Generation} {tick} {ticket}");
+                    Debug.Log($"KDR launch {draw} {visit.Id}.{visit.Generation} {tick} {hostTicket}");
                 }
                 var body = new DiveBody(visit.Id, visit.Generation, buyer.Player, previous, feet);
                 previous = feet;
@@ -145,7 +145,9 @@ namespace HumanosVsPalomas
                     StandAt(Kiosk.Slot(0));
                 }
                 yield return Request("dive", 1);
-                if (!Mine.IsPigeon) ticket = Mine.AtStop.Ticket;
+                // Keep the owner's observation independent of the host ledger even
+                // on draws where the host also happens to be the buyer.
+                uint ownerTicket = Mine.AtStop.Ticket;
                 yield return Barrier(Stage("ticket"));
                 if (Host)
                 {
@@ -163,8 +165,8 @@ namespace HumanosVsPalomas
                         session.Layout.GetComponentsInChildren<Collider>()));
                     front = Kiosk.At(0);
                     previous = front.Actor.transform.position;
-                    ticket = front.Ticket;
-                    Require(ticket != 0 && front.Actor == buyer.Body && front.Guided, "wrong buyer");
+                    hostTicket = front.Ticket;
+                    Require(hostTicket != 0 && front.Actor == buyer.Body && front.Guided, "wrong buyer");
                     Time.timeScale = 1;
                     yield return Until(() => match.Stage == Phase.Finished, "counter impact", 10);
                     receipt = DiveReceipt(match, Me);
@@ -179,11 +181,12 @@ namespace HumanosVsPalomas
                 Debug.Log($"KDR result {receipt}");
                 if (Mine.IsPigeon)
                 {
-                    Require(Mine.AtStop.Equals(default) && Mine.ToDo == 0 && Mine.Done == 0 && (Host || !Shopper),
+                    Require(ownerTicket == 0 && Mine.AtStop.Equals(default) &&
+                        Mine.ToDo == 0 && Mine.Done == 0 && (Host || !Shopper),
                         "observer received a private visit");
                     Debug.Log($"KDR bird {draw} private=0");
                 }
-                else Debug.Log($"KDR buyer {draw} {ticket} {Mine.Alive} {Mine.Done} {Mine.AtStop.Ticket}");
+                else Debug.Log($"KDR buyer {draw} {ownerTicket} {Mine.Alive} {Mine.Done} {Mine.AtStop.Ticket}");
                 yield return Barrier(Stage("scored"));
             }
             finally

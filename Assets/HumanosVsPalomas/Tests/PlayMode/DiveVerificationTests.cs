@@ -56,6 +56,45 @@ namespace HumanosVsPalomas.PlayTests
         }
 
         [UnityTest]
+        public IEnumerator DiveStillHitsWhenFocusLossStopsTheBuyer()
+        {
+            yield return OpenKiosk(0);
+            var street = game.Session.Street;
+            var match = DivingRound(street.Round);
+            var dives = new RoundDives(match, MarketCover());
+            var visit = street.Bodies().Single(p => p.transform == customer.Body.transform).body;
+            var start = game.Session.Layout.HumanStarts[0].position;
+            Place(customer, start);
+            game.ShowMenu(false);
+            customer.Drive(Vector3.right, 0, true);
+            customer.StepHost(1f / Hz);
+            var feet = customer.Body.transform.position;
+            Assert.Greater(feet.x, start.x, "Buyer never started moving");
+            Assert.AreEqual(Rejection.None, dives.Release(new Dive(match.Id, 1, 1), PigeonMotor.Mode.Fly,
+                feet + Vector3.up * 5, 0, feet));
+            match.ImpactResolved += hit =>
+            {
+                if (hit.Kind == Contact.Human && hit.Target == customer.Player) customer.EndLife();
+            };
+
+            game.PauseControls();
+            match.SetMenu(match.Id, customer.Player, game.MenuOpen);
+            Assert.IsFalse(match.CanMove(customer.Player));
+            for (int i = 0; i < 10 && dives.ActiveCount > 0; ++i)
+            {
+                customer.StepHost(1f / Hz);
+                var next = customer.Body.transform.position;
+                Assert.AreEqual(feet.x, next.x, .0001f, "Held movement survived focus loss");
+                var body = new DiveBody(visit.Id, visit.Generation, customer.Player, feet, next);
+                dives.Step(match.Now + 1, new[] { body });
+                feet = next;
+            }
+            Assert.AreEqual(Result.LastHumanDown, match.Outcome);
+            Assert.IsFalse(customer.Alive || customer.Body.activeSelf);
+            Assert.IsTrue(match.ForOwner(customer.Player).Eliminated);
+        }
+
+        [UnityTest]
         public IEnumerator DiveSurvivesFocusLossButHeldAimAndQueuedReleasesDoNot()
         {
             var session = game.Session;
