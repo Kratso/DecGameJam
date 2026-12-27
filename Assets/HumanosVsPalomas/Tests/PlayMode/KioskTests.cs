@@ -23,10 +23,24 @@ namespace HumanosVsPalomas.PlayTests
             yield return null;
             customer = Object.Instantiate(session.Human, Vector3.zero, Quaternion.identity);
             customer.NetworkObject.SpawnWithOwnership(NetworkManager.ServerClientId, true);
-            session.Street.OpenRound(Crowd, new List<PlazaAvatar> { customer });
+            // Instantiate only the front neighbour. Removing a normal full market would make
+            // the host refill it through the streets throughout the obstruction test.
+            var settings = Resources.Load<CrowdSettings>("PlazaCrowd");
+            int previous = settings.fixedPopulation, seed = settings.seed;
+            try
+            {
+                settings.fixedPopulation = 1;
+                settings.seed = 45;
+                session.Street.OpenRound(Crowd, new List<PlazaAvatar> { customer });
+            }
+            finally
+            {
+                settings.fixedPopulation = previous;
+                settings.seed = seed;
+            }
             game.PauseControls();
             kiosk = Crowd.Lines[(int)Errand.Paper];
-            // Keep the first tickets in their original order. New traffic starts at a street.
+            // Empty-counter cases remove the front ticket before the first tick.
             for (int i = Crowd.People.Count - 1; i >= keep; --i)
             {
                 var walker = Crowd.People[i];
@@ -173,6 +187,21 @@ namespace HumanosVsPalomas.PlayTests
         [UnityTest] public IEnumerator AShopperBetweenTwoNeighboursTakesTheReopenedLeft() => Reopen(-1);
         [UnityTest] public IEnumerator AShopperBetweenTwoNeighboursTakesTheReopenedRight() => Reopen(1);
 
+        IEnumerator WaitForLine(System.Func<bool> ready, int seconds, string stage, Walker middle, Walker last)
+        {
+            int start = Crowd.HostTick;
+            float deadline = Time.realtimeSinceStartup + seconds + 15;
+            while (!ready() && (start == 0 || Crowd.HostTick - start < seconds * PlazaSession.TickRate) &&
+                   Time.realtimeSinceStartup < deadline)
+            {
+                if (start == 0) start = Crowd.HostTick;
+                yield return null;
+            }
+            Assert.IsTrue(ready(), $"{stage} after {Crowd.HostTick - start} ticks, " +
+                $"buyer {middle.State}/{middle.Ticket} at {middle.Position}, " +
+                $"next {last.State}/{last.Ticket} at {last.Position}, queue {kiosk.Count}");
+        }
+
         IEnumerator Reopen(int side)
         {
             yield return OpenKiosk(1);
@@ -189,7 +218,7 @@ namespace HumanosVsPalomas.PlayTests
             Assert.Less(middle.Ticket, last.Ticket);
             Assert.AreEqual(2, customer.AtStop.Place);
             var ticket = middle.Ticket;
-            yield return Until(() => customer.AtStop.Step == PlazaAvatar.Step.Buying, 15);
+            yield return WaitForLine(() => customer.AtStop.Step == PlazaAvatar.Step.Buying, 15, "first exit", middle, last);
             Assert.Zero(first.Ticket);
             Assert.AreEqual(ticket, middle.Ticket);
             Assert.AreSame(middle, kiosk.At(0));
@@ -198,17 +227,17 @@ namespace HumanosVsPalomas.PlayTests
             var right = Block(kiosk.Exit(1));
             try
             {
-                yield return Until(() => customer.AtStop.Step == PlazaAvatar.Step.SteppingAside, 10);
+                yield return WaitForLine(() => customer.AtStop.Step == PlazaAvatar.Step.SteppingAside, 10, "buyer turn", middle, last);
                 int blocked = Crowd.HostTick;
-                yield return Until(() => Crowd.HostTick - blocked >= 35, 4);
+                yield return WaitForLine(() => Crowd.HostTick - blocked >= 35, 4, "blocked", middle, last);
                 Assert.AreSame(middle, kiosk.At(0));
                 Assert.AreEqual(PlazaAvatar.Tasks.Paper, customer.Done);
                 Assert.AreEqual(0, last.ServiceTick, "nobody passes the blocked customer");
                 (side < 0 ? left : right).enabled = false;
-                yield return Until(() => middle.Ticket == 0, 5);
+                yield return WaitForLine(() => middle.Ticket == 0, 5, "reopened exit", middle, last);
                 Assert.Greater(side * Vector3.Dot(customer.transform.position - kiosk.Front, kiosk.Side), 1.3f);
                 Assert.AreSame(last, kiosk.At(0));
-                yield return Until(() => last.Bought, 10);
+                yield return WaitForLine(() => last.Bought, 10, "next service", middle, last);
                 Assert.AreEqual(1, last.KioskPlace);
                 Assert.AreEqual(PlazaAvatar.Tasks.Paper, customer.Done);
             }
