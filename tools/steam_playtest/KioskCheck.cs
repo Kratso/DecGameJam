@@ -21,9 +21,10 @@ namespace HumanosVsPalomas
         }
 
         // The host alone stages positions. Both copies log what the ordinary game received.
-        void StandAt(Vector3 point)
+        void StandAt(Vector3 point) => StandAt(Shopper, point);
+
+        void StandAt(PlazaAvatar buyer, Vector3 point)
         {
-            var buyer = Shopper;
             Require(Host && buyer.AtStop.Step == PlazaAvatar.Step.None, "cannot move a guided shopper");
             var controller = buyer.GetComponent<CharacterController>();
             controller.enabled = false;

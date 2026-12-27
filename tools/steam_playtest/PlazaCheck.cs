@@ -481,10 +481,9 @@ namespace HumanosVsPalomas
                         line.Count > 0 && line.HasRoom(false) &&
                         Vector3.Distance(seat.transform.position, line.Tail) > .8f)
                     {
-                        var controller = seat.GetComponent<CharacterController>();
-                        controller.enabled = false;
-                        seat.transform.position = line.Tail;
-                        controller.enabled = true;
+                        // A local buyer can press E in this same frame. Stage both halves of
+                        // the body before the host checks for displacement on the next tick.
+                        StandAt(seat, line.Tail);
                     }
                     if (me)
                     {
