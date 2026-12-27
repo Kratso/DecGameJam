@@ -42,10 +42,10 @@ namespace HumanosVsPalomas
                 crowd.seed = 41;
                 crowd.neighbours = crowd.neighbours.Take(4).ToArray();
             }
-            if (args.Contains("-kiosk"))
+            if (args.Contains("-kiosk") || args.Contains("-kioskDive"))
             {
                 var crowd = Resources.Load<CrowdSettings>("PlazaCrowd");
-                crowd.fixedPopulation = 4;
+                crowd.fixedPopulation = args.Contains("-kioskDive") ? 1 : 4;
                 crowd.seed = 45;
             }
         }
@@ -149,9 +149,11 @@ namespace HumanosVsPalomas
             session.StartSession(Host, transport);
             if (Host) File.WriteAllText(FileFor("listening", 0), "");
             yield return Connected("joined");
-            if (args.Contains("-street") || args.Contains("-kiosk"))
+            if (args.Contains("-street") || args.Contains("-kiosk") || args.Contains("-kioskDive"))
             {
-                yield return args.Contains("-street") ? StreetCheck() : KioskCheck();
+                if (args.Contains("-street")) yield return StreetCheck();
+                else if (args.Contains("-kioskDive")) yield return KioskDiveCheck();
+                else yield return KioskCheck();
                 Debug.Log($"PLAZA PASS {index}");
                 Application.Quit();
                 yield break;

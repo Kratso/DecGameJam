@@ -13,6 +13,9 @@ namespace HumanosVsPalomas
         PlazaAvatar Shopper => session.Avatars.Values.SingleOrDefault(a => !a.IsPigeon);
         string Stage(string label) => $"t3-{session.Street.Round}-{label}";
 
+        NetworkVariable<PlazaAvatar.Tasks> MyProgress => (NetworkVariable<PlazaAvatar.Tasks>)typeof(PlazaAvatar)
+            .GetField("done", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(Mine);
+
         static void PurchaseEvent(ushort round, int tick, PlazaStreet.Kind kind, PublicBody b)
         {
             if (kind == PlazaStreet.Kind.Change)
@@ -197,8 +200,7 @@ namespace HumanosVsPalomas
                 yield return Until(() => session.Street.Ready && game.Player && Mine.Shown, "kiosk draw");
                 game.PauseControls();
                 session.Street.Changed += PurchaseEvent;
-                var progress = (NetworkVariable<PlazaAvatar.Tasks>)typeof(PlazaAvatar)
-                    .GetField("done", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(Mine);
+                var progress = MyProgress;
                 void Grant(PlazaAvatar.Tasks from, PlazaAvatar.Tasks to) => Debug.Log($"T3 grant {draw} {from} {to}");
                 progress.OnValueChanged += Grant;
                 yield return Barrier(Stage("ready"));

@@ -46,6 +46,38 @@ namespace HumanosVsPalomas.Tests
         }
 
         [Test]
+        public void PaperRequiresAllContactsOnTheCurrentTickAndALivingBuyer()
+        {
+            var game = Play(5, 2);
+            long tick = game.Now + 1;
+            Assert.IsFalse(game.TryCreditPaper(game.Id, tick, 2));
+            int callbacks = 0;
+            game.ImpactResolved += _ =>
+            {
+                ++callbacks;
+                Assert.IsFalse(game.TryCreditPaper(game.Id, tick, 2));
+                Assert.IsFalse(game.TryCreditPaper(game.Id, tick - 1, 3));
+            };
+            game.Step(game.Id, tick, new[]
+            {
+                new Impact(Launch(game, 0), Contact.Miss),
+                new Impact(Launch(game, 1), Contact.Human, 2)
+            });
+            Assert.AreEqual(2, callbacks);
+            Assert.IsFalse(game.TryCreditPaper(game.Id, tick, 2));
+            Assert.IsFalse(game.TryCreditPaper(game.Id, tick, 1));
+            Assert.IsFalse(game.TryCreditPaper(game.Id, tick, 99));
+            Assert.IsFalse(game.TryCreditPaper((ushort)(game.Id - 1), tick, 3));
+            Assert.IsFalse(game.TryCreditPaper(game.Id, tick - 1, 3));
+            Assert.IsTrue(game.TryCreditPaper(game.Id, tick, 3));
+            Assert.IsFalse(game.TryCreditPaper(game.Id, tick, 3));
+            game.Step(game.Id, game.Deadline);
+            Assert.AreEqual(Result.LivingFinisher, game.Outcome);
+            Assert.IsFalse(game.TryCreditPaper(game.Id, game.Now, 4));
+            Assert.IsFalse(game.ForOwner(2).Paper || game.ForOwner(4).Paper);
+        }
+
+        [Test]
         public void EverySplitShufflesExactlyTheRosterAndDefaultsToTheHumanCount()
         {
             var random = new Random(47);

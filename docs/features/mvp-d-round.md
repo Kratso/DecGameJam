@@ -144,7 +144,52 @@ and `TenReversedDraws`. In the detached check the host trace must show
 its own recap. Both processes must record one reset per draw before going on.
 Live input, room, voice and network integration remain for the following phases.
 
-## Phase 4 — Connect live contacts and the kiosk
+## Phase 4 — Check cover, focus loss and kiosk impacts in isolation
+
+Kratso with Codex owns `feature/47-4-gameplay-checks`. Add a host credit check to
+the isolated `MatchRound`, Edit Mode and Play Mode tests and a two-player diagnostic
+in `tools/steam_playtest`. Keep the market, live controls and shipped protocol unchanged.
+
+- T4 checks a protected human under both canvas panels at each of the six stalls.
+  Prove the same dive could reach the human if the panel were absent.
+- T5 interrupts input during a committed dive. Check that the dive resolves once,
+  the host keeps time and no held input or stale release survives the interruption.
+- T6 compares a real kiosk visit with an impact before, on and after the transfer.
+  Check both role assignments. Only a purchase completed before impact should count.
+
+The host steps dives before the street services the queue. After the street tick,
+use the buyer's actual completed task to call `TryCreditPaper`. It accepts a receipt
+once for a living human in the current draw, after all contacts on that tick.
+Advancing the host clock or ending the draw closes that tick to further receipts.
+
+### Verification
+
+Repeat the verification above. Look for `PaperRequiresAllContacts`,
+`DiveStopsAtBothCanvasPanels`, `DiveSurvivesFocusLoss` and the three `DiveOnTick`
+tests. The focus test calls the same pause path as losing focus. It does not switch
+OS windows. The canvas control omits one panel from the query without editing the map.
+
+1. Run `python tools/steam_playtest/verify.py build Builds/KioskDiveReview` from the
+   exact commit. Use a fresh directory. Wait for the shared queue request.
+2. Run `python tools/steam_playtest/verify.py run "<queued exe>" --kiosk-dive --seed 47`.
+   Repeat with `--kiosk --seed 45` for the original shared queue regression.
+3. Compare the `KDR` lines in `0.log` and `1.log` and the generated `kiosk_dive.json`.
+   Both players should see one service and the same visit disappear on impact.
+   The bird gets one hit and a 60-tick recovery. Only the buyer sees a ticket and
+   private credit. Neither player should retain a ticket after impact.
+
+| Draws | Host bird | Guest bird | Service age at impact | Expected paper credit |
+| --- | --- | --- | --- | --- |
+| Before transfer | 1 | 2 | 32 | None |
+| At transfer | 3 | 4 | 33 | None |
+| After transfer | 5 | 6 | 34 | One grant at 33 |
+
+This pair uses the real room, kiosk request, buyer and host clock over impaired loopback.
+The host stages the approach and release against the buyer's capsule. Only the detached
+player sends results over the diagnostic channel. Live input and the two-screen review
+remain separate.
+
+## Phase 5 — Connect live contacts and the kiosk
 
 After C, claim the shared scripts on #47. Bind the ready roster and clock to the actual room,
 baseline acknowledgement, input and owner messages. T4 must sweep launch and travel at 18 m/s
@@ -152,7 +197,7 @@ up to 40 m against static cover, initial overlaps and moving bodies including la
 Resolve the first eligible hit, including full buffers. Apply life loss before same-tick kiosk
 credit, release tickets, cancel speech and inputs, and enforce the return to a roof.
 
-## Phase 5 — Verify the playable rematch
+## Phase 6 — Verify the playable rematch
 
 Run T4 and T5 in the market and repeat the two-process cases with real input and contact.
 Verify teardown, preserved lobby mutes, zero stale actors or task state, and replay with exchanged

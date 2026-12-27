@@ -18,6 +18,7 @@ import time
 
 import baseline
 import kiosk
+import kiosk_dive
 
 TOOLS = Path(__file__).resolve().parent
 PROJECT = TOOLS.parents[1]
@@ -43,7 +44,8 @@ def build(args):
             if source.count(before) != 1:
                 raise SystemExit(f"Review the one-account fixture against {file} before building.")
             path.write_text(source.replace(before, after), encoding="utf-8")
-    checks = ["SteamCheck.cs"] if args.steam else ["PlazaCheck.cs", "MarketTrace.cs", "StreetCheck.cs", "KioskCheck.cs"]
+    checks = ["SteamCheck.cs"] if args.steam else [
+        "PlazaCheck.cs", "MarketTrace.cs", "StreetCheck.cs", "KioskCheck.cs", "KioskDiveCheck.cs"]
     for check in checks:
         for name in (check, check + ".meta"):
             shutil.copyfile(checkout / "tools" / "steam_playtest" / name, checkout / RUNTIME / name)
@@ -119,8 +121,8 @@ def exercise(args):
                 cmd.append("-partition")
             if args.street:
                 cmd.append("-street")
-            if args.kiosk:
-                cmd.append("-kiosk")
+            if args.kiosk or args.kiosk_dive:
+                cmd.append("-kioskDive" if args.kiosk_dive else "-kiosk")
             if args.baseline:
                 cmd.append("-baseline")
                 if args.crowd_seed is not None:
@@ -214,13 +216,14 @@ def exercise(args):
                     print(log[-2200:])
                 failed = True
         print(f"Connection retries {retries}")
-        if args.kiosk:
+        if args.kiosk or args.kiosk_dive:
+            name, check = ("kiosk_dive", kiosk_dive) if args.kiosk_dive else ("kiosk", kiosk)
             if failed or not dropped or not reordered:
-                raise SystemExit("T3 needs two successful processes, packet loss and reordering.")
-            metrics = kiosk.compare(logs)
+                raise SystemExit(f"{name} needs two successful processes, packet loss and reordering.")
+            metrics = check.compare(logs)
             metrics.update(seed=args.seed, dropped=dropped, reordered=reordered)
-            (directory / "kiosk.json").write_text(json.dumps(metrics, indent=2) + "\n", encoding="utf-8")
-            print("T3 passed", metrics)
+            (directory / f"{name}.json").write_text(json.dumps(metrics, indent=2) + "\n", encoding="utf-8")
+            print("Kiosk dives passed" if args.kiosk_dive else "T3 passed", metrics)
             return
         if args.street:
             if failed or not dropped or not reordered:
@@ -356,7 +359,9 @@ if __name__ == "__main__":
     run.add_argument("--address", default="127.0.0.1")
     run.add_argument("--impaired", action="store_true")
     run.add_argument("--street", action="store_true", help="T6 with eight neighbours and two impaired loopback peers.")
-    run.add_argument("--kiosk", action="store_true", help="T3 with NPC-only service and both owner assignments.")
+    counter = run.add_mutually_exclusive_group()
+    counter.add_argument("--kiosk", action="store_true", help="T3 with NPC-only service and both owner assignments.")
+    counter.add_argument("--kiosk-dive", action="store_true", help="Score six dives around the real paper transfer.")
     run.add_argument("--partition", action="store_true",
                      help="Add a third round and cut all UDP traffic after voice starts. Includes --impaired.")
     run.add_argument("--seed", type=int, help="Random seed for simulated UDP loss and latency (default 31).")
@@ -369,10 +374,11 @@ if __name__ == "__main__":
     compare.set_defaults(action=compare_runs)
     options = cli.parse_args()
     if options.action == exercise:
-        options.players = options.players or (2 if options.baseline or options.street or options.kiosk else 3)
-        if options.kiosk:
+        kiosk_pair = options.kiosk or options.kiosk_dive
+        options.players = options.players or (2 if options.baseline or options.street or kiosk_pair else 3)
+        if kiosk_pair:
             if options.players != 2 or options.baseline or options.street or options.partition or options.address != "127.0.0.1":
-                cli.error("--kiosk requires two loopback players without --street, --baseline or --partition")
+                cli.error("kiosk checks require two loopback players without --street, --baseline or --partition")
             options.impaired = True
         if options.street:
             if options.players != 2 or options.baseline or options.partition or options.address != "127.0.0.1":
