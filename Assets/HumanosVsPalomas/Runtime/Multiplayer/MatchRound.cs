@@ -1,0 +1,239 @@
+using System;
+using System.Collections.Generic;
+
+namespace HumanosVsPalomas
+{
+    /// <summary>One host draw. No Unity frame time, network callbacks or public player mapping.</summary>
+    internal sealed class MatchRound
+    {
+        public const int Hz = (int)PlazaSession.TickRate;
+        public const int LoadTicks = 20 * Hz, CountdownTicks = 3 * Hz, PlayTicks = 180 * Hz;
+
+        public enum Phase { Loading, Countdown, Playing, Finished, Aborted }
+        public enum Stop { None, LoadTimeout, Departure, Cancelled }
+        public enum Result { None, LastHumanDown, MistakeLimit, LivingFinisher, Draw }
+        public enum Rejection { None, WrongRound, NotPlaying, NotBird, Menu, Stale, Diving, Recovering }
+        public enum Contact { None, Miss, Human, Neighbour }
+
+        // Derive Bird from the sender. A contact comes only from the host's sweep.
+        internal readonly struct Dive
+        {
+            public readonly ushort Round, Sequence;
+            public readonly ulong Bird;
+
+            public Dive(ushort round, ulong bird, ushort sequence) =>
+                (Round, Bird, Sequence) = (round, bird, sequence);
+        }
+
+        internal readonly struct Impact
+        {
+            public readonly Dive Dive;
+            public readonly Contact Kind;
+            // Host-only client ID for humans. Pack a neighbour's generation above its street ID.
+            public readonly ulong Target;
+
+            public Impact(Dive dive, Contact kind, ulong target = 0) =>
+                (Dive, Kind, Target) = (dive, kind, target);
+        }
+
+        // Send only to this seat's owner. No target identities or other players' task state.
+        internal struct Recap
+        {
+            public bool Bird, Eliminated, Paper;
+            public int Hits, Mistakes, Misses;
+            public ushort LastImpact;
+            public Contact LastContact;
+            public long AttackAt;
+        }
+
+        sealed class Seat
+        {
+            public Recap Own;
+            public bool Loaded, Menu, Diving;
+            public ushort Sequence, InFlight;
+        }
+
+        readonly Dictionary<ulong, Seat> seats = new();
+        readonly HashSet<ulong> fallenNeighbours = new();
+        readonly ulong[] birds;
+        int waiting;
+
+        public ushort Id { get; }
+        public int? Limit { get; }
+        public int Mistakes { get; private set; }
+        public int Survivors { get; private set; }
+        public Phase Stage { get; private set; }
+        public Result Outcome { get; private set; }
+        public Stop AbortedBy { get; private set; }
+        public long Now { get; private set; }
+        public long LoadUntil { get; }
+        public long Starts { get; private set; }
+        public long Deadline => Starts + PlayTicks;
+
+        internal MatchRound(ushort id, long tick, ulong[] shuffled, int pigeons, int? limit)
+        {
+            Id = id;
+            Limit = limit;
+            Now = tick;
+            LoadUntil = tick + LoadTicks;
+            waiting = shuffled.Length;
+            Survivors = waiting - pigeons;
+            for (int i = 0; i < waiting; ++i)
+                seats.Add(shuffled[i], new Seat { Own = new Recap { Bird = i < pigeons } });
+            birds = new ulong[pigeons];
+            Array.Copy(shuffled, birds, pigeons);
+            Array.Sort(birds);
+        }
+
+        public Recap ForOwner(ulong client) => seats[client].Own;
+
+        public bool Loaded(ushort round, ulong client, long tick)
+        {
+            if (round != Id || Stage != Phase.Loading || tick < Now ||
+                !seats.TryGetValue(client, out var seat) || seat.Loaded)
+                return false;
+            Step(round, tick);
+            if (Stage != Phase.Loading)
+                return false;
+            seat.Loaded = true;
+            if (--waiting == 0)
+            {
+                Starts = tick + CountdownTicks;
+                Stage = Phase.Countdown;
+            }
+            return true;
+        }
+
+        internal void Abort(Stop reason)
+        {
+            if (Stage == Phase.Finished || Stage == Phase.Aborted)
+                return;
+            Stage = Phase.Aborted;
+            AbortedBy = reason;
+        }
+
+        public void SetMenu(ushort round, ulong client, bool open)
+        {
+            if (round == Id && seats.TryGetValue(client, out var seat))
+                seat.Menu = open;
+        }
+
+        public bool CanTransmit(ulong id) => Stage == Phase.Playing &&
+            seats.TryGetValue(id, out var seat) && !seat.Menu && !seat.Own.Eliminated;
+
+        public bool CanMove(ulong id) => CanTransmit(id) && !seats[id].Diving &&
+            (seats[id].Own.LastContact != Contact.Neighbour || Now >= seats[id].Own.AttackAt);
+
+        // Call after the host validates the physical path. Record a rejected sequence too:
+        // a delayed repeat of a blocked release must never start a second dive.
+        public Rejection Release(Dive dive)
+        {
+            if (dive.Round != Id) return Rejection.WrongRound;
+            if (Stage == Phase.Finished || Stage == Phase.Aborted) return Rejection.NotPlaying;
+            if (!seats.TryGetValue(dive.Bird, out var seat) || !seat.Own.Bird) return Rejection.NotBird;
+            if (unchecked((short)(dive.Sequence - seat.Sequence)) <= 0) return Rejection.Stale;
+            seat.Sequence = dive.Sequence;
+            if (Stage != Phase.Playing) return Rejection.NotPlaying;
+            if (seat.Menu) return Rejection.Menu;
+            if (seat.Diving) return Rejection.Diving;
+            if (Now < seat.Own.AttackAt) return Rejection.Recovering;
+            seat.InFlight = dive.Sequence;
+            seat.Diving = true;
+            return Rejection.None;
+        }
+
+        // Submit one batch per host tick. Its round stamp applies to the clock and credits.
+        // Resolve all contacts in ascending client order before any simultaneous credit.
+        public void Step(ushort round, long tick, IReadOnlyList<Impact> contacts = null,
+            IReadOnlyList<ulong> completed = null)
+        {
+            if (round != Id || tick <= Now || Stage == Phase.Finished || Stage == Phase.Aborted)
+                return;
+            Now = tick;
+            if (Stage == Phase.Loading)
+            {
+                if (Now >= LoadUntil) Abort(Stop.LoadTimeout);
+                return;
+            }
+            if (Now < Starts)
+                return;
+            if (Now >= Deadline)
+            {
+                Now = Deadline;
+                foreach (var seat in seats.Values)
+                    if (seat.Own.Paper && !seat.Own.Eliminated)
+                    {
+                        Finish(Result.LivingFinisher);
+                        return;
+                    }
+                Finish(Result.Draw);
+                return;
+            }
+            Stage = Phase.Playing;
+            if (contacts != null)
+                foreach (ulong bird in birds)
+                    for (int i = 0; i < contacts.Count; ++i)
+                    {
+                        var hit = contacts[i];
+                        if (hit.Dive.Bird == bird && Apply(hit, seats[bird]))
+                        {
+                            if (Stage == Phase.Finished) return;
+                            break;
+                        }
+                    }
+            if (completed != null)
+                for (int i = 0; i < completed.Count; ++i)
+                    if (seats.TryGetValue(completed[i], out var seat) &&
+                        !seat.Own.Bird && !seat.Own.Eliminated)
+                        seat.Own.Paper = true;
+        }
+
+        bool Apply(Impact impact, Seat bird)
+        {
+            if (impact.Dive.Round != Id || !bird.Diving || impact.Dive.Sequence != bird.InFlight)
+                return false;
+            var kind = impact.Kind;
+            var target = impact.Target;
+            switch (kind)
+            {
+                case Contact.Human:
+                    if (!seats.TryGetValue(target, out var human) || human.Own.Bird) return false;
+                    if (human.Own.Eliminated) kind = Contact.Miss;
+                    else
+                    {
+                        human.Own.Eliminated = true;
+                        --Survivors;
+                        ++bird.Own.Hits;
+                    }
+                    break;
+                case Contact.Neighbour:
+                    if (target > ushort.MaxValue || (target & 255) == 0 || target >> 8 == 0) return false;
+                    if (!fallenNeighbours.Add(target)) kind = Contact.Miss;
+                    else
+                    {
+                        ++Mistakes;
+                        ++bird.Own.Mistakes;
+                    }
+                    break;
+                case Contact.Miss: break;
+                default: return false;
+            }
+
+            // A second dive at the same fallen body recovers as a miss, with no second score.
+            if (kind == Contact.Miss) ++bird.Own.Misses;
+            bird.Diving = false;
+            bird.Own.LastImpact = bird.InFlight;
+            bird.Own.LastContact = kind;
+            bird.Own.AttackAt = Now + (kind == Contact.Human ? 2 : kind == Contact.Neighbour ? 10 : 3) * Hz;
+            if (Survivors == 0) Finish(Result.LastHumanDown);
+            else if (Mistakes == Limit) Finish(Result.MistakeLimit);
+            return true;
+        }
+
+        void Finish(Result result)
+        {
+            Stage = Phase.Finished;
+            Outcome = result;
+        }
+    }
+}
