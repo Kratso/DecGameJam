@@ -12,6 +12,9 @@ namespace HumanosVsPalomas
     {
         const float Step = 1f / PlazaSession.TickRate;
         const int History = 16;
+        // A lossy full record can overtake a reliable action that is being retransmitted.
+        // Give that action its turn before marking the recovered state as already applied.
+        const double RepairGrace = .4;
 
         enum Cue { Show, Change, Hide }
 
@@ -238,9 +241,10 @@ namespace HumanosVsPalomas
             foreach (var person in people.Values)
                 if (person.Shown)
                 {
-                    if (person.RepairTick != 0 && person.RepairTick * (double)Step <= clock)
+                    if (person.RepairTick != 0 && person.RepairTick * (double)Step + RepairGrace <= clock)
                     {
-                        if (person.RepairTick > person.LastEvent && !person.Departing)
+                        if (person.RepairTick > person.LastEvent && !person.Departing &&
+                            !person.Recovery.SamePose(person.Body))
                         {
                             Apply(person, person.Recovery, true);
                             person.Applied = person.RepairTick;

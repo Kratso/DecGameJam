@@ -109,7 +109,8 @@ The host sends everything except Bound. It ignores the tick in that acknowledgem
   packet, and about 22 KiB/s per guest.
 - Guests play everything back 100 ms after the host's tick, so gestures, exits and steps
   stay in order. They ignore old rounds, old generations and overtaken packets. The
-  rotating records repair a missed hold or prop without triggering a gesture. A
+  rotating records give a retransmitted action 400 ms beyond the normal display
+  delay, then repair a missed hold or prop without triggering a gesture. A
   reliable event is identified by round, tick, kind, ID and generation. A guest
   remembers the last generation after removal until the draw ends.
 - Height comes from the same map on each computer. Papers and letters
