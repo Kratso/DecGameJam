@@ -9,7 +9,7 @@ namespace HumanosVsPalomas
     {
         public const int Capacity = 12;
         public const uint TickRate = 30;
-        public const ushort Protocol = 3;
+        public const ushort Protocol = 4;
         public enum Phase { Offline, Opening, Connecting, Connected, Leaving }
 
         /// <summary>By client. The host has everybody. A guest has the birds and its own human.</summary>
@@ -207,8 +207,24 @@ namespace HumanosVsPalomas
         internal void AddAvatar(PlazaAvatar avatar)
         {
             Avatars.Add(avatar.Player, avatar);
-            if (avatar.IsOwner)
+            if (!Crowd && avatar.IsOwner)
                 game.PlayOnline(avatar);
+        }
+
+        internal bool Bound => Room && Room.Playing &&
+            Avatars.TryGetValue(Manager.LocalClientId, out var avatar) && avatar.IsOwner && avatar.Shown &&
+            Avatars.Count == Room.Pigeons + (avatar.IsPigeon ? 0 : 1);
+
+        internal void GiveControl()
+        {
+            if (Avatars.TryGetValue(Manager.LocalClientId, out var avatar) && avatar.IsOwner && !game.Player)
+                game.PlayOnline(avatar);
+        }
+
+        internal void ReleaseControl()
+        {
+            if (game && game.Player && game.Player.TryGetComponent<PlazaAvatar>(out _))
+                game.EndLocalPlay();
         }
 
         internal void RemoveAvatar(PlazaAvatar avatar)

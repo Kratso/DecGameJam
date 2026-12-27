@@ -12,6 +12,9 @@ namespace HumanosVsPalomas
     {
         const float Step = 1f / PlazaSession.TickRate;
         const int History = 16;
+        // A lossy full record can overtake a reliable action that is being retransmitted.
+        // Give that action its turn before marking the recovered state as already applied.
+        const double RepairGrace = .4;
 
         enum Cue { Show, Change, Hide }
 
@@ -25,18 +28,24 @@ namespace HumanosVsPalomas
             public Animator Animator;
             public ErrandProps Props;
             public float Busy;
-            public bool Shown;
+            public bool Shown, Departing;
+            public int LastEvent, Applied, RepairTick;
+            public PublicBody Recovery;
         }
 
         readonly Dictionary<byte, Person> people = new();
+        // Keep the last visit even after removal. A delayed Show cannot resurrect a visitor.
+        readonly byte[] generations = new byte[256];
+        readonly int[] arrivals = new int[256];
         readonly Queue<(int tick, Cue cue, Person person, PublicBody body)> cues = new();
         Transform group;
         double clock, arrived;
         int latest;
-        bool started;
+        bool started, receivedMotion;
 
         public bool Open { get; private set; }
         public ushort Round { get; private set; }
+        public int MotionGaps { get; private set; }
         public int Count
         {
             get
@@ -65,7 +74,7 @@ namespace HumanosVsPalomas
         /// <summary>Accepts a newer round and drops everything from the last one.</summary>
         public bool Start(ushort round, int tick, double now)
         {
-            if (Round != 0 && unchecked((short)(round - Round)) <= 0)
+            if (round == 0 || Round != 0 && unchecked((short)(round - Round)) <= 0)
                 return false;
             Empty();
             Round = round;
@@ -81,11 +90,17 @@ namespace HumanosVsPalomas
                 if (person.Actor)
                     UnityEngine.Object.Destroy(person.Actor);
             people.Clear();
+            Array.Clear(generations, 0, generations.Length);
+            Array.Clear(arrivals, 0, arrivals.Length);
             cues.Clear();
             if (group)
+            {
+                group.gameObject.SetActive(false);
                 UnityEngine.Object.Destroy(group.gameObject);
+            }
             group = null;
-            started = Open = false;
+            receivedMotion = started = Open = false;
+            MotionGaps = 0;
         }
 
         /// <summary>Ends the round. Its number stays, so that late packets cannot open it again.</summary>
@@ -97,37 +112,55 @@ namespace HumanosVsPalomas
             Round = 0;
         }
 
-        public void Show(int tick, PublicBody body)
+        public bool Show(int tick, PublicBody body)
         {
+            byte last = generations[body.Id];
+            if (!Open || body.Id == 0 || body.Generation == 0 || last != 0 &&
+                (unchecked((sbyte)(body.Generation - last)) <= 0 || tick <= arrivals[body.Id]))
+                return false;
             if (people.TryGetValue(body.Id, out var old))
             {
-                if (old.Body.Generation == body.Generation)
-                    return;
+                if (tick <= old.LastEvent)
+                    return false;
                 Remove(old);
             }
-            var person = new Person { Body = body };
+            generations[body.Id] = body.Generation;
+            arrivals[body.Id] = tick;
+            var person = new Person { Body = body, LastEvent = tick, Applied = tick };
             people.Add(body.Id, person);
             Record(person, tick, body);
             cues.Enqueue((tick, Cue.Show, person, body));
+            return true;
         }
 
-        public void Change(int tick, PublicBody body)
+        public bool Change(int tick, PublicBody body)
         {
-            if (Current(body, out var person))
-                cues.Enqueue((tick, Cue.Change, person, body));
+            if (!Current(body, out var person) || tick <= person.LastEvent || body.Look != person.Body.Look)
+                return false;
+            person.LastEvent = tick;
+            cues.Enqueue((tick, Cue.Change, person, body));
+            return true;
         }
 
-        public void Hide(int tick, byte id, byte generation)
+        public bool Hide(int tick, byte id, byte generation)
         {
-            if (Current(new PublicBody { Id = id, Generation = generation }, out var person))
-                cues.Enqueue((tick, Cue.Hide, person, default));
+            if (!Current(new PublicBody { Id = id, Generation = generation }, out var person) ||
+                tick <= person.LastEvent)
+                return false;
+            person.Departing = true;
+            arrivals[id] = person.LastEvent = tick;
+            cues.Enqueue((tick, Cue.Hide, person, default));
+            return true;
         }
 
         /// <summary>Returns false for a motion packet that a newer one has overtaken.</summary>
         public bool Advance(int tick, double now)
         {
-            if (tick <= latest)
+            if (!Open || tick <= latest)
                 return false;
+            if (receivedMotion)
+                MotionGaps += tick - latest - 1;
+            receivedMotion = true;
             latest = tick;
             arrived = now;
             return true;
@@ -135,12 +168,12 @@ namespace HumanosVsPalomas
 
         public void Move(int tick, PublicBody body)
         {
-            if (Current(body, out var person))
+            if (Current(body, out var person) && tick > person.Ticks[person.Newest])
                 Record(person, tick, body);
         }
 
         bool Current(in PublicBody body, out Person person) =>
-            people.TryGetValue(body.Id, out person) && person.Body.Generation == body.Generation;
+            people.TryGetValue(body.Id, out person) && !person.Departing && person.Body.Generation == body.Generation;
 
         static void Record(Person person, int tick, in PublicBody body)
         {
@@ -149,11 +182,20 @@ namespace HumanosVsPalomas
             person.Ticks[person.Newest] = tick;
         }
 
-        // Poses arrive reliably. This only catches an animator that has ended up somewhere else, for example
-        // after a stall. Two samples a second apart rule out the display delay and ordinary transitions.
+        // Let reliable changes arrive during the display delay. A full record can restore a missed
+        // held pose or prop, but cannot emit a gesture or update another generation.
         public void Repair(int tick, PublicBody body)
         {
-            if (!Current(body, out var person) || !person.Shown)
+            if (!Current(body, out var person) || !person.Shown || body.Look != person.Body.Look ||
+                tick <= person.LastEvent || tick <= person.Applied)
+                return;
+            if (!body.SamePose(person.Body) && person.RepairTick == 0)
+            {
+                person.RepairTick = tick;
+                person.Recovery = body;
+            }
+            // Two samples rule out ordinary clip transitions.
+            if (body.Clip == 0)
                 return;
             var animator = person.Animator;
             bool same = animator.GetCurrentAnimatorStateInfo(0).fullPathHash == body.Clip ||
@@ -179,20 +221,38 @@ namespace HumanosVsPalomas
             // Show the opening street at once.
             while (cues.Count > 0 && (!started || cues.Peek().tick * (double)Step <= clock))
             {
-                var (_, cue, person, body) = cues.Dequeue();
+                var (tick, cue, person, body) = cues.Dequeue();
                 if (!people.TryGetValue(person.Body.Id, out var current) || current != person)
                     continue;
                 switch (cue)
                 {
                     case Cue.Show: Appear(person, body, crowd); break;
-                    case Cue.Change: Apply(person, body, false); break;
+                    case Cue.Change:
+                        if (tick > person.Applied)
+                        {
+                            Apply(person, body, false);
+                            person.Applied = tick;
+                        }
+                        break;
                     case Cue.Hide: Remove(person); break;
                 }
             }
             started = true;
             foreach (var person in people.Values)
                 if (person.Shown)
+                {
+                    if (person.RepairTick != 0 && person.RepairTick * (double)Step + RepairGrace <= clock)
+                    {
+                        if (person.RepairTick > person.LastEvent && !person.Departing &&
+                            !person.Recovery.SamePose(person.Body))
+                        {
+                            Apply(person, person.Recovery, true);
+                            person.Applied = person.RepairTick;
+                        }
+                        person.RepairTick = 0;
+                    }
                     Place(person, dt);
+                }
         }
 
         void Appear(Person person, in PublicBody body, PlazaCrowd crowd)
@@ -258,8 +318,11 @@ namespace HumanosVsPalomas
             // The host drives its animators with the distance covered too.
             if (dt > 0)
                 PedestrianVisual.Stride(person.Animator, step / dt, dt);
+            float yaw = Mathf.LerpAngle(a.Yaw, b.Yaw, t);
             body.SetPositionAndRotation(step.sqrMagnitude > 0 ? PedestrianVisual.Ground(position) : body.position,
-                Quaternion.Euler(0, Mathf.LerpAngle(a.Yaw, b.Yaw, t), 0));
+                Quaternion.Euler(0, yaw, 0));
+            person.Body.Position = position;
+            person.Body.Yaw = yaw;
 
             person.Busy -= dt;
             person.Animator.cullingMode = person.Busy > 0 || (person.Body.Hold & ~PublicBody.Pose.Waiting) != 0

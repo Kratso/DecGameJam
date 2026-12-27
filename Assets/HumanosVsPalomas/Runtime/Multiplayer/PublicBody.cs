@@ -14,12 +14,14 @@ namespace HumanosVsPalomas
 
         // Two millimetres over the 100 x 70 m plaza and its side streets.
         const float Unit = .002f;
-        public const int MoveBytes = 8, FullBytes = 17;
+        public const int MoveBytes = 8, FullBytes = 21;
 
         public byte Id, Generation, Look, Gesture, Gestures;
         public Pose Hold;
         public Vector3 Position;
         public float Yaw;
+        // The host tick at which this gesture began, also available in a later repair.
+        public int ActionTick;
         // The clip the host is playing, for a guest that has to catch up.
         public int Clip;
         public float ClipTime;
@@ -55,6 +57,7 @@ namespace HumanosVsPalomas
             writer.WriteValueSafe((byte)Hold);
             writer.WriteValueSafe(Gesture);
             writer.WriteValueSafe(Gestures);
+            writer.WriteValueSafe(ActionTick);
             writer.WriteValueSafe(Clip);
             writer.WriteValueSafe((byte)Mathf.RoundToInt(Mathf.Repeat(ClipTime, 1) * 255));
         }
@@ -67,6 +70,7 @@ namespace HumanosVsPalomas
             Hold = (Pose)hold;
             reader.ReadValueSafe(out Gesture);
             reader.ReadValueSafe(out Gestures);
+            reader.ReadValueSafe(out ActionTick);
             reader.ReadValueSafe(out Clip);
             reader.ReadValueSafe(out byte time);
             ClipTime = time / 255f;

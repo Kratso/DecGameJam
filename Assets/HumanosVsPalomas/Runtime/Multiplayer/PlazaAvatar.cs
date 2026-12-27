@@ -23,8 +23,8 @@ namespace HumanosVsPalomas
         // Somebody can stand in the way for as long as they like. Give the player back their legs.
         const float LongestWalk = 25;
 
-        // Hold the most recent direction for at most six network ticks.
-        const float InputTimeout = 6f / PlazaSession.TickRate;
+        // Hold the most recent remote direction for at most six network ticks.
+        const int InputTicks = 6;
 
         struct Flight : INetworkSerializable
         {
@@ -91,8 +91,9 @@ namespace HumanosVsPalomas
         HumanMotor human;
         PigeonMotor bird;
         Animator animator;
-        float nextSend, expires = float.PositiveInfinity;
-        ushort sent, received;
+        float nextSend;
+        int? expires;
+        ushort sent, received, actions, acted;
         PlazaCrowd crowd;
         Walker guide;
         int leftBy;
@@ -214,16 +215,30 @@ namespace HumanosVsPalomas
 
         internal void Bind(byte id, byte generation) => actor.Value = (ushort)(id | generation << 8);
 
+        void ExpireInput()
+        {
+            if (expires.HasValue && NetworkManager.NetworkTickSystem.LocalTime.Tick >= expires.Value)
+            {
+                expires = null;
+                Apply(Vector3.zero, 0, false, false, default);
+            }
+        }
+
+        internal void StepHost(float dt)
+        {
+            if (!IsSpawned || !IsServer)
+                return;
+            ExpireInput();
+            if (!Body)
+                return;
+            human.Step(dt);
+            Travel(dt);
+            Attend();
+        }
+
         void Update()
         {
-            if (!IsSpawned || !human)
-                return;
-            if (IsServer && Body && Time.deltaTime > 0)
-            {
-                Travel();
-                Attend();
-            }
-            if (!IsOwner)
+            if (!IsSpawned || !human || !IsOwner || !session.Street.Ready)
                 return;
             // Hold the last view while the body is out of the plaza or still on its way here.
             var shown = Shown;
@@ -309,7 +324,10 @@ namespace HumanosVsPalomas
             }
             noteUntil = Time.time + NoteTime;
             if (guide == null)
+            {
+                Report();
                 return;
+            }
             TakeOver();
             // Neighbours open their paper or put it away before they do anything else.
             Carrying = still = paid = false;
@@ -392,7 +410,7 @@ namespace HumanosVsPalomas
         }
 
         // The same walk, exits and entrances as a neighbour, one leg at a time.
-        void Travel()
+        void Travel(float dt)
         {
             var stage = trip.Value.Stage;
             if (stage == Stage.None)
@@ -408,7 +426,7 @@ namespace HumanosVsPalomas
                 Set(Stage.Returning);
             }
             transform.SetPositionAndRotation(Body.transform.position, Body.transform.rotation);
-            walking += Time.deltaTime;
+            walking += dt;
             if (stage == Stage.Leaving && (guide.AtExit || walking > LongestWalk))
             {
                 if (guide.AtExit && !crowd.Seen(guide.Position, this))
@@ -439,11 +457,8 @@ namespace HumanosVsPalomas
                 props.Pose(Carrying);
             if (bird && flight.Value.Mode != bird.Current)
                 PublishFlight();
-            if (Time.unscaledTime >= expires)
-            {
-                expires = float.PositiveInfinity;
-                Apply(Vector3.zero, 0, false, false, default);
-            }
+            if (!session.Crowd)
+                ExpireInput();
         }
 
         void PublishFlight()
@@ -466,22 +481,35 @@ namespace HumanosVsPalomas
             bird.ShowState(state.Mode, session.Perches[state.Perch],
                 state.RecoverUntil - (float)NetworkManager.ServerTime.Time, state.AnimationSpeed);
 
+        bool Playing => session.Crowd ? session.Street.Ready : session.InRound;
+
+        bool CanSend => IsSpawned && IsOwner && Playing && !NetworkManager.ShutdownInProgress;
+
+        // The lifetime of the owned object, the round and the input stream must all agree.
+        // Reliable actions and lossy movement have independent sequence spaces.
+        internal static bool Fresh(ushort current, ushort round, ushort previous, ushort sequence, int age, int limit) =>
+            current == round && unchecked((short)(sequence - previous)) > 0 && age >= -6 && age <= limit;
+
+        bool Accept(ushort round, ushort previous, ushort sequence, int tick, int limit) =>
+            IsSpawned && IsServer && Playing && OwnerClientId == Player &&
+            Fresh(session.Street.Round, round, previous, sequence, NetworkManager.ServerTime.Tick - tick, limit);
+
         internal void Drive(Vector3 direction, float climb, bool run, bool aim = false, Vector3 target = default)
         {
-            if (!IsSpawned || !IsOwner)
+            if (!CanSend || !ValidInput(direction, climb, target))
                 return;
             if (IsServer)
                 Apply(direction, climb, run, aim, target);
             else if (Time.unscaledTime >= nextSend)
             {
                 nextSend = Time.unscaledTime + 1f / PlazaSession.TickRate;
-                DriveRpc(++sent, direction, climb, run, aim, target);
+                DriveRpc(session.Street.Round, ++sent, NetworkManager.ServerTime.Tick, direction, climb, run, aim, target);
             }
         }
 
         internal void StopInput()
         {
-            if (!IsSpawned || !IsOwner || NetworkManager.ShutdownInProgress)
+            if (!CanSend)
                 return;
             nextSend = 0;
             if (IsServer)
@@ -490,31 +518,31 @@ namespace HumanosVsPalomas
             {
                 // A reliable stop can queue behind a retransmission. Also
                 // clear input on the ordinary movement channel immediately.
-                DriveRpc(++sent, Vector3.zero, 0, false, false, default);
-                StopRpc(sent);
+                DriveRpc(session.Street.Round, ++sent, NetworkManager.ServerTime.Tick, Vector3.zero, 0, false, false, default);
+                StopRpc(session.Street.Round, sent);
             }
         }
 
         // No more updates follow a menu opening or lost focus. Deliver the
         // stop reliably but ignore it if play has already resumed.
         [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
-        void StopRpc(ushort sequence)
+        void StopRpc(ushort round, ushort sequence)
         {
-            if (unchecked((short)(sequence - received)) <= 0)
+            if (!Accept(round, received, sequence, NetworkManager.ServerTime.Tick, 0))
                 return;
             received = sequence;
-            expires = float.PositiveInfinity;
+            expires = null;
             Apply(Vector3.zero, 0, false, false, default);
         }
 
         [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner, Delivery = RpcDelivery.Unreliable)]
-        void DriveRpc(ushort sequence, Vector3 direction, float climb, bool run, bool aim, Vector3 target)
+        void DriveRpc(ushort round, ushort sequence, int tick, Vector3 direction, float climb, bool run, bool aim, Vector3 target)
         {
-            if (unchecked((short)(sequence - received)) <= 0 ||
+            if (!Accept(round, received, sequence, tick, 15) ||
                 !ValidInput(direction, climb, target))
                 return;
             received = sequence;
-            expires = Time.unscaledTime + InputTimeout;
+            expires = NetworkManager.NetworkTickSystem.LocalTime.Tick + InputTicks;
             Apply(direction, climb, run, aim, target);
         }
 
@@ -541,11 +569,19 @@ namespace HumanosVsPalomas
 
         // Edge inputs must survive packet loss. Include the release target since
         // the last unreliable aim packet may arrive later or not at all.
-        [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
         internal void ActRpc(Action action, Vector3 target)
         {
-            if (!ValidInput(default, 0, target))
+            if (CanSend)
+                RequestRpc(session.Street.Round, ++actions, NetworkManager.ServerTime.Tick, action, target);
+        }
+
+        [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
+        internal void RequestRpc(ushort round, ushort sequence, int tick, Action action, Vector3 target)
+        {
+            if (!Accept(round, acted, sequence, tick, 60) || !ValidInput(default, 0, target) ||
+                (byte)action > (byte)Action.Interact)
                 return;
+            acted = sequence;
             switch (action)
             {
                 // Neighbours never jump. Online, neither do the people hiding among them.

@@ -130,7 +130,16 @@ python tools/steam_playtest/verify.py run "<group test exe>" --players 2
 python tools/steam_playtest/verify.py run "<group test exe>" --players 3 --impaired
 python tools/steam_playtest/verify.py run "<group test exe>" --players 12 --impaired
 python tools/steam_playtest/verify.py run "<group test exe>" --players 3 --partition
+python tools/steam_playtest/verify.py run "<group test exe>" --street --seed 41
 ```
+
+The T6 `--street` case uses two loopback players and the impaired UDP relay. Only this
+test sets the population to eight and picks four looks twice. It holds the baseline,
+aborts before and after releasing control, then compares a street player with a perched
+bird across two forced departures and natural replacements. The fixture rotates the
+unused IDs so the next arrival reuses the departed ID. Check `street.json` and the
+paired `T6` and `PLAZA street` lines for the event IDs, fields, heading, position,
+packet gaps and return to solo. Neither player reads the other player's record.
 
 The runner starts independent processes on loopback. Use `--address` with
 a local private IPv4 address to bind to that adapter instead. Each process

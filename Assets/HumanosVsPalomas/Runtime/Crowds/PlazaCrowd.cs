@@ -17,6 +17,8 @@ namespace HumanosVsPalomas
         internal PlazaPaths Paths { get; private set; }
         internal int Target { get; private set; }
         internal bool Running { get; private set; }
+        internal int HostTick { get; private set; }
+        internal int HostSteps { get; private set; }
         internal IReadOnlyList<GameObject> Cast => settings.neighbours;
 
         // Seconds without a hidden street before the host uses the one farthest from any player.
@@ -154,6 +156,7 @@ namespace HumanosVsPalomas
         internal void Close()
         {
             Running = false;
+            HostTick = HostSteps = 0;
             foreach (var walker in People)
                 if (!walker.Guided)
                     Discard(walker.Actor);
@@ -443,10 +446,22 @@ namespace HumanosVsPalomas
 
         void Update()
         {
-            float dt = Time.deltaTime;
-            if (dt <= 0 || !Running)
-                return;
+            // Only solo follows the render clock. The host can catch up several ticks in one frame.
+            if (Running && watchers == null && Time.deltaTime > 0)
+                Step(Time.deltaTime);
+        }
 
+        internal void StepHost(int tick)
+        {
+            if (!Running || watchers == null)
+                return;
+            HostTick = tick;
+            ++HostSteps;
+            Step(1f / PlazaSession.TickRate);
+        }
+
+        void Step(float dt)
+        {
             if ((refresh -= dt) <= 0)
             {
                 controls = FindObjectsByType<CharacterController>();

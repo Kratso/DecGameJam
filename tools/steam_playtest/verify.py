@@ -42,7 +42,7 @@ def build(args):
             if source.count(before) != 1:
                 raise SystemExit(f"Review the one-account fixture against {file} before building.")
             path.write_text(source.replace(before, after), encoding="utf-8")
-    checks = ["SteamCheck.cs"] if args.steam else ["PlazaCheck.cs", "MarketTrace.cs"]
+    checks = ["SteamCheck.cs"] if args.steam else ["PlazaCheck.cs", "MarketTrace.cs", "StreetCheck.cs"]
     for check in checks:
         for name in (check, check + ".meta"):
             shutil.copyfile(checkout / "tools" / "steam_playtest" / name, checkout / RUNTIME / name)
@@ -116,6 +116,8 @@ def exercise(args):
                    "-plazaCheck", str(directory), str(i), str(args.players), str(port), args.address]
             if args.partition:
                 cmd.append("-partition")
+            if args.street:
+                cmd.append("-street")
             if args.baseline:
                 cmd.append("-baseline")
                 if args.crowd_seed is not None:
@@ -124,7 +126,8 @@ def exercise(args):
             peers.append(process)
             stack.callback(stop, process)
 
-        sent = dropped = 0
+        sent = dropped = reordered = 0
+        latest = {}
         cut = False
         next_check = 0
         started = time.monotonic()
@@ -163,12 +166,17 @@ def exercise(args):
                     heapq.heappush(pending, (due, sent, proxy, packet, target))
                     sent += 1
                 while pending and pending[0][0] <= time.monotonic():
-                    _, _, proxy, packet, target = heapq.heappop(pending)
+                    _, order, proxy, packet, target = heapq.heappop(pending)
+                    route = (proxy, target)
+                    if order < latest.get(route, -1):
+                        reordered += 1
+                    else:
+                        latest[route] = order
                     proxy.sendto(packet, target)
             else:
                 time.sleep(.05)
         if routes:
-            print(f"UDP delay 35-85 ms per direction. Forwarded {sent}, dropped {dropped}.")
+            print(f"UDP delay 35-85 ms per direction. Queued {sent}, dropped {dropped}, reordered {reordered}.")
             for direction in (False, True):
                 peak = max((value for (_, down, _), value in traffic.items() if down == direction), default=0)
                 label = "down" if direction else "up"
@@ -181,10 +189,12 @@ def exercise(args):
         draws = []
         positions = []
         shown = []
+        logs = []
         retries = 0
         for i, peer in enumerate(peers):
             report = directory / f"{i}.log"
             log = report.read_text(encoding="utf-8", errors="replace") if report.exists() else ""
+            logs.append(log)
             records = [line for line in log.splitlines() if line.startswith("PLAZA ")]
             print(f"Process {i} (exit {peer.poll()})")
             if not args.baseline:
@@ -201,6 +211,14 @@ def exercise(args):
                     print(log[-2200:])
                 failed = True
         print(f"Connection retries {retries}")
+        if args.street:
+            if failed or not dropped or not reordered:
+                raise SystemExit("T6 needs two successful processes, packet loss and reordering.")
+            metrics = check_street(logs, shown)
+            metrics.update(seed=args.seed, dropped=dropped, reordered=reordered)
+            (directory / "street.json").write_text(json.dumps(metrics, indent=2) + "\n", encoding="utf-8")
+            print("T6 passed", metrics)
+            return
         if args.baseline:
             try:
                 summary = baseline.check_pair(directory, metadata)
@@ -219,6 +237,52 @@ def exercise(args):
               f"Up to {people} pedestrians, largest difference {worst:.1f} cm")
         if args.baseline:
             baseline.record_success(directory, metadata, summary, retries)
+
+
+def check_street(logs, shown):
+    """Compare only public records and events. Neither process reads its peer's trace."""
+    events = [[line for line in log.splitlines() if line.startswith("T6 event ")] for log in logs]
+    if events[0] != events[1] or not events[0]:
+        raise SystemExit("T6 event traces disagree.")
+    ids = [tuple(line.split()[2:6]) for line in events[0]]
+    if len(set(ids)) != len(ids) or not any(kind == "Change" for _, _, kind, _ in ids):
+        raise SystemExit("T6 duplicate event or no pose change.")
+    visits = [(kind, actor) for _, _, kind, actor in ids if kind in ("Show", "Hide")]
+    if len(visits) != 4:
+        raise SystemExit("T6 expected two exits and entrances.")
+    reused = visits[0][1].split(".")[0]
+    if visits != [(kind, f"{reused}.{generation}") for kind, generation in
+                  (("Hide", 1), ("Show", 2), ("Hide", 2), ("Show", 3))]:
+        raise SystemExit("T6 did not reuse one ID across three generations.")
+    stages, people, worst = compare_streets(shown)
+    if (set(shown[0]) != {"opening", "actions", "gone-1", "restored-1", "gone-2", "restored-2"} or
+            any(len(bodies) != (8 if name.startswith("gone") else 9) for name, bodies in shown[0].items())):
+        raise SystemExit("T6 missing a complete street checkpoint.")
+    headings = []
+    for role, log in zip(("street", "perch"), logs):
+        fields = "ActionTick,Clip,ClipTime,Generation,Gesture,Gestures,Hold,Id,Look,Position,Yaw"
+        required = {f"T6 view {role} fields={fields}", "T6 abort 1 clear", "T6 abort 2 clear", "T6 solo clear"}
+        if not required.issubset(log.splitlines()):
+            raise SystemExit(f"T6 {role} privacy or cleanup evidence missing.")
+        values = {}
+        for line in log.splitlines():
+            if line.startswith("T6 headings "):
+                _, _, stage, *items = line.split()
+                for item in items:
+                    actor, angle = item.split(":")
+                    values[stage, actor] = int(angle)
+        headings.append(values)
+    required = {(stage, actor.split(".")[0]) for stage, bodies in shown[0].items() for actor in bodies}
+    if any(values.keys() != required for values in headings):
+        raise SystemExit("T6 missing a heading.")
+    angle = max(abs((headings[0][k] - headings[1][k] + 18000) % 36000 - 18000) for k in required) / 100
+    gaps = re.search(r"T6 motion gaps=(\d+)", logs[1])
+    clock = re.search(r"T6 clock steps=(\d+) ticks=(\d+)", logs[0])
+    if (not gaps or int(gaps[1]) < 1 or not clock or clock[1] != clock[2] or int(clock[1]) < 50 or
+            angle > .1 or worst > 2):
+        raise SystemExit(f"T6 clock, packet loss or recovery evidence failed ({angle} degrees, {worst} cm).")
+    return dict(events=len(ids), checkpoints=stages, people=people, reused_id=reused, missing_ticks=int(gaps[1]),
+                host_steps=int(clock[1]), max_cm=worst, max_degrees=angle)
 
 
 def streets(log):
@@ -280,6 +344,7 @@ if __name__ == "__main__":
     run.add_argument("--players", type=int, choices=range(2, 13), help="Default 3, or 2 for --baseline.")
     run.add_argument("--address", default="127.0.0.1")
     run.add_argument("--impaired", action="store_true")
+    run.add_argument("--street", action="store_true", help="T6 with eight neighbours and two impaired loopback peers.")
     run.add_argument("--partition", action="store_true",
                      help="Add a third round and cut all UDP traffic after voice starts. Includes --impaired.")
     run.add_argument("--seed", type=int, help="Random seed for simulated UDP loss and latency (default 31).")
@@ -292,7 +357,11 @@ if __name__ == "__main__":
     compare.set_defaults(action=compare_runs)
     options = cli.parse_args()
     if options.action == exercise:
-        options.players = options.players or (2 if options.baseline else 3)
+        options.players = options.players or (2 if options.baseline or options.street else 3)
+        if options.street:
+            if options.players != 2 or options.baseline or options.partition or options.address != "127.0.0.1":
+                cli.error("--street requires two loopback players without --baseline or --partition")
+            options.impaired = True
         if options.baseline and (options.players != 2 or options.impaired or options.partition
                                  or options.address != "127.0.0.1" or options.seed is not None):
             cli.error("--baseline requires two loopback players without --impaired, --partition or --seed")

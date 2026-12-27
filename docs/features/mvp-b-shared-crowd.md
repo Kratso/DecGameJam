@@ -36,9 +36,8 @@ Out of scope: buying, posting, feeding and browsing as a player, dive hits, scor
 
 [NETWORKING.md](../../NETWORKING.md#the-shared-street) describes the messages.
 
-**Differences from the draft plan.** The host still simulates once per frame and publishes at 30 Hz.
-There is no fixed 30 Hz crowd simulation and no split of `Walker` into simulation and view. Handing over a
-newspaper at an agreed tick needs that timing, so it belongs to #45. The online crowd has its full size, not a test group of eight.
+Phase 1 published at 30 Hz and simulated once per frame. Phase 2 moves online pedestrian gameplay
+onto the network tick. The full population stays in regular matches. Only the T6 test uses eight neighbours.
 
 ## Dependencies and shared assets
 
@@ -67,6 +66,28 @@ The branch builds on the baseline in #40. No scene, prefab, package or project s
 3. Repeat with the pigeon hovering in that street. The body should turn back without a credit.
 4. As the pigeon, try to pick out a silent human by looks, gait, shadow, camera or sound alone.
 5. End the round, draw again, then leave and host again. Look for leftover pedestrians.
+
+## Phase 2 — Start together and advance on host ticks
+
+Kratso with Codex owns `feature/41-2-host-ticks` for [#41](https://github.com/Kratso/DecGameJam/issues/41).
+Start from #40 and phase 1 on main. No shared Unity assets. Leave appearance, animation, audio and
+interface work with Team 2. #45 owns the service deadline and ticket rules.
+
+- Step online walkers, guided trips and human movement together once per 30 Hz host tick.
+  Keep the independent solo update and give guests no simulation.
+- Hold all controls until every guest has a complete baseline and its own binding. Aborting must
+  discard pending acknowledgements, old bodies, input and tick handlers.
+- Update the wire version. Stamp actions and reject stale rounds, reused generations, duplicate
+  requests and invalid inputs. Repair state without replaying a gesture. Use the same public
+  records and cadence for every pedestrian.
+- Run the repository check, Edit Mode and Play Mode through the queue, then a queued Windows
+  diagnostic build. Run T6 with a street player and a perched bird, eight neighbours, repeated
+  looks and impaired transport. Compare event IDs and snapshots after replacement, abort twice,
+  start again and enter solo. Repeat a normal population draw with the existing group check.
+
+Review the two process traces together. Check the bird's public fields and avatar set, compare
+the restored ID, generation and pose on both sides, then check the solo crowd and local controls.
+The separate two-PC Steam and appearance checks still need human testers.
 
 ## Known limits
 
