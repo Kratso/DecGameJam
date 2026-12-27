@@ -422,15 +422,40 @@ namespace HumanosVsPalomas.PlayTests
                 foreach (int rate in new[] { 24, 120 })
                 {
                     Time.captureDeltaTime = 1f / rate;
+                    yield return null;
                     Place(avatar, start);
+                    avatar.GetComponent<HumanMotor>().Resume(start, Quaternion.identity, Vector3.zero);
+                    Physics.SyncTransforms();
+                    // A frame may straddle more than one network tick. Sample exactly after the
+                    // fifteenth and forty-fifth steps, independent of when the coroutine resumes.
+                    int steps = 0;
+                    float pace = -1, runningAt = -1, idle = -1, stoppedAt = -1;
+                    void Sample()
+                    {
+                        if (++steps == 15)
+                        {
+                            pace = animator.GetFloat("Speed");
+                            runningAt = avatar.Body.transform.position.z;
+                        }
+                        if (steps == 45)
+                        {
+                            idle = animator.GetFloat("Speed");
+                            stoppedAt = avatar.Body.transform.position.z;
+                        }
+                    }
+                    var clock = session.Manager.NetworkTickSystem;
                     avatar.Drive(Vector3.forward, 0, true);
-                    int startTick = session.Manager.NetworkTickSystem.LocalTime.Tick;
-                    yield return Until(() => session.Manager.NetworkTickSystem.LocalTime.Tick >= startTick + 15, 5);
-                    Assert.Greater(animator.GetFloat("Speed"), 1.8f, $"running at {rate} fps");
-                    yield return Until(() => session.Manager.NetworkTickSystem.LocalTime.Tick >= startTick + 45, 5);
-                    Assert.That(avatar.Body.transform.position.z, Is.InRange(2f, 2.25f));
-                    Assert.Less(animator.GetFloat("Speed"), .02f, $"against wall at {rate} fps");
-                    avatar.StopInput();
+                    clock.Tick += Sample;
+                    try { yield return Until(() => steps >= 45, 8); }
+                    finally
+                    {
+                        clock.Tick -= Sample;
+                        avatar.StopInput();
+                    }
+                    Assert.That(runningAt, Is.InRange(.9f, 1.1f), $"15 steps at {rate} fps");
+                    Assert.Greater(pace, 1.8f, $"running at {rate} fps, z={runningAt}");
+                    Assert.That(stoppedAt, Is.InRange(2f, 2.25f));
+                    Assert.Less(idle, .02f, $"against wall at {rate} fps");
                 }
             }
             finally
