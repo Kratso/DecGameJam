@@ -66,7 +66,49 @@ A dive key is the round, the attacking seat and its release sequence. The host d
 the seat from the sender. A recovery deadline is absolute. An owner recap includes no target
 identifier. This diagnostic exchange has no listeners in the standard build.
 
-## Phase 2 — Connect live contacts and the kiosk
+## Phase 2 — Sweep a committed dive in isolation
+
+Kratso with Codex owns `feature/47-2-dive-contacts`. Use the host round in
+`Runtime/Multiplayer`, Play Mode fixtures and the detached two-player check.
+Only tests and the diagnostic player supply dive requests and body motion in this phase.
+
+- Validate the host pose, downward aim, range and perch clearance. Commit once and sweep
+  the launch and straight flight at 18 m/s on the 30 Hz clock. Stop at the first contact.
+- T4 covers static roof edges and ground, moving humans and layer 2 neighbours, initial
+  overlaps and crowded queries. Ignore self, triggers, cosmetics and boundary helpers.
+  Check a target moving out and a bystander crossing the path within a tick.
+- Feed impacts to the round before credit. Test duplicate releases, simultaneous dives,
+  attack and roof lock deadlines, interruption and stale events after a redraw.
+- T5 uses the kiosk fixture to check life loss immediately before, on and after the
+  paper transfer. Keep the fixture's tick subscription out of the shipped game.
+
+### Host inputs and impact order
+
+Create one [RoundDives](../../Assets/HumanosVsPalomas/Runtime/Multiplayer/RoundDives.cs)
+per draw. The host supplies the bird's feet, mode and original perch yaw. The only aim input
+is a finite world point 1–40 m from the start of the straight leg, with a downward slope of
+at least 0.17 m per metre of travel. The 1.8 m forward, 0.5 m upward perch leap comes first,
+at the same speed. Reject a blocked launch and consume its sequence. After release the bird
+continues along the committed direction for up to 40 m even if the intended target moves.
+
+Give [DiveSweep](../../Assets/HumanosVsPalomas/Runtime/Multiplayer/DiveSweep.cs) only solid
+cover. Pass one pair of feet positions per current pedestrian visit on every active tick.
+Use the same position twice for a new arrival. Never interpolate across a change of generation.
+The host resolves relative capsule motion independently of the visible pose. Cover wins equal
+distances, then the lower packed visit number wins. A body already down on a previous tick
+cannot shield a surviving pedestrian. Simultaneous hits follow the phase 1 attacker order.
+The host-only `ImpactResolved` notification carries the actual outcome before task credit.
+
+### Verification
+
+Repeat the verification above, including the paired traces. For a focused pass queue
+`python tools/unity_queue.py test --mode playmode --filter Dive --agent reviewer`.
+Check the market perches, ground, layer 2 neighbour and the kiosk's service ticks 32,
+33 and 34. Only the last case should keep paper credit. The detached host flies a 20 m
+line toward the buyer. A neighbour crosses it on draws 2 and 3. Cover stops draw 4.
+All four contacts must resolve on tick 33 with the same verdicts and recaps as phase 1.
+
+## Phase 3 — Connect live contacts and the kiosk
 
 After C, claim the shared scripts on #47. Bind the ready roster and clock to the actual room,
 baseline acknowledgement, input and owner messages. T4 must sweep launch and travel at 18 m/s
@@ -74,7 +116,7 @@ up to 40 m against static cover, initial overlaps and moving bodies including la
 Resolve the first eligible hit, including full buffers. Apply life loss before same-tick kiosk
 credit, release tickets, cancel speech and inputs, and enforce the return to a roof.
 
-## Phase 3 — Verify the playable rematch
+## Phase 4 — Verify the playable rematch
 
 Run T4 and T5 in the market and repeat the two-process cases with real input and contact.
 Verify teardown, preserved lobby mutes, zero stale actors or task state, and replay with exchanged

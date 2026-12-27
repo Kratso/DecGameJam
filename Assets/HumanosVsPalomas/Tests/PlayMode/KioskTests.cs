@@ -14,7 +14,7 @@ namespace HumanosVsPalomas.PlayTests
         ErrandLine kiosk;
         PlazaCrowd Crowd => game.Session.Crowd;
 
-        IEnumerator OpenKiosk(int keep)
+        IEnumerator OpenKiosk(int keep, System.Action beforePublish = null)
         {
             var session = game.Session;
             var transport = session.gameObject.AddComponent<UnityTransport>();
@@ -31,6 +31,8 @@ namespace HumanosVsPalomas.PlayTests
             {
                 settings.fixedPopulation = 1;
                 settings.seed = 45;
+                if (beforePublish != null)
+                    session.Manager.NetworkTickSystem.Tick += beforePublish;
                 session.Street.OpenRound(Crowd, new List<PlazaAvatar> { customer });
             }
             finally
