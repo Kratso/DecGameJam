@@ -19,7 +19,7 @@ class StreetTraceTest(unittest.TestCase):
             rows.append(f"PLAZA street {stage} " + " ".join(
                 f"{i}.{generation if i == 9 else 1}.1.0.0.0.0:100,100" for i in ids))
             rows.append(f"T6 headings {stage} " + " ".join(f"{i}:0" for i in ids))
-        fields = "ActionTick,Clip,ClipTime,Generation,Gesture,Gestures,Hold,Id,Look,Position,Yaw"
+        fields = "ActionTick,Clip,ClipTime,Generation,Gesture,Gestures,Hold,Id,KioskPlace,Look,Position,Yaw"
         self.logs = ["\n".join([*rows, f"T6 view {role} fields={fields}", proof]) for role, proof in
                      (("street", "T6 clock steps=60 ticks=60"), ("perch", "T6 motion gaps=14"))]
 

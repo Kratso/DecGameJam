@@ -41,6 +41,9 @@ namespace HumanosVsPalomas
         public Errand Destination { get; private set; }
         public Activity State { get; private set; }
         public ErrandLine Line { get; private set; }
+        public uint Ticket { get; internal set; }
+        public int ServiceTick { get; private set; }
+        public byte KioskPlace => Ticket != 0 && Line?.Kind == Errand.Paper ? (byte)(Line.Index(this) + 1) : (byte)0;
         public bool AtExit => State == Activity.Gone;
         // The rest is what everyone may see. PlazaStreet copies it to the guests.
         public int Look { get; set; }
@@ -48,8 +51,7 @@ namespace HumanosVsPalomas
         public byte Gestures { get; private set; }
         public byte Gesture { get; private set; }
         /// <summary>Whether the paper has reached the hand in this purchase.</summary>
-        public bool Bought => Destination == Errand.Paper &&
-            (State == Activity.SteppingOut || (State == Activity.Interacting && elapsed >= ErrandProps.PaperContact));
+        public bool Bought { get; private set; }
         /// <summary>A guided body that has finished, or stopped, and can go back to its player.</summary>
         public bool Free => Guided && State == Activity.Looking && Settled(Ground);
         public bool Stuck => State == Activity.InLine && blocked > LongestBlock;
@@ -89,6 +91,8 @@ namespace HumanosVsPalomas
         /// <summary>Takes the next place in a line. The caller has checked that there is one.</summary>
         public bool Queue(ErrandLine line)
         {
+            if (Ticket != 0)
+                return false;
             Destination = line.Kind;
             speed = pace;
             return Join(line);
@@ -109,6 +113,7 @@ namespace HumanosVsPalomas
             if (Line != null)
                 Line.Release(this);
             Line = null;
+            Bought = false;
             if (State == Activity.Interacting)
             {
                 animator.ResetTrigger(Triggers[Gesture]);
@@ -125,6 +130,7 @@ namespace HumanosVsPalomas
         public void Release()
         {
             Line?.Release(this);
+            Line = null;
             animator.SetBool(Waiting, false);
             Object.Destroy(body);
         }
@@ -303,6 +309,8 @@ namespace HumanosVsPalomas
 
         void Act()
         {
+            ServiceTick = crowd.HostTick;
+            Bought = false;
             if (Destination != Errand.Window && !Guided && props == null)
                 props = new ErrandProps(animator);
             animator.SetTrigger(Triggers[(int)Destination]);
@@ -314,6 +322,20 @@ namespace HumanosVsPalomas
 
         void Interact(float dt)
         {
+            // Only a live front ticket at the counter can receive the paper. Neither elapsed
+            // render time nor the end of a clip can complete an online purchase.
+            if (Destination == Errand.Paper && !Bought)
+            {
+                if (Ticket == 0 || Line == null || Line.Index(this) != 0 || !At(Line.Slot(0)))
+                {
+                    Cancel();
+                    return;
+                }
+                if (crowd.Hosted ? crowd.HostTick - ServiceTick < PublicBody.PaperTicks :
+                    elapsed < ErrandProps.PaperContact)
+                    return;
+                Bought = true;
+            }
             bool bench = Destination == Errand.Bench;
             // Wait for the one-shot clip to finish and return to its source state.
             if (elapsed < .6f || !Settled(bench ? Seated : Ground) || (pause -= dt) > 0)
@@ -331,9 +353,20 @@ namespace HumanosVsPalomas
         {
             int side = crowd.Chance(.5f) ? 1 : -1;
             exit = Line.Exit(side);
-            if (!crowd.Paths.Clear(exit) || (Occupied(exit) && crowd.Paths.Clear(Line.Exit(-side))))
+            if (!CanExit(exit) && CanExit(Line.Exit(-side)))
                 exit = Line.Exit(-side);
             Change(Activity.SteppingOut);
+        }
+
+        // The surveyed map is static. A customer or a new obstacle can now block the side
+        // that was open at the beginning of service.
+        bool CanExit(Vector3 point)
+        {
+            if (!crowd.Paths.Clear(point) || Occupied(point))
+                return false;
+            var delta = point - Position;
+            return !Physics.CapsuleCast(Position + Vector3.up * .5f, Position + Vector3.up * 1.4f, .23f,
+                delta.normalized, delta.magnitude, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
         }
 
         // The lane itself is off limits to the route finder. Step out sideways first.
@@ -359,21 +392,23 @@ namespace HumanosVsPalomas
         {
             if (!At(exit))
             {
+                if (Line != null && !CanExit(exit))
+                {
+                    int side = Vector3.Dot(exit - Line.Front, Line.Side) > 0 ? -1 : 1;
+                    var other = Line.Exit(side);
+                    if (!CanExit(other))
+                        return;
+                    exit = other;
+                }
                 Advance(exit, dt);
                 if (Line == null && blocked > 1)
                     GiveUp();
-                else if (blocked > 1)
-                {
-                    var other = Line.Exit(Vector3.Dot(exit - Line.Front, Line.Side) > 0 ? -1 : 1);
-                    if (crowd.Paths.Clear(other) && !Occupied(other))
-                        exit = other;
-                    blocked = 0;
-                }
                 return;
             }
             var stop = Line;
             Line?.Release(this);
             Line = null;
+            Bought = false;
             if (Guided)
                 Change(Activity.Looking);
             else if (Destination == Errand.Paper && !hurry && crowd.Chance(.8f))

@@ -1,0 +1,216 @@
+using System.Collections;
+using System.Collections.Generic;
+using NUnit.Framework;
+using Unity.Netcode;
+using Unity.Netcode.Transports.UTP;
+using UnityEngine;
+using UnityEngine.TestTools;
+
+namespace HumanosVsPalomas.PlayTests
+{
+    public sealed partial class PlazaPlayTests
+    {
+        PlazaAvatar customer;
+        ErrandLine kiosk;
+        PlazaCrowd Crowd => game.Session.Crowd;
+
+        IEnumerator OpenKiosk(int keep)
+        {
+            var session = game.Session;
+            var transport = session.gameObject.AddComponent<UnityTransport>();
+            transport.SetConnectionData("127.0.0.1", 0);
+            session.StartSession(true, transport);
+            yield return null;
+            customer = Object.Instantiate(session.Human, Vector3.zero, Quaternion.identity);
+            customer.NetworkObject.SpawnWithOwnership(NetworkManager.ServerClientId, true);
+            session.Street.OpenRound(Crowd, new List<PlazaAvatar> { customer });
+            game.PauseControls();
+            kiosk = Crowd.Lines[(int)Errand.Paper];
+            // Keep the first tickets in their original order. New traffic starts at a street.
+            for (int i = Crowd.People.Count - 1; i >= keep; --i)
+            {
+                var walker = Crowd.People[i];
+                walker.Release();
+                walker.Actor.SetActive(false);
+                Object.Destroy(walker.Actor);
+                Crowd.People.RemoveAt(i);
+            }
+            Assert.AreEqual(keep, kiosk.Count);
+            Place(customer, kiosk.Tail);
+        }
+
+        void Ask(ushort sequence, int age = 0, int roundOffset = 0) =>
+            customer.RequestRpc((ushort)(game.Session.Street.Round + roundOffset), sequence,
+                game.Session.Manager.ServerTime.Tick - age, PlazaAvatar.Action.Interact, default, PlazaAvatar.Offer.Line);
+
+        static BoxCollider Block(Vector3 point)
+        {
+            var obstacle = new GameObject("Kiosk test obstruction").AddComponent<BoxCollider>();
+            obstacle.transform.position = point + Vector3.up;
+            obstacle.size = new Vector3(.38f, 2, .38f);
+            Physics.SyncTransforms();
+            return obstacle;
+        }
+
+        [UnityTest]
+        public IEnumerator AdmissionChecksTheOwnerRequestPathAndExactRadius()
+        {
+            yield return OpenKiosk(0);
+            Ask(1, roundOffset: -1);
+            Ask(2, age: 61);
+            Assert.Zero(kiosk.Count);
+            Place(customer, kiosk.Slot(0) - kiosk.Face * 1.51f);
+            Ask(3);
+            Assert.AreEqual(PlazaAvatar.Refusal.GoToCounter, customer.AtStop.Refusal);
+            Assert.Zero(customer.AtStop.Ticket);
+            Place(customer, kiosk.Slot(0) - kiosk.Face * 1.5f);
+            var barrier = Block(kiosk.Slot(0) - kiosk.Face * .75f);
+            try
+            {
+                Ask(4);
+                Assert.AreEqual(PlazaAvatar.Refusal.Blocked, customer.AtStop.Refusal);
+                barrier.enabled = false;
+                Ask(4);
+                Assert.Zero(kiosk.Count, "a duplicate failed request cannot turn into a ticket");
+                Ask(5);
+                Assert.AreEqual(1, kiosk.Count, "1.5 metres is inclusive");
+                var ticket = customer.AtStop.Ticket;
+                Assert.Greater(ticket, 0);
+                Assert.IsFalse(kiosk.Join(kiosk.At(0), false));
+                Ask(5);
+                Assert.AreEqual(PlazaAvatar.Refusal.None, customer.AtStop.Refusal);
+                Ask(6);
+                Assert.AreEqual(PlazaAvatar.Refusal.AlreadyQueued, customer.AtStop.Refusal);
+                Assert.AreEqual(ticket, customer.AtStop.Ticket);
+                Interrupt(customer);
+                Assert.Zero(kiosk.Count);
+                yield return Until(() => customer.AtStop.Step == PlazaAvatar.Step.None, 4);
+                Place(customer, kiosk.Slot(0));
+                Ask(6);
+                Ask(5);
+                Assert.Zero(kiosk.Count, "neither an old nor duplicate packet rejoins");
+                Ask(7);
+                Assert.Greater(customer.AtStop.Ticket, ticket);
+                var walker = kiosk.At(0);
+                game.Session.Street.Close();
+                Assert.Zero(kiosk.Count);
+                Assert.Zero(walker.Ticket);
+                Assert.Zero(Crowd.People.Count);
+            }
+            finally { Object.Destroy(barrier.gameObject); }
+        }
+
+        [UnityTest]
+        public IEnumerator DisconnectReleasesTheTicketBeforeRoundCleanup()
+        {
+            yield return OpenKiosk(1);
+            Ask(1);
+            Assert.AreEqual(2, kiosk.Count, customer.AtStop.Refusal.ToString());
+            var walker = kiosk.At(1);
+            customer.NetworkObject.Despawn();
+            Assert.AreEqual(1, kiosk.Count);
+            Assert.Zero(walker.Ticket);
+            Assert.IsFalse(Crowd.People.Contains(walker));
+            Assert.IsFalse(game.Player);
+        }
+
+        enum Interruption { Move, Life, Displace }
+
+        [UnityTest] public IEnumerator MovingOnTick32Cancels() => AtContact(32, Interruption.Move);
+        [UnityTest] public IEnumerator MovingOnTick33KeepsCredit() => AtContact(33, Interruption.Move);
+        [UnityTest] public IEnumerator LosingLifeOnTick32Cancels() => AtContact(32, Interruption.Life);
+        [UnityTest] public IEnumerator LosingLifeOnTick34KeepsCredit() => AtContact(34, Interruption.Life);
+        [UnityTest] public IEnumerator RangeBreakBeforeContactCancels() => AtContact(32, Interruption.Displace);
+
+        IEnumerator AtContact(int interruptAt, Interruption reason)
+        {
+            yield return OpenKiosk(0);
+            Ask(1);
+            Assert.AreEqual(1, kiosk.Count, customer.AtStop.Refusal.ToString());
+            var front = kiosk.At(0);
+            bool stopped = false, early = false;
+            int transfer = -1;
+            // This delegate runs after the production tick, including all catch-up ticks in a frame.
+            void Observe()
+            {
+                if (front.ServiceTick == 0 || stopped) return;
+                int age = Crowd.HostTick - front.ServiceTick;
+                if (age < 33 && (front.Bought || customer.Carrying || customer.Done != 0)) early = true;
+                if (customer.Carrying && transfer < 0) transfer = age;
+                if (age != interruptAt) return;
+                stopped = true;
+                if (reason == Interruption.Move) Interrupt(customer);
+                else if (reason == Interruption.Displace) customer.transform.position += Vector3.right * 2;
+                else
+                {
+                    customer.EndLife();
+                    customer.EndLife();
+                    Ask(2);
+                }
+            }
+            var clock = game.Session.Manager.NetworkTickSystem;
+            clock.Tick += Observe;
+            try
+            {
+                yield return Until(() => stopped && front.Ticket == 0 && customer.AtStop.Step == PlazaAvatar.Step.None, 8);
+                Assert.IsFalse(early);
+                Assert.AreEqual(interruptAt < 33 ? -1 : 33, transfer);
+                Assert.AreEqual(interruptAt < 33 ? PlazaAvatar.Tasks.None : PlazaAvatar.Tasks.Paper, customer.Done);
+                Assert.AreEqual(reason != Interruption.Life, customer.Alive);
+                Assert.AreEqual(reason != Interruption.Life && interruptAt >= 33, customer.Carrying);
+                Assert.Zero(kiosk.Count);
+                Assert.IsFalse(Crowd.People.Contains(front));
+                if (reason == Interruption.Displace)
+                    Assert.AreEqual(PlazaAvatar.Refusal.Blocked, customer.AtStop.Refusal);
+            }
+            finally { clock.Tick -= Observe; }
+        }
+
+        [UnityTest]
+        public IEnumerator AShopperBetweenTwoNeighboursTakesTheReopenedSide()
+        {
+            yield return OpenKiosk(1);
+            var first = kiosk.At(0);
+            Ask(1);
+            Assert.AreEqual(2, kiosk.Count, customer.AtStop.Refusal.ToString());
+            var middle = kiosk.At(1);
+            var point = kiosk.Tail;
+            var actor = PedestrianVisual.Create(Crowd.Cast[0], point, Quaternion.identity, Crowd.transform);
+            var last = new Walker(Crowd, actor.gameObject, point, false);
+            Crowd.People.Add(last);
+            last.Begin(kiosk, false);
+            Assert.Less(first.Ticket, middle.Ticket);
+            Assert.Less(middle.Ticket, last.Ticket);
+            Assert.AreEqual(2, customer.AtStop.Place);
+            var ticket = middle.Ticket;
+            yield return Until(() => customer.AtStop.Step == PlazaAvatar.Step.Buying, 15);
+            Assert.Zero(first.Ticket);
+            Assert.AreEqual(ticket, middle.Ticket);
+            Assert.AreSame(middle, kiosk.At(0));
+            Assert.AreSame(last, kiosk.At(1));
+            var left = Block(kiosk.Exit(-1));
+            var right = Block(kiosk.Exit(1));
+            try
+            {
+                yield return Until(() => customer.AtStop.Step == PlazaAvatar.Step.SteppingAside, 10);
+                int blocked = Crowd.HostTick;
+                yield return Until(() => Crowd.HostTick - blocked >= 35, 4);
+                Assert.AreSame(middle, kiosk.At(0));
+                Assert.AreEqual(PlazaAvatar.Tasks.Paper, customer.Done);
+                Assert.AreEqual(0, last.ServiceTick, "nobody passes the blocked customer");
+                right.enabled = false;
+                yield return Until(() => middle.Ticket == 0, 5);
+                Assert.Greater(Vector3.Dot(customer.transform.position - kiosk.Front, kiosk.Side), 1.3f);
+                Assert.AreSame(last, kiosk.At(0));
+                yield return Until(() => last.Bought, 10);
+                Assert.AreEqual(1, last.KioskPlace);
+                Assert.AreEqual(PlazaAvatar.Tasks.Paper, customer.Done);
+            }
+            finally
+            {
+                Object.Destroy(left.gameObject);
+                Object.Destroy(right.gameObject);
+            }
+        }
+    }
+}

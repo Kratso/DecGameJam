@@ -54,8 +54,8 @@ The texts in `PlazaMenu.Situation` are placeholders. UI owns their final form.
 
 ## Dependencies and shared assets
 
-Builds on the [shared crowd](mvp-b-shared-crowd.md). No scene, prefab, package or project settings file changes. The network
-protocol is now 3, so older builds cannot join. #42 is still open and does not overlap with these files.
+Builds on the [shared crowd](mvp-b-shared-crowd.md) and its host clock in [#66](https://github.com/Kratso/DecGameJam/pull/66).
+No scene, prefab, package or project settings file changes. #41 and #42 must be accepted before integration.
 
 ## Phase 1 — One line for everybody
 
@@ -73,6 +73,24 @@ protocol is now 3, so older builds cannot join. #42 is still open and does not o
 2. Move away just after the purchase starts. No credit, no paper, and the next customer steps up.
 3. Queue again and take the paper. Check the errand, read, then buy a second one.
 4. Try to join from the front, from the side and with four people waiting.
+
+## Phase 2 — Enforce the contact tick and release every ticket
+
+Kratso with Codex owns `feature/45-2-host-contact` for [#45](https://github.com/Kratso/DecGameJam/issues/45).
+The first mixed line works in #64. Allow another 1–2 person-days for gameplay rules and regression checks.
+Team 2 owns prompts, models, the hand socket, animations and sound.
+
+- Use the same four places and first-come order for walkers and people. Check the owner, round, life,
+  ticket, actual position and path. Give only the player the refusal, place and progress.
+- Apply one paper transfer on host tick 33 after service starts. A movement or loss of eligibility
+  before contact cancels the sale. A later interruption keeps earned progress. A second purchase
+  and reading have the same public state as a neighbour's.
+- Release the place on cancellation, departure, life end, disconnect and reset. #47 will call the life
+  hook when combat lands. Exercise one blocked exit and both exits blocked, then let the next ticket advance.
+- Run repository and tooling checks, queued Edit Mode and Play Mode, standard and diagnostic Windows builds.
+  In T3 compare a guest between two neighbours with NPC-only service. Inspect the host ticket order,
+  private owner messages and public events. Inject duplicated and delayed requests and interrupt on
+  each side of the deadline. Repeat the normal group and street tests.
 
 ## Known limits
 

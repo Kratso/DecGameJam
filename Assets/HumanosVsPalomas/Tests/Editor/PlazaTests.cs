@@ -51,7 +51,8 @@ namespace HumanosVsPalomas.Tests
             var body = new PublicBody
             {
                 Id = 201, Generation = 3, Look = 11, Gesture = 2, Gestures = 255, ActionTick = 13645, Clip = -123456789, ClipTime = .5f,
-                Hold = PublicBody.Pose.Carrying | PublicBody.Pose.Waiting, Position = new Vector3(-53.2f, 0, 38.2f), Yaw = 271
+                Hold = PublicBody.Pose.Carrying | PublicBody.Pose.Waiting, KioskPlace = 4,
+                Position = new Vector3(-53.2f, 0, 38.2f), Yaw = 271
             };
             using var writer = new FastBufferWriter(64, Allocator.Temp);
             body.WriteMove(writer);
@@ -73,6 +74,9 @@ namespace HumanosVsPalomas.Tests
                 (full.Look, full.Hold, full.Gesture, full.Gestures, full.Clip));
             Assert.AreEqual(.5f, full.ClipTime, .01f);
             Assert.AreEqual(body.ActionTick, full.ActionTick);
+            Assert.AreEqual(4, full.KioskPlace);
+            Assert.AreEqual(ErrandProps.PaperContact, PublicBody.PaperTicks / (float)PlazaSession.TickRate);
+            Assert.AreEqual(33, PublicBody.PaperTicks);
             Assert.AreEqual(reader.Length, reader.Position);
         }
 

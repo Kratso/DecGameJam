@@ -12,7 +12,7 @@ namespace HumanosVsPalomas
     /// </summary>
     internal sealed class PlazaStreet
     {
-        const string Channel = "hvp.street.v2";
+        const string Channel = "hvp.street.v3";
         // Show the guests a steady moment slightly in the past. Covers a few late or lost packets.
         internal const float Delay = .1f;
         const float Step = 1f / PlazaSession.TickRate;
@@ -260,11 +260,13 @@ namespace HumanosVsPalomas
             {
                 body.Gesture = source.Walker.Gesture;
                 body.Gestures = source.Walker.Gestures;
+                body.KioskPlace = source.Walker.KioskPlace;
             }
             else
             {
                 body.Gesture = source.Player.Gesture;
                 body.Gestures = source.Player.Gestures;
+                body.KioskPlace = source.Player.KioskPlace;
             }
             if (before != body.Gestures)
                 body.ActionTick = manager.NetworkTickSystem.LocalTime.Tick;
@@ -325,6 +327,8 @@ namespace HumanosVsPalomas
             // A paused diagnostic host keeps publishing the stationary street for comparison.
             if (Time.timeScale > 0)
             {
+                foreach (var avatar in session.Avatars.Values)
+                    avatar.ValidateVisit();
                 crowd.StepHost(manager.NetworkTickSystem.LocalTime.Tick);
                 foreach (var avatar in session.Avatars.Values)
                     avatar.StepHost(Step);
@@ -382,7 +386,7 @@ namespace HumanosVsPalomas
             for (int i = 0; i < count; ++i)
             {
                 var body = Full(reader);
-                if (body.Id == 0 || body.Generation == 0 || body.Look >= looks || !seen.Add(body.Id))
+                if (body.Id == 0 || body.Generation == 0 || body.Look >= looks || body.KioskPlace > 4 || !seen.Add(body.Id))
                     return false;
                 records[i] = body;
             }
