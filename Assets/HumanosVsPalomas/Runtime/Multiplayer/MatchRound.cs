@@ -12,7 +12,11 @@ namespace HumanosVsPalomas
         public enum Phase { Loading, Countdown, Playing, Finished, Aborted }
         public enum Stop { None, LoadTimeout, Departure, Cancelled }
         public enum Result { None, LastHumanDown, MistakeLimit, LivingFinisher, Draw }
-        public enum Rejection { None, WrongRound, NotPlaying, NotBird, Menu, Stale, Diving, Recovering }
+        public enum Rejection
+        {
+            None, WrongRound, NotPlaying, NotBird, Menu, Stale, Diving, Recovering,
+            InvalidPose, InvalidAim, OutOfRange, Blocked
+        }
         public enum Contact { None, Miss, Human, Neighbour }
 
         // Derive Bird from the sender. A contact comes only from the host's sweep.
@@ -70,6 +74,10 @@ namespace HumanosVsPalomas
         public long Starts { get; private set; }
         public long Deadline => Starts + PlayTicks;
 
+        // Host only. Process the actual outcome (including a duplicate reduced to a miss)
+        // before any same-tick task credit. Never forward the private target to a guest.
+        public event Action<Impact> ImpactResolved;
+
         internal MatchRound(ushort id, long tick, ulong[] shuffled, int pigeons, int? limit)
         {
             Id = id;
@@ -124,9 +132,15 @@ namespace HumanosVsPalomas
         public bool CanMove(ulong id) => CanTransmit(id) && !seats[id].Diving &&
             (seats[id].Own.LastContact != Contact.Neighbour || Now >= seats[id].Own.AttackAt);
 
-        // Call after the host validates the physical path. Record a rejected sequence too:
-        // a delayed repeat of a blocked release must never start a second dive.
-        public Rejection Release(Dive dive)
+        // The host supplies only current visits. A previously eliminated body cannot shield a living one.
+        internal bool CanHit(ushort visit, ulong? player) =>
+            (visit & 255) != 0 && visit >> 8 != 0 && (player.HasValue
+                ? seats.TryGetValue(player.Value, out var seat) && !seat.Own.Bird && !seat.Own.Eliminated
+                : !fallenNeighbours.Contains(visit));
+
+        // Consume a physically rejected sequence too. A delayed repeat after the path
+        // clears must never start a dive.
+        public Rejection Release(Dive dive, Rejection path = Rejection.None)
         {
             if (dive.Round != Id) return Rejection.WrongRound;
             if (Stage == Phase.Finished || Stage == Phase.Aborted) return Rejection.NotPlaying;
@@ -137,6 +151,7 @@ namespace HumanosVsPalomas
             if (seat.Menu) return Rejection.Menu;
             if (seat.Diving) return Rejection.Diving;
             if (Now < seat.Own.AttackAt) return Rejection.Recovering;
+            if (path != Rejection.None) return path;
             seat.InFlight = dive.Sequence;
             seat.Diving = true;
             return Rejection.None;
@@ -227,6 +242,7 @@ namespace HumanosVsPalomas
             bird.Own.AttackAt = Now + (kind == Contact.Human ? 2 : kind == Contact.Neighbour ? 10 : 3) * Hz;
             if (Survivors == 0) Finish(Result.LastHumanDown);
             else if (Mistakes == Limit) Finish(Result.MistakeLimit);
+            ImpactResolved?.Invoke(kind == impact.Kind ? impact : new Impact(impact.Dive, kind));
             return true;
         }
 

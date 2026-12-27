@@ -1,4 +1,4 @@
-// Copied into the detached verification player only. Real NGO delivery, synthetic host ticks and contacts.
+// Copied into the detached verification player only. Real NGO delivery, synthetic ticks and body motion.
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -107,6 +107,40 @@ namespace HumanosVsPalomas
             $"owner {id} {Role(own)} {own.Paper} {own.Eliminated} {own.Hits} {own.Mistakes} " +
             $"{own.Misses} {own.LastImpact} {own.AttackAt}";
 
+        static void SweepDive(MatchRound game, int draw, ulong bird, ulong human)
+        {
+            // A 20 m line reaches the buyer on tick 33. Two draws put a crossing
+            // neighbour in the way. On the final draw a solid shields the buyer.
+            var cover = new GameObject("Round check cover").AddComponent<BoxCollider>();
+            try
+            {
+                cover.transform.position = Vector3.up;
+                cover.size = new Vector3(.72f, 2, 1);
+                cover.enabled = draw == 4;
+                Physics.SyncTransforms();
+                var dives = new RoundDives(game, new DiveSweep(Physics.defaultPhysicsScene, new[] { cover }));
+                var aim = Vector3.up * .895f;
+                var feet = aim + new Vector3(-16, 12, 0) - Vector3.up * .185f;
+                var dive = new Dive(game.Id, bird, 1);
+                Require(dives.Release(dive, PigeonMotor.Mode.Fly, feet, 0, aim) == Rejection.None, "release");
+                var buyer = new DiveBody(1, 1, human, Vector3.zero, Vector3.zero);
+                var people = new DiveBody[draw == 2 || draw == 3 ? 2 : 1];
+                people[0] = buyer;
+                for (int tick = 1; tick <= PublicBody.PaperTicks; ++tick)
+                {
+                    bool transfer = tick == PublicBody.PaperTicks;
+                    if (people.Length == 2)
+                    {
+                        var from = new Vector3(-.25f, 0, -1);
+                        people[1] = new DiveBody(2, 1, null, from, transfer ? from + Vector3.forward * 2 : from);
+                    }
+                    dives.Step(game.Starts + tick, people, transfer && draw != 4 ? new[] { human } : null);
+                    Require(game.ForOwner(bird).LastImpact == (transfer ? 1 : 0), "impact timing");
+                }
+            }
+            finally { Destroy(cover.gameObject); }
+        }
+
         IEnumerator Host()
         {
             ulong me = NetworkManager.ServerClientId;
@@ -136,13 +170,9 @@ namespace HumanosVsPalomas
                 yield return Expect($"input {id} " + (hostBird ? "wait" : "dive"));
 
                 // One dive at the kiosk, then a later draw with an old credit in flight.
-                var dive = new Dive(id, bird, 1);
-                Require(game.Release(dive) == Rejection.None, "release");
                 if (draw > 1)
                     game.Step((ushort)(id - 1), game.Deadline, completed: new[] { human });
-                var contact = draw == 1 ? new Impact(dive, Contact.Human, human) :
-                    draw == 4 ? new Impact(dive, Contact.Miss) : new Impact(dive, Contact.Neighbour, 257);
-                game.Step(id, game.Starts + 33, new[] { contact }, draw == 4 ? null : new[] { human });
+                SweepDive(game, draw, bird, human);
                 game.Step(id, game.Deadline, completed: new[] { human });
                 Require(game.Stage == Phase.Finished, "missing result");
                 string result = $"result {id} {game.Outcome} {game.Starts} {game.Now} {game.Mistakes} " +

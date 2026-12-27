@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace HumanosVsPalomas
 {
-    /// <summary>Host draw rules. Only the detached round check and tests use them until phase 2.</summary>
+    /// <summary>Host draw rules. Only the detached round check and tests use them until live integration.</summary>
     internal sealed class RoundLobby
     {
         public enum Limit { StartingHumans, Fixed, Unlimited }
