@@ -179,9 +179,11 @@ namespace HumanosVsPalomas.PlayTests
             Rejection Leap(ushort sequence) => dives.Release(new Dive(1, 1, sequence),
                 Mode.Perch, Start - Offset, 90, Vector3.right * 1.8f);
             Assert.AreEqual(Rejection.Blocked, Leap(1));
+            Assert.AreEqual(0, round.PerchOf(1), "failed launch must keep its place");
             rim.enabled = false;
             Assert.AreEqual(Rejection.Stale, Leap(1));
             Assert.AreEqual(Rejection.None, Leap(2));
+            Assert.IsNull(round.PerchOf(1));
             var feet = new Vector3(.31f, 1, 0);
             Tick(new DiveBody(7, 1, 0, feet + Vector3.back, feet + Vector3.forward));
             Assert.IsTrue(round.ForOwner(0).Eliminated);

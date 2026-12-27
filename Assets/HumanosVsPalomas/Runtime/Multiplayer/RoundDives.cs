@@ -22,10 +22,19 @@ namespace HumanosVsPalomas
         readonly List<Flight> active = new();
         readonly List<Impact> contacts = new();
 
+        public int ActiveCount => active.Count;
+
         public RoundDives(MatchRound round, DiveSweep sweep)
         {
             this.round = round;
             this.sweep = sweep;
+            round.Ended += Clear;
+        }
+
+        void Clear()
+        {
+            active.Clear();
+            contacts.Clear();
         }
 
         // Only aim is input. The host supplies the bird, feet, mode and original perch yaw.
@@ -70,7 +79,6 @@ namespace HumanosVsPalomas
                 }
             }
             round.Step(round.Id, tick, contacts, completed);
-            if (round.Stage != Phase.Playing) active.Clear();
         }
 
         bool Advance(Flight bird, IReadOnlyList<DiveBody> people, out Impact contact)

@@ -59,13 +59,19 @@ namespace HumanosVsPalomas.Tests
                     Assert.AreEqual(count - birds, game.Limit);
                     Assert.AreEqual(count - birds, game.Survivors);
                     int actual = 0;
+                    var starts = new HashSet<int>();
                     for (ulong id = 0; id < (ulong)count; ++id)
                     {
                         if (game.ForOwner(id).Bird)
                         {
                             if (actual == 0) firstBirds.Add(id);
                             ++actual;
+                            int slot = game.PerchOf(id).Value;
+                            Assert.That(slot, Is.InRange(0, birds - 1));
+                            Assert.IsTrue(starts.Add(slot));
                         }
+                        else Assert.IsNull(game.PerchOf(id));
+                        Assert.IsFalse(game.TakeOff(game.Id, id));
                         Assert.IsTrue(game.Loaded(game.Id, id, 2));
                     }
                     Assert.AreEqual(birds, actual);
@@ -308,6 +314,137 @@ namespace HumanosVsPalomas.Tests
             game.Step(game.Id, game.Now + 1, new[] { hit });
             Assert.AreEqual(Result.LastHumanDown, game.Outcome);
             Assert.AreEqual(1, game.ForOwner(0).LastImpact);
+        }
+
+        [Test]
+        public void RoofRecoveryRespectsApproachesAndHoldsTheSlotUntilTakeoff()
+        {
+            var game = Play(12, 11, RoundLobby.Limit.Unlimited);
+            ushort id = game.Id;
+            var dive = Launch(game);
+            Assert.IsNull(game.PerchOf(0));
+            Assert.IsFalse(game.ReservePerch(id, 0, 0), "committed dive");
+            Assert.IsFalse(game.ReservePerch(id, 11, 0), "human");
+            Assert.IsTrue(game.TakeOff(id, 1));
+            Assert.IsFalse(game.ReservePerch(id, 1, -1));
+            Assert.IsFalse(game.ReservePerch(id, 1, 11));
+            Assert.IsFalse(game.ReservePerch(id, 1, 2));
+            Assert.IsTrue(game.ReservePerch(id, 1, 0));
+            Assert.IsFalse(game.ReservePerch(id, 1, 1), "only one approach per bird");
+
+            game.SetMenu(id, 0, true);
+            game.Step(id, game.Now + 1, new[] { new Impact(dive, Contact.Neighbour, 257) });
+            long unlock = game.Now + 300;
+            Assert.AreEqual(1, game.PerchOf(0), "only remaining spot");
+            Assert.AreEqual(0, game.PerchOf(1));
+            Assert.IsFalse(game.TakeOff(id, 0));
+            Assert.IsTrue(game.TakeOff(id, 2), "unaffected teammate");
+            game.SetMenu(id, 0, false);
+            Assert.IsTrue(game.CanTransmit(0));
+            Assert.IsFalse(game.CanMove(0));
+            game.Step(id, unlock - 1);
+            Assert.IsFalse(game.TakeOff(id, 0));
+            Assert.AreEqual(Rejection.Recovering, game.Release(new Dive(id, 0, 2)));
+            game.SetMenu(id, 0, true);
+            game.Step(id, unlock);
+            Assert.IsFalse(game.TakeOff(id, 0), "menu still open");
+            game.SetMenu(id, 0, false);
+            Assert.IsTrue(game.CanMove(0));
+            Assert.IsFalse(game.ReservePerch(id, 2, 1), "still perched");
+            Assert.AreEqual(Rejection.Stale, game.Release(new Dive(id, 0, 2)));
+            Assert.IsTrue(game.TakeOff(id, 0));
+            Assert.IsTrue(game.ReservePerch(id, 2, 1));
+            Assert.IsFalse(game.TakeOff(id, 0));
+        }
+
+        [Test]
+        public void ElevenSimultaneousPenaltiesUseDistinctRoofsInAttackerOrder()
+        {
+            var game = Play(12, 11, RoundLobby.Limit.Unlimited);
+            var hits = new List<Impact>();
+            for (int i = 10; i >= 0; --i)
+                hits.Add(new Impact(Launch(game, (ulong)i), Contact.Neighbour, (ulong)(257 + i)));
+            int seen = 0;
+            game.ImpactResolved += hit =>
+            {
+                Assert.AreEqual((ulong)seen, hit.Dive.Bird);
+                Assert.AreEqual(seen++, game.PerchOf(hit.Dive.Bird));
+            };
+            game.Step(game.Id, game.Now + 1, hits);
+            game.Step(game.Id, game.Now + 1, hits);
+            Assert.AreEqual(11, game.Mistakes);
+            Assert.AreEqual(11, seen);
+            for (ulong bird = 0; bird < 11; ++bird)
+            {
+                Assert.AreEqual((int)bird, game.PerchOf(bird));
+                Assert.IsFalse(game.CanMove(bird));
+                Assert.AreEqual(game.Now + 299, game.ForOwner(bird).AttackAt);
+            }
+        }
+
+        [Test]
+        public void SimultaneousRecoveriesBlockOnlyTheAffectedActionsForExactlyTheirDuration()
+        {
+            var game = Play(6, 4, RoundLobby.Limit.Unlimited);
+            ushort id = game.Id;
+            game.Step(id, game.Now + 1, new[]
+            {
+                new Impact(Launch(game, 3), Contact.Miss),
+                new Impact(Launch(game, 2), Contact.Human, 4),
+                new Impact(Launch(game, 1), Contact.Neighbour, 257),
+                new Impact(Launch(game, 0), Contact.Neighbour, 257)
+            });
+            Assert.AreEqual(1, game.Mistakes);
+            Assert.AreEqual(1, game.Survivors);
+            Assert.AreEqual(Contact.Miss, game.ForOwner(1).LastContact);
+            long contact = game.Now;
+            void CheckUnlock(int delay, params ulong[] birds)
+            {
+                game.Step(id, contact + delay - 1);
+                foreach (var bird in birds)
+                {
+                    Assert.AreEqual(contact + delay, game.ForOwner(bird).AttackAt);
+                    Assert.AreEqual(bird == 0, game.PerchOf(bird).HasValue);
+                    Assert.AreEqual(bird != 0, game.CanMove(bird));
+                    if (bird != 0)
+                    {
+                        Assert.IsTrue(game.ReservePerch(id, bird, 5));
+                        Assert.IsTrue(game.TakeOff(id, bird));
+                    }
+                    Assert.AreEqual(Rejection.Recovering, game.Release(new Dive(id, bird, 2)));
+                }
+                game.Step(id, contact + delay);
+                foreach (var bird in birds)
+                {
+                    Launch(game, bird, 3);
+                    Assert.IsNull(game.PerchOf(bird));
+                }
+            }
+            CheckUnlock(60, 2);
+            CheckUnlock(90, 1, 3);
+            CheckUnlock(300, 0);
+        }
+
+        [Test]
+        public void FinalMistakePublishesOnceBeforeCleanupAndSkipsTheNextAttacker()
+        {
+            var game = Play(4, 3, RoundLobby.Limit.Fixed, 2);
+            var events = new List<string>();
+            game.ImpactResolved += hit => events.Add($"{hit.Dive.Bird} {game.Stage}");
+            game.Ended += () => events.Add("ended");
+            game.Step(game.Id, game.Now + 1, new[]
+            {
+                new Impact(Launch(game, 2), Contact.Human, 3),
+                new Impact(Launch(game, 1), Contact.Neighbour, 258),
+                new Impact(Launch(game, 0), Contact.Neighbour, 257)
+            }, new ulong[] { 3 });
+            game.Abort(Stop.Cancelled);
+            CollectionAssert.AreEqual(new[] { "0 Playing", "1 Finished", "ended" }, events);
+            for (ulong id = 0; id < 3; ++id) Assert.IsNull(game.PerchOf(id));
+            Assert.AreEqual(Result.MistakeLimit, game.Outcome);
+            Assert.AreEqual(1, game.ForOwner(1).Mistakes);
+            Assert.Zero(game.ForOwner(2).Hits);
+            Assert.IsFalse(game.ForOwner(3).Paper);
         }
 
         [Test]

@@ -50,7 +50,10 @@ def compare(logs):
                 recap = f"False False {int(draw == 1)} {mistakes} {int(draw == 4)} 1 {start + 33 + recovery}"
             else:
                 recap = f"{draw == 3} {draw == 1} 0 0 0 0 0"
-            expected[side].extend((f"role {draw} {role}", result, f"owner {draw} {role} {recap}"))
+            expected[side].append(f"role {draw} {role}")
+            if draw == 3 and bird:
+                expected[side].append(f"roof {draw} 0 {start + 33} {start + 33 + recovery}")
+            expected[side].extend((result, f"owner {draw} {role} {recap}", f"reset {draw}"))
         start = end + 1 + 1 + 90
     for side, log in enumerate(logs):
         if re.search(r"Exception:|Assertion failed|\[Error\]|ROUND FAIL", log):
@@ -92,7 +95,7 @@ def run(player):
     except ValueError as error:
         raise SystemExit(str(error)) from error
     print(*results, sep="\n")
-    print("Both players matched all four results, role swaps and private recaps.")
+    print("Both players matched all four results, role swaps, private recaps and resets. Roof lock passed.")
 
 
 if __name__ == "__main__":

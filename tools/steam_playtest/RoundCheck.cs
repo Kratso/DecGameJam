@@ -107,13 +107,18 @@ namespace HumanosVsPalomas
             $"owner {id} {Role(own)} {own.Paper} {own.Eliminated} {own.Hits} {own.Mistakes} " +
             $"{own.Misses} {own.LastImpact} {own.AttackAt}";
 
-        static void SweepDive(MatchRound game, int draw, ulong bird, ulong human)
+        void SweepDive(MatchRound game, int draw, ulong bird, ulong human)
         {
             // A 20 m line reaches the buyer on tick 33. Two draws put a crossing
             // neighbour in the way. On the final draw a solid shields the buyer.
             var cover = new GameObject("Round check cover").AddComponent<BoxCollider>();
+            var actor = Instantiate(session.Pigeon);
             try
             {
+                var motor = actor.GetComponent<PigeonMotor>();
+                motor.PerchAt(session.Perches[0]);
+                var roofs = new RoundRoofs(game, session.Perches, new Dictionary<ulong, PigeonMotor> { [bird] = motor });
+                Require(game.PerchOf(bird) == 0 && roofs.TakeOff(game.Id, bird), "initial takeoff");
                 cover.transform.position = Vector3.up;
                 cover.size = new Vector3(.72f, 2, 1);
                 cover.enabled = draw == 4;
@@ -122,7 +127,8 @@ namespace HumanosVsPalomas
                 var aim = Vector3.up * .895f;
                 var feet = aim + new Vector3(-16, 12, 0) - Vector3.up * .185f;
                 var dive = new Dive(game.Id, bird, 1);
-                Require(dives.Release(dive, PigeonMotor.Mode.Fly, feet, 0, aim) == Rejection.None, "release");
+                motor.transform.position = feet;
+                Require(dives.Release(dive, motor.Current, motor.transform.position, 0, aim) == Rejection.None, "release");
                 var buyer = new DiveBody(1, 1, human, Vector3.zero, Vector3.zero);
                 var people = new DiveBody[draw == 2 || draw == 3 ? 2 : 1];
                 people[0] = buyer;
@@ -137,8 +143,27 @@ namespace HumanosVsPalomas
                     dives.Step(game.Starts + tick, people, transfer && draw != 4 ? new[] { human } : null);
                     Require(game.ForOwner(bird).LastImpact == (transfer ? 1 : 0), "impact timing");
                 }
+                Require(dives.ActiveCount == 0, "flight cleanup");
+                if (draw == 3)
+                {
+                    long contact = game.Now, until = game.ForOwner(bird).AttackAt;
+                    int slot = game.PerchOf(bird) ?? -1;
+                    Require(slot == 0 && motor.Perch == session.Perches[slot], "forced return");
+                    game.SetMenu(game.Id, bird, true);
+                    game.Step(game.Id, until - 1);
+                    game.SetMenu(game.Id, bird, false);
+                    Require(!roofs.TakeOff(game.Id, bird) && !game.CanMove(bird), "early escape");
+                    game.Step(game.Id, until);
+                    Require(roofs.TakeOff(game.Id, bird) && motor.Current == PigeonMotor.Mode.Fly, "unlock");
+                    Debug.Log($"ROUND roof {game.Id} {slot} {contact} {game.Now}");
+                }
+                else Require(motor.Current == PigeonMotor.Mode.Fly, "unexpected return");
             }
-            finally { Destroy(cover.gameObject); }
+            finally
+            {
+                Destroy(actor.gameObject);
+                Destroy(cover.gameObject);
+            }
         }
 
         IEnumerator Host()
@@ -156,6 +181,8 @@ namespace HumanosVsPalomas
                 Require(lobby.SetReady(me, true) && lobby.SetReady(other, true) &&
                     lobby.Draw(tick, new Order(draw)), "draw");
                 var game = lobby.Current;
+                int ends = 0;
+                game.Ended += () => ++ends;
                 ushort id = game.Id;
                 bool hostBird = game.ForOwner(me).Bird;
                 ulong bird = hostBird ? me : other;
@@ -171,7 +198,12 @@ namespace HumanosVsPalomas
 
                 // One dive at the kiosk, then a later draw with an old credit in flight.
                 if (draw > 1)
+                {
+                    Require(!game.TakeOff((ushort)(id - 1), bird), "stale takeoff");
                     game.Step((ushort)(id - 1), game.Deadline, completed: new[] { human });
+                }
+                Require(game.ForOwner(bird).AttackAt == 0 && !game.ForOwner(human).Paper &&
+                    game.Mistakes == 0 && game.PerchOf(human) == null, "dirty draw");
                 SweepDive(game, draw, bird, human);
                 game.Step(id, game.Deadline, completed: new[] { human });
                 Require(game.Stage == Phase.Finished, "missing result");
@@ -184,6 +216,11 @@ namespace HumanosVsPalomas
                 yield return Expect($"seen {id}");
                 tick = game.Now + 1;
                 lobby.ReturnToLobby();
+                Require(ends == 1 && game.PerchOf(bird) == null && lobby.Current == null &&
+                    lobby.DrawBlock == RoundLobby.Block.NotReady, "draw teardown");
+                Send($"reset {id}");
+                yield return Expect($"reset-seen {id}");
+                Debug.Log($"ROUND reset {id}");
             }
             Send("done");
             yield return WaitFor(() => session.Room && session.Room.Count == 1, "guest departure");
@@ -205,6 +242,9 @@ namespace HumanosVsPalomas
                 Debug.Log("ROUND " + inbox.Dequeue());
                 Debug.Log("ROUND " + inbox.Dequeue());
                 Send($"seen {draw}");
+                yield return Expect($"reset {draw}");
+                Debug.Log($"ROUND reset {draw}");
+                Send($"reset-seen {draw}");
             }
             yield return Expect("done");
             session.Leave();

@@ -18,12 +18,24 @@ class RoundTraceTest(unittest.TestCase):
         self.logs = ["", ""]
         for draw, (result, *recaps) in enumerate(rows, 1):
             for i, own in enumerate(recaps):
-                self.logs[i] += (f"ROUND role {draw} {own.split()[0]}\nROUND result {draw} {result}\n"
-                                 f"ROUND owner {draw} {own}\n")
+                self.logs[i] += f"ROUND role {draw} {own.split()[0]}\n"
+                if draw == 3 and i == 0:
+                    self.logs[i] += "ROUND roof 3 0 474 774\n"
+                self.logs[i] += (f"ROUND result {draw} {result}\nROUND owner {draw} {own}\n"
+                                 f"ROUND reset {draw}\n")
         self.logs = [log + "ROUND PASS\n" for log in self.logs]
 
     def test_four_verdicts(self):
         self.assertEqual(len(compare(self.logs)), 4)
+
+    def test_require_exact_roof_interval_and_paired_resets(self):
+        host, guest = self.logs
+        roof = "ROUND roof 3 0 474 774\n"
+        for pair in ([host.replace(roof, ""), guest], [host.replace("474 774", "474 773"), guest],
+                     [host, guest + roof], [host, guest.replace("ROUND reset 1\n", "")],
+                     [host.replace("reset 2", "reset 1"), guest]):
+            with self.subTest(pair=pair), self.assertRaises(ValueError):
+                compare(pair)
 
     def test_wrong_on_both_sides(self):
         for before, after in (("5841", "5840"), ("MistakeLimit", "Draw"), ("ROUND PASS", ""),
