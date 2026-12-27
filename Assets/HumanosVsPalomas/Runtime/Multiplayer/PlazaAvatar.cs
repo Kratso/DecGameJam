@@ -10,11 +10,11 @@ namespace HumanosVsPalomas
     {
         internal enum Action : byte { Jump, Perch, Dive, Interact }
         /// <summary>What E would do here.</summary>
-        internal enum Offer { None, Street, Line, Read }
+        internal enum Offer : byte { None, Street, Line, Read }
         internal enum Stage : byte { None, Leaving, Away, Returning }
         internal enum Note : byte { None, Watched, Blocked }
         internal enum Step : byte { None, InLine, Buying, SteppingAside, Reading, Stopping }
-        internal enum Refusal : byte { None, LineFull, GoToBack, GoToCounter, Blocked, NoRoomToRead }
+        internal enum Refusal : byte { None, LineFull, GoToBack, GoToCounter, Blocked, NoRoomToRead, AlreadyQueued }
         // The player's private list. Other errands need their own player actions first.
         [System.Flags] internal enum Tasks : byte { None, Street = 1, Paper = 2 }
 
@@ -62,6 +62,7 @@ namespace HumanosVsPalomas
             public Step Step;
             public Refusal Refusal;
             public byte Place;
+            public uint Ticket;
             public bool Paper;
 
             public void NetworkSerialize<T>(BufferSerializer<T> s) where T : IReaderWriter
@@ -69,11 +70,13 @@ namespace HumanosVsPalomas
                 s.SerializeValue(ref Step);
                 s.SerializeValue(ref Refusal);
                 s.SerializeValue(ref Place);
+                s.SerializeValue(ref Ticket);
                 s.SerializeValue(ref Paper);
             }
 
             public bool Equals(Visit other) =>
-                Step == other.Step && Refusal == other.Refusal && Place == other.Place && Paper == other.Paper;
+                Step == other.Step && Refusal == other.Refusal && Place == other.Place &&
+                Ticket == other.Ticket && Paper == other.Paper;
         }
 
         // Seconds a refusal stays up, and a paper stays in the hand. Neighbours carry one a few metres.
@@ -86,6 +89,7 @@ namespace HumanosVsPalomas
         readonly NetworkVariable<ushort> actor = Private<ushort>();
         readonly NetworkVariable<Trip> trip = Private<Trip>();
         readonly NetworkVariable<Visit> visit = Private<Visit>();
+        readonly NetworkVariable<bool> eliminated = Private<bool>();
         readonly NetworkVariable<Tasks> tasks = Private<Tasks>(), done = Private<Tasks>();
         PlazaSession session;
         HumanMotor human;
@@ -97,7 +101,7 @@ namespace HumanosVsPalomas
         PlazaCrowd crowd;
         Walker guide;
         int leftBy;
-        bool credit, following, still, paid;
+        bool credit, following, still, moving, paid;
         float walking, noteUntil, carryUntil;
         Refusal refusal;
         ErrandProps props;
@@ -119,6 +123,8 @@ namespace HumanosVsPalomas
             session.Street.Find((byte)actor.Value, (byte)(actor.Value >> 8)) :
             Body && Body.activeSelf ? Body.transform : null;
         internal Visit AtStop => visit.Value;
+        internal bool Alive => !eliminated.Value;
+        internal byte KioskPlace => guide?.KioskPlace ?? 0;
         // Public on the host, through PlazaStreet.
         internal bool Carrying { get; private set; }
         internal byte Gesture => guide != null && guide.Gestures != 0 ? guide.Gesture : gesture;
@@ -129,7 +135,7 @@ namespace HumanosVsPalomas
         {
             get
             {
-                if (!human || trip.Value.Stage != Stage.None || visit.Value.Step != Step.None || !session.Crowd)
+                if (!human || !Alive || trip.Value.Stage != Stage.None || visit.Value.Step != Step.None || !session.Crowd)
                     return Offer.None;
                 var body = Shown;
                 if (!body)
@@ -175,6 +181,11 @@ namespace HumanosVsPalomas
         public override void OnNetworkDespawn()
         {
             flight.OnValueChanged -= DisplayFlight;
+            if (Body)
+            {
+                Destroy(Body);
+                Undress();
+            }
             if (session)
                 session.RemoveAvatar(this);
         }
@@ -207,10 +218,29 @@ namespace HumanosVsPalomas
         {
             if (!Body)
                 return;
+            if (guide != null && crowd)
+                crowd.Release(guide);
+            Body.SetActive(false);
             human.enabled = false;
             Body = null;
             guide = null;
             props = null;
+        }
+
+        /// <summary>Host lifecycle hook for #47. A lost life ends a visit without undoing earned tasks.</summary>
+        internal void EndLife()
+        {
+            if (!IsSpawned || !IsServer || !human || !Alive || !Body)
+                return;
+            eliminated.Value = true;
+            if (guide != null)
+                LetGo();
+            TakeOver();
+            Body.SetActive(false);
+            Carrying = false;
+            expires = null;
+            trip.Value = default;
+            visit.Value = default;
         }
 
         internal void Bind(byte id, byte generation) => actor.Value = (ushort)(id | generation << 8);
@@ -226,7 +256,7 @@ namespace HumanosVsPalomas
 
         internal void StepHost(float dt)
         {
-            if (!IsSpawned || !IsServer)
+            if (!IsSpawned || !IsServer || !Alive)
                 return;
             ExpireInput();
             if (!Body)
@@ -299,23 +329,36 @@ namespace HumanosVsPalomas
             GetComponent<CharacterController>().enabled = human.enabled = true;
         }
 
-        void Interact()
+        void Interact(Offer requested)
         {
-            if (!Body || guide != null)
+            if (!Body || !Alive || trip.Value.Stage != Stage.None)
                 return;
-            switch (Available)
+            if (guide != null)
+            {
+                if (guide.Ticket != 0 && requested == Offer.Line)
+                    Refuse(Refusal.AlreadyQueued);
+                return;
+            }
+            // E names the intended activity, never a line position, ticket, price or completion.
+            // A stale offer cannot turn into a different errand when it reaches the host.
+            switch (requested)
             {
                 case Offer.Street:
-                    LeaveByStreet();
+                    if (Available == Offer.Street)
+                        LeaveByStreet();
                     return;
                 case Offer.Line:
-                    // The visible body can still offer the line after the controller has moved away.
-                    var line = crowd.LineAt(Flat(transform.position));
-                    if (line == null)
-                        return;
+                    var line = crowd.Lines[(int)Errand.Paper];
                     guide = crowd.Queue(Body, Look, transform.position, line, out refusal);
                     break;
                 case Offer.Read:
+                    if (!Carrying)
+                        return;
+                    if (Available != Offer.Read || crowd.LineAt(Flat(transform.position)) != null)
+                    {
+                        Refuse(Refusal.NoRoomToRead);
+                        return;
+                    }
                     guide = crowd.Read(Body, Look, transform.position);
                     refusal = guide == null ? Refusal.NoRoomToRead : Refusal.None;
                     break;
@@ -330,13 +373,35 @@ namespace HumanosVsPalomas
             }
             TakeOver();
             // Neighbours open their paper or put it away before they do anything else.
-            Carrying = still = paid = false;
+            still = !moving;
+            Carrying = paid = false;
             Report();
         }
 
         static Vector3 Flat(Vector3 p) => new(p.x, 0, p.z);
 
         bool Visiting => guide != null && trip.Value.Stage == Stage.None;
+
+        void Refuse(Refusal reason)
+        {
+            refusal = reason;
+            noteUntil = Time.time + NoteTime;
+            Report();
+        }
+
+        // Check before walkers step so a displacement on the contact tick cannot earn progress.
+        internal void ValidateVisit()
+        {
+            if (!Visiting || guide.Line == null || !Body)
+                return;
+            const float reach2 = PlazaCrowd.Reach * PlazaCrowd.Reach;
+            if (guide.Ticket != 0 && guide.Line.Index(guide) >= 0 &&
+                (Flat(transform.position) - guide.Position).sqrMagnitude <= reach2 &&
+                (Flat(Body.transform.position) - guide.Position).sqrMagnitude <= reach2)
+                return;
+            guide.Cancel();
+            Refuse(Refusal.Blocked);
+        }
 
         // Follows the body through a stop, awards the errand and returns control.
         void Attend()
@@ -348,8 +413,7 @@ namespace HumanosVsPalomas
                 if (guide.Stuck)
                 {
                     guide.Cancel();
-                    refusal = Refusal.Blocked;
-                    noteUntil = Time.time + NoteTime;
+                    Refuse(Refusal.Blocked);
                 }
                 if (guide.Free)
                 {
@@ -373,7 +437,8 @@ namespace HumanosVsPalomas
             if (paid || !guide.Bought)
                 return;
             paid = Carrying = true;
-            done.Value |= tasks.Value & Tasks.Paper;
+            if ((tasks.Value & Tasks.Paper) != 0 && (done.Value & Tasks.Paper) == 0)
+                done.Value |= Tasks.Paper;
         }
 
         void Report()
@@ -389,7 +454,7 @@ namespace HumanosVsPalomas
             var now = new Visit
             {
                 Step = step, Refusal = refusal, Paper = Carrying,
-                Place = (byte)(step == Step.InLine ? guide.Line.Index(guide) + 1 : 0)
+                Ticket = guide?.Ticket ?? 0, Place = KioskPlace
             };
             if (!now.Equals(visit.Value))
                 visit.Value = now;
@@ -481,7 +546,7 @@ namespace HumanosVsPalomas
             bird.ShowState(state.Mode, session.Perches[state.Perch],
                 state.RecoverUntil - (float)NetworkManager.ServerTime.Time, state.AnimationSpeed);
 
-        bool Playing => session.Crowd ? session.Street.Ready : session.InRound;
+        bool Playing => Alive && (session.Crowd ? session.Street.Ready : session.InRound);
 
         bool CanSend => IsSpawned && IsOwner && Playing && !NetworkManager.ShutdownInProgress;
 
@@ -554,7 +619,8 @@ namespace HumanosVsPalomas
         {
             if (human)
             {
-                Interrupt(direction.sqrMagnitude > .01f);
+                moving = direction.sqrMagnitude > .01f;
+                Interrupt(moving);
                 human.Move(direction, run);
             }
             else
@@ -572,14 +638,15 @@ namespace HumanosVsPalomas
         internal void ActRpc(Action action, Vector3 target)
         {
             if (CanSend)
-                RequestRpc(session.Street.Round, ++actions, NetworkManager.ServerTime.Tick, action, target);
+                RequestRpc(session.Street.Round, ++actions, NetworkManager.ServerTime.Tick, action, target,
+                    action == Action.Interact ? Available : Offer.None);
         }
 
         [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
-        internal void RequestRpc(ushort round, ushort sequence, int tick, Action action, Vector3 target)
+        internal void RequestRpc(ushort round, ushort sequence, int tick, Action action, Vector3 target, Offer requested)
         {
             if (!Accept(round, acted, sequence, tick, 60) || !ValidInput(default, 0, target) ||
-                (byte)action > (byte)Action.Interact)
+                (byte)action > (byte)Action.Interact || (byte)requested > (byte)Offer.Read)
                 return;
             acted = sequence;
             switch (action)
@@ -589,7 +656,7 @@ namespace HumanosVsPalomas
                     bird.TakeOff();
                     break;
                 case Action.Interact when human:
-                    Interact();
+                    Interact(requested);
                     break;
                 case Action.Perch when bird:
                     // Reserve the point as soon as the approach starts.

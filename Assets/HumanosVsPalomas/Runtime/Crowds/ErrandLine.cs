@@ -11,6 +11,7 @@ namespace HumanosVsPalomas
         const float Gap = 1.24f;
         readonly List<Walker> customers = new(4);
         readonly int capacity;
+        uint issued;
 
         public readonly Errand Kind;
         public readonly Vector3 Front, Face, Side;
@@ -42,9 +43,10 @@ namespace HumanosVsPalomas
         public Vector3 Exit(int side) => Front + Side * (side * 1.64f) - Face * .24f;
 
         /// <summary>Metres to the lane, from the counter to where the neighbours join.</summary>
-        public float Distance(Vector3 point)
+        public float Distance(Vector3 point, bool includeTail = false)
         {
-            var back = Entrance - Slot(0);
+            // A walker that just reached the entrance can still have a customer join behind it.
+            var back = Entrance - Slot(0) - (includeTail ? Face * Gap : Vector3.zero);
             float t = Mathf.Clamp01(Vector3.Dot(point - Slot(0), back) / back.sqrMagnitude);
             return Vector3.Distance(point, Slot(0) + back * t);
         }
@@ -73,18 +75,32 @@ namespace HumanosVsPalomas
 
         public bool Join(Walker walker, bool inAHurry)
         {
-            if (!HasRoom(inAHurry))
+            if (walker.Ticket != 0 || !HasRoom(inAHurry))
                 return false;
             // Two arrivals can reach opposite edges of the entrance on the same frame.
             // Admit the second only once the tail is physically ahead, so they cannot swap.
             if (!Behind(walker.Position))
                 return false;
+            // Only the host and the holder need this number. Removing another customer
+            // changes a place in line but never changes the holder's ticket.
+            if (++issued == 0) ++issued;
+            walker.Ticket = issued;
             customers.Add(walker);
             return true;
         }
 
-        public void Release(Walker walker) => customers.Remove(walker);
+        public void Release(Walker walker)
+        {
+            if (customers.Remove(walker))
+                walker.Ticket = 0;
+        }
 
-        public void Clear() => customers.Clear();
+        public void Clear()
+        {
+            foreach (var walker in customers)
+                walker.Ticket = 0;
+            customers.Clear();
+            issued = 0;
+        }
     }
 }

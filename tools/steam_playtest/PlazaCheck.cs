@@ -42,6 +42,12 @@ namespace HumanosVsPalomas
                 crowd.seed = 41;
                 crowd.neighbours = crowd.neighbours.Take(4).ToArray();
             }
+            if (args.Contains("-kiosk"))
+            {
+                var crowd = Resources.Load<CrowdSettings>("PlazaCrowd");
+                crowd.fixedPopulation = 4;
+                crowd.seed = 45;
+            }
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -143,9 +149,9 @@ namespace HumanosVsPalomas
             session.StartSession(Host, transport);
             if (Host) File.WriteAllText(FileFor("listening", 0), "");
             yield return Connected("joined");
-            if (args.Contains("-street"))
+            if (args.Contains("-street") || args.Contains("-kiosk"))
             {
-                yield return StreetCheck();
+                yield return args.Contains("-street") ? StreetCheck() : KioskCheck();
                 Debug.Log($"PLAZA PASS {index}");
                 Application.Quit();
                 yield break;
@@ -475,10 +481,9 @@ namespace HumanosVsPalomas
                         line.Count > 0 && line.HasRoom(false) &&
                         Vector3.Distance(seat.transform.position, line.Tail) > .8f)
                     {
-                        var controller = seat.GetComponent<CharacterController>();
-                        controller.enabled = false;
-                        seat.transform.position = line.Tail;
-                        controller.enabled = true;
+                        // A local buyer can press E in this same frame. Stage both halves of
+                        // the body before the host checks for displacement on the next tick.
+                        StandAt(seat, line.Tail);
                     }
                     if (me)
                     {
