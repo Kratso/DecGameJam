@@ -9,7 +9,7 @@ using UnityEngine.TestTools;
 
 namespace HumanosVsPalomas.PlayTests
 {
-    public sealed class PlazaPlayTests
+    public sealed partial class PlazaPlayTests
     {
         TeamTest game;
         Scene market;
