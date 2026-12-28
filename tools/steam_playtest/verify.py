@@ -20,6 +20,7 @@ import baseline
 import kiosk
 import kiosk_dive
 import marks
+import reactions
 
 TOOLS = Path(__file__).resolve().parent
 PROJECT = TOOLS.parents[1]
@@ -47,7 +48,7 @@ def build(args):
             path.write_text(source.replace(before, after), encoding="utf-8")
     checks = ["SteamCheck.cs"] if args.steam else [
         "PlazaCheck.cs", "MarketTrace.cs", "StreetCheck.cs", "KioskCheck.cs", "KioskDiveCheck.cs",
-        "MarkCheck.cs"]
+        "MarkCheck.cs", "ReactionCheck.cs"]
     for check in checks:
         for name in (check, check + ".meta"):
             shutil.copyfile(checkout / "tools" / "steam_playtest" / name, checkout / RUNTIME / name)
@@ -125,6 +126,8 @@ def exercise(args):
                 cmd.append("-street")
             if args.marks:
                 cmd.append("-marks")
+            if args.reactions:
+                cmd.append("-reactions")
             if args.kiosk or args.kiosk_dive:
                 cmd.append("-kioskDive" if args.kiosk_dive else "-kiosk")
             if args.baseline:
@@ -220,6 +223,17 @@ def exercise(args):
                     print(log[-2200:])
                 failed = True
         print(f"Connection retries {retries}")
+        if args.reactions:
+            if failed or not dropped or not reordered:
+                raise SystemExit("Reactions need two successful processes, packet loss and reordering.")
+            _, _, worst = compare_streets(shown)
+            if worst > 2:
+                raise SystemExit(f"Reaction snapshots differ by {worst:.1f} cm.")
+            metrics = reactions.compare(logs, shown[0])
+            metrics.update(seed=args.seed, dropped=dropped, reordered=reordered, max_cm=worst)
+            (directory / "reactions.json").write_text(json.dumps(metrics, indent=2) + "\n", encoding="utf-8")
+            print("Crowd reactions passed", metrics)
+            return
         if args.marks:
             if failed or not dropped or not reordered:
                 raise SystemExit("Marks need three successful processes, packet loss and reordering.")
@@ -373,6 +387,7 @@ if __name__ == "__main__":
     run.add_argument("--street", action="store_true", help="T6 with eight neighbours and two impaired loopback peers.")
     counter = run.add_mutually_exclusive_group()
     counter.add_argument("--marks", action="store_true", help="Compare two pigeons and one human over three draws.")
+    counter.add_argument("--reactions", action="store_true", help="Watch a neighbour hit and recovery from both roles.")
     counter.add_argument("--kiosk", action="store_true", help="T3 with NPC-only service and both owner assignments.")
     counter.add_argument("--kiosk-dive", action="store_true", help="Score six dives around the real paper transfer.")
     run.add_argument("--partition", action="store_true",
@@ -387,16 +402,16 @@ if __name__ == "__main__":
     compare.set_defaults(action=compare_runs)
     options = cli.parse_args()
     if options.action == exercise:
-        kiosk_pair = options.kiosk or options.kiosk_dive
-        options.players = options.players or (2 if options.baseline or options.street or kiosk_pair else 3)
+        counter_pair = options.kiosk or options.kiosk_dive or options.reactions
+        options.players = options.players or (2 if options.baseline or options.street or counter_pair else 3)
         if options.marks:
             if (options.players != 3 or options.baseline or options.street or options.partition or
                     options.address != "127.0.0.1"):
                 cli.error("--marks requires three loopback players without --street, --baseline or --partition")
             options.impaired = True
-        if kiosk_pair:
+        if counter_pair:
             if options.players != 2 or options.baseline or options.street or options.partition or options.address != "127.0.0.1":
-                cli.error("kiosk checks require two loopback players without --street, --baseline or --partition")
+                cli.error("counter checks require two loopback players without --street, --baseline or --partition")
             options.impaired = True
         if options.street:
             if options.players != 2 or options.baseline or options.partition or options.address != "127.0.0.1":

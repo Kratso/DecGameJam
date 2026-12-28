@@ -29,13 +29,13 @@ namespace HumanosVsPalomas.PlayTests
             var session = game.Session;
             customer = Object.Instantiate(session.Human, Vector3.zero, Quaternion.identity);
             customer.NetworkObject.SpawnWithOwnership(NetworkManager.ServerClientId, true);
-            // Instantiate only the front neighbour. Removing a normal full market would make
+            // Instantiate only the requested line. Removing a normal full market would make
             // the host refill it through the streets throughout the obstruction test.
             var settings = Resources.Load<CrowdSettings>("PlazaCrowd");
             int previous = settings.fixedPopulation, seed = settings.seed;
             try
             {
-                settings.fixedPopulation = 1;
+                settings.fixedPopulation = Mathf.Max(1, keep);
                 settings.seed = 45;
                 if (beforePublish != null)
                     session.Manager.NetworkTickSystem.Tick += beforePublish;
