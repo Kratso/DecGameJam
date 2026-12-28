@@ -13,7 +13,6 @@ namespace HumanosVsPalomas
         readonly Action clearPlayback;
         bool closed;
         public ushort Id => match.Id;
-        internal VoiceCapture Input => input;
 
         public RoundVoice(MatchRound match, ulong local, VoiceCapture input, Action endBurst,
             Action<ulong> silence, Action clearPlayback)

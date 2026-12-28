@@ -21,13 +21,20 @@ namespace HumanosVsPalomas
             public void Close() => Microphone.End(null);
         }
 
-        readonly IDevice microphone;
+        IDevice microphone;
         readonly float[] mono = new float[Opus.Samples];
         readonly Action<float[]> send;
         AudioClip clip;
         float[] input;
         int cursor, frameSize;
         double lastFrame;
+
+        internal void UseDevice(IDevice device)
+        {
+            Stop();
+            Error = null;
+            microphone = device ?? new DefaultDevice();
+        }
 
         public VoiceCapture(Action<float[]> sendFrame, IDevice microphone = null)
         {

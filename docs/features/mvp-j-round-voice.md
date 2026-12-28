@@ -47,8 +47,9 @@ number via `FollowDraw`. Both sides of the isolated test use the same
 draw-specific message name, so delayed speech from the old draw has no
 handler. The existing room keeps its original channel and packet layout.
 
-The host derives seats from connections. A guest must still use its own
-owner events for immediate local teardown on elimination once D is wired.
+The host derives seats from connections. Use `StopFollowing(draw)` on a
+guest's own elimination or result event once D is wired. It rejects later
+traffic until the next draw. An old end event cannot stop the new draw.
 No guest receives the host ledger. Test devices supply synthetic samples.
 
 ### Reviewer reproduction steps

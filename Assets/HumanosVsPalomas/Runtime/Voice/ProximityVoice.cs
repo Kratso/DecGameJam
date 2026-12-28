@@ -47,7 +47,8 @@ namespace HumanosVsPalomas
         ushort sequence;
         bool available, muted;
         RoundVoice round;
-        VoiceCapture ActiveCapture => round?.Input ?? capture;
+        ushort? guestDraw;
+        bool spectating;
         internal string ActiveChannel { get; private set; } = Channel;
 
         public ProximityVoice(PlazaSession session)
@@ -84,9 +85,9 @@ namespace HumanosVsPalomas
 
         public bool IsMuted(ulong id) => mutedPeers.Count != 0 && mutedPeers.Contains(MuteKey(id));
         public bool Hearing(ulong id) => speakers.ContainsKey(id);
-        public bool Talking => ActiveCapture.Recording;
+        public bool Talking => capture.Recording;
         public string Status => !available ? "Voice unavailable" :
-            ActiveCapture.Error ?? (Talking ? "Talking nearby" : "Hold V to talk");
+            capture.Error ?? (Talking ? "Talking nearby" : "Hold V to talk");
 
         public void Toggle(ulong id)
         {
@@ -106,7 +107,7 @@ namespace HumanosVsPalomas
 
         public void Tick(bool canTalk)
         {
-            if (!available)
+            if (!available || spectating)
                 return;
             if (round == null)
             {
@@ -125,7 +126,7 @@ namespace HumanosVsPalomas
 
         public void StopTalking()
         {
-            ActiveCapture.Stop();
+            capture.Stop();
             ReleaseEncoder();
         }
 
@@ -136,8 +137,8 @@ namespace HumanosVsPalomas
             if (!available || !manager || !manager.IsHost) return null;
             round?.Dispose();
             SelectDraw(match.Id);
-            round = new RoundVoice(match, manager.LocalClientId, new VoiceCapture(SendFrame, device),
-                ReleaseEncoder, Silence, ResetPlayback);
+            capture.UseDevice(device);
+            round = new RoundVoice(match, manager.LocalClientId, capture, ReleaseEncoder, Silence, ResetPlayback);
             return round;
         }
 
@@ -145,7 +146,21 @@ namespace HumanosVsPalomas
         // the new handler even when both seats survive a very fast redraw.
         internal void FollowDraw(ushort draw)
         {
-            if (available && manager && !manager.IsServer) SelectDraw(draw);
+            if (!available || !manager || manager.IsServer ||
+                guestDraw.HasValue && unchecked((short)(draw - guestDraw.Value)) <= 0) return;
+            guestDraw = draw;
+            spectating = false;
+            SelectDraw(draw);
+        }
+
+        // The local owner was eliminated or the result arrived. Never wait
+        // for the next avatar despawn to drop that owner's queued audio.
+        internal void StopFollowing(ushort draw)
+        {
+            if (guestDraw != draw || spectating) return;
+            spectating = true;
+            StopTalking();
+            ResetPlayback();
         }
 
         void SelectDraw(ushort draw)
@@ -174,7 +189,7 @@ namespace HumanosVsPalomas
 
         internal void SendFrame(float[] samples)
         {
-            if (!available || !manager || !session.InRound ||
+            if (!available || spectating || !manager || !session.InRound ||
                 round != null && !round.CanSend(round.Id, manager.LocalClientId) ||
                 !session.Avatars.TryGetValue(manager.LocalClientId, out var avatar) || avatar.Away)
                 return;
@@ -219,7 +234,7 @@ namespace HumanosVsPalomas
         void Receive(ulong sender, FastBufferReader reader)
         {
             int size = reader.Length - reader.Position - Header - (manager.IsServer ? 0 : Origin);
-            if (!available || !session.InRound || size < 1 || size > Opus.MaxBytes ||
+            if (!available || spectating || !session.InRound || size < 1 || size > Opus.MaxBytes ||
                 !manager.IsServer && sender != NetworkManager.ServerClientId)
                 return;
             // The connection says who a guest is. Its message cannot.
@@ -322,9 +337,14 @@ namespace HumanosVsPalomas
         void Disable()
         {
             available = false;
-            round?.Dispose();
+            if (round != null)
+            {
+                round.Dispose();
+                round = null;
+                capture.UseDevice(null);
+            }
             StopTalking();
-            ClearSpeakers();
+            ResetPlayback();
         }
 
         public void End()
@@ -332,8 +352,9 @@ namespace HumanosVsPalomas
             if (manager)
                 manager.CustomMessagingManager?.UnregisterNamedMessageHandler(ActiveChannel);
             ActiveChannel = Channel;
+            guestDraw = null;
+            spectating = false;
             Disable();
-            round = null;
             mutedPeers.Clear();
             budgets.Clear();
             manager = null;
