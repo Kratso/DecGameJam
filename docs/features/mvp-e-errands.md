@@ -71,8 +71,35 @@ alternate exits and rejoining. Review both views for leftovers and privacy.
 
 ## Phase 3 — Maintain street traffic
 
-The gameplay owner coordinates PlazaCrowd, routing and visit release with #51.
-Exercise the starting-human population bands up to 74 neighbours, 30–45 s
-rerolls, varied itineraries and concealed replacement through every street.
-Repeat two-process checks after a death, disconnect and redraw. Review actual
-queue recovery and matching looks on both screens before completing #49.
+Kratso with Codex owns `feature/49-3-street-traffic`. This part can run before
+station integration. Use the existing host street, guided return and walkers.
+Keep the scored match separate. No scene, prefab, package, settings, art,
+controls or wire changes. Hand off the removal path to #51 after verification.
+
+- Set the band once from the starting humans H. Roll from 20 + 4H through
+  30 + 4H every 30–45 seconds. A casualty cannot change H. Preserve fixed
+  diagnostic draws. Check every split and record the 2, 5, 8 and 12 player
+  cases, including both extremes.
+- Keep roughly a third of the opening cast for the draw. Vary the starting
+  activities, preserve the current short crossings and 56–90 s passing
+  itineraries, and refill missing looks first during turnover.
+- Check every candidate, including the second member of a pair, against
+  all living observers. An ordinary walker turns back at a watched exit.
+  Keep both new arrivals and returning players hidden even if every street
+  stays watched past five seconds. Retry when a clear entrance is available.
+- Release a fallen neighbour's ticket once, remove its body immediately and
+  let normal arrivals refill the deficit. Reject players and retired visits.
+  An isolated test supplies the casualty until the scored match is integrated.
+
+### Check traffic
+
+1. Repeat the repository, offline, queued Edit Mode, Play Mode and Windows
+   checks above. Inspect the traffic cases for the population rolls, four
+   openings, queue cleanup, hidden returns and a fresh draw.
+2. Run `python tools/steam_playtest/verify.py build Builds/TrafficReview`.
+   Wait for the detached build through the queue. Run
+   `python tools/steam_playtest/verify.py run "<queued exe>" --street --seed 49`.
+   Compare both players' hide and show records, poses, new generations,
+   cancelled draws and return to solo under packet loss.
+3. Keep the two-screen review of camera coverage, clothing compatibility
+   with the final wardrobe and live station recovery open for integration.

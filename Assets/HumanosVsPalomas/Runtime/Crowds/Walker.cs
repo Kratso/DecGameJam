@@ -31,7 +31,7 @@ namespace HumanosVsPalomas
         ErrandProps props;
         readonly Queue<Errand> plan = new(4);
         readonly float pace, phase;
-        readonly bool regular;
+        public readonly bool Regular;
         Errand last = Errand.Stroll;
         bool hurry, readNext, across;
         float age, stay, elapsed, pause, blocked, speed, waitingFor;
@@ -64,7 +64,7 @@ namespace HumanosVsPalomas
         {
             Guided = guided;
             this.crowd = crowd;
-            this.regular = regular;
+            Regular = regular;
             Actor = actor;
             Position = position;
             animator = actor.GetComponent<Animator>();
@@ -161,7 +161,7 @@ namespace HumanosVsPalomas
                         plan.Enqueue(Errand.Post);
                     plan.Enqueue(Errand.Leave);
                 }
-                else if (!entering && !regular && stay < 24)
+                else if (!entering && !Regular && stay < 24)
                     plan.Enqueue(Errand.Leave);
                 Next();
                 if (!entering && path.Count > 0)
@@ -212,7 +212,7 @@ namespace HumanosVsPalomas
 
         void Next()
         {
-            if (!regular && age >= stay - 24 && !across)
+            if (!Regular && age >= stay - 24 && !across)
             {
                 plan.Clear();
                 plan.Enqueue(Errand.Leave);

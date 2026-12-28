@@ -55,13 +55,38 @@ namespace HumanosVsPalomas
         {
             var street = session.Street;
             var record = street.Bodies().Single(b => b.transform == visitor.Actor.transform).body;
-            visitor.Cancel();
-            visitor.Release();
-            session.Crowd.People.Remove(visitor);
-            visitor.Actor.SetActive(false);
-            Destroy(visitor.Actor);
+            Require(session.Crowd.RetireNeighbour(visitor) && !visitor.Actor.activeSelf &&
+                visitor.Ticket == 0 && !session.Crowd.RetireNeighbour(visitor), "retire one visit");
             Debug.Log($"T6 retire {record.Id}.{record.Generation}");
             return record.Id;
+        }
+
+        // Hold every street in view beyond the old five-second fallback. Only the
+        // host replaces the eye query. Both players continue receiving the street.
+        IEnumerator WatchEntrances()
+        {
+            if (Host)
+            {
+                var crowd = session.Crowd;
+                var field = typeof(PlazaCrowd).GetField("watchers", BindingFlags.Instance | BindingFlags.NonPublic);
+                var previous = field.GetValue(crowd);
+                Func<Vector3, PlazaAvatar, float> watched = (_, _) => 85;
+                int start = crowd.HostSteps;
+                try
+                {
+                    field.SetValue(crowd, watched);
+                    Time.timeScale = 1;
+                    yield return Until(() => crowd.HostSteps >= start + 6 * MatchRound.Hz, "covered entrances");
+                    Time.timeScale = 0;
+                    Require(crowd.People.Count == 7, "watched arrival");
+                }
+                finally { field.SetValue(crowd, previous); }
+            }
+            yield return Barrier("watched");
+            yield return new WaitForSecondsRealtime(.6f);
+            Require(session.Street.Count == 8, "visible replacement");
+            Debug.Log("T6 all entrances watched for six seconds, vacancy preserved");
+            yield return Barrier("still-hidden");
         }
 
         IEnumerator StreetCheck()
@@ -140,6 +165,7 @@ namespace HumanosVsPalomas
                 }
                 yield return StreetSnapshot($"gone-{visit}");
                 Require(street.Count == 8, "visitor still present");
+                if (visit == 1) yield return WatchEntrances();
                 if (Host)
                 {
                     var pool = (BodyIds)typeof(PlazaStreet).GetField("ids", BindingFlags.Instance | BindingFlags.NonPublic)
@@ -159,6 +185,19 @@ namespace HumanosVsPalomas
                 Debug.Log($"T6 motion gaps={street.MotionGaps}");
             yield return Barrier("end-events");
             Time.timeScale = 1;
+            if (Host) Mine.EndLife();
+            yield return Until(() => street.Count == 8, "human removed");
+            Require(!Host || (!Mine.Alive && !Mine.Shown && crowd.Target == 8 &&
+                crowd.People.Count == 8), "loss changed neighbour population");
+            yield return Barrier("human-gone");
+            if (Host) session.Room.ReturnToLobby();
+            yield return Until(() => !session.InRound && NoPlayers() && !street.Open, "cleared after death");
+            yield return Barrier("after-death");
+            if (Host) DrawPair(true);
+            yield return Until(() => street.Ready && game.Player && Mine.Shown && street.Count == 9, "redraw");
+            Require(Mine.Alive && Mine.IsPigeon == Host && Mine.Done == 0, "stale death or credit");
+            Debug.Log("T6 death and redraw clear");
+            yield return Barrier("redrawn");
             yield return CloseSession("t6-offline");
             game.Choose(TeamTest.Team.Human);
             yield return null;
