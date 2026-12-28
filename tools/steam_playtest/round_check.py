@@ -1,4 +1,4 @@
-"""Exercise the isolated round or private errands with two local players."""
+"""Exercise the isolated round, private errands or awning rotation with two local players."""
 import argparse
 from contextlib import ExitStack
 from pathlib import Path
@@ -7,10 +7,10 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import time
 
+import awnings
 import errands
-from verify import PROJECT, RUNTIME, hidden, stop, udp
+from verify import PROJECT, RUNTIME, hidden, relay, stop, udp
 
 
 def build(path):
@@ -18,7 +18,7 @@ def build(path):
     if checkout.exists():
         raise SystemExit("Supply a new directory for the detached test checkout.")
     subprocess.run(["git", "worktree", "add", "--detach", str(checkout), "HEAD"], cwd=PROJECT, check=True)
-    for script in ("RoundCheck.cs", "ErrandCheck.cs"):
+    for script in ("RoundCheck.cs", "ErrandCheck.cs", "AwningCheck.cs"):
         for name in (script, script + ".meta"):
             shutil.copyfile(checkout / "tools/steam_playtest" / name, checkout / RUNTIME / name)
     subprocess.run([sys.executable, "tools/unity_queue.py", "build", "--agent", "codex",
@@ -70,50 +70,61 @@ def compare(logs):
     return results
 
 
-def run(player, private_errands=False):
+def run(player, private_errands=False, rotating=False, seed=52):
     player = player.resolve(strict=True)
     directory = Path(tempfile.mkdtemp(prefix="round-check-"))
     print(f"Reports in {directory}", flush=True)
     with udp("127.0.0.1") as port:
-        number = str(port.getsockname()[1])
+        host = port.getsockname()
     logs = [directory / "host.log", directory / "guest.log"]
     peers = []
     with ExitStack() as stack:
+        routes = {}
         for log in logs:
+            number = host[1]
+            if rotating and log.stem == "guest":
+                proxy = stack.enter_context(udp(host[0]))
+                routes[proxy] = None
+                number = proxy.getsockname()[1]
+            args = ["-awnings"] if rotating else ["-errands"] if private_errands else []
             peer = subprocess.Popen([str(player), "-batchmode", "-nographics", "-job-worker-count", "2",
-                                     "-logFile", str(log), "-roundCheck", log.stem, number] +
-                                    (["-errands"] if private_errands else []),
+                                     "-logFile", str(log), "-roundCheck", log.stem, str(number)] + args,
                                     cwd=player.parent, startupinfo=hidden())
             peers.append(peer)
             stack.callback(stop, peer)
-        deadline = time.monotonic() + 90
-        while any(peer.poll() is None for peer in peers):
-            if time.monotonic() > deadline or any(peer.poll() not in (0, None) for peer in peers):
-                raise SystemExit("Round check failed or timed out. Inspect host.log and guest.log.")
-            time.sleep(.1)
-        if any(peer.returncode != 0 for peer in peers):
-            raise SystemExit("Round player failed. Inspect host.log and guest.log.")
+        dropped, reordered, _ = relay(peers, host, routes, directory, seed, timeout=90)
+        if any(peer.poll() != 0 for peer in peers):
+            raise SystemExit("Round check failed or timed out. Inspect host.log and guest.log.")
+        if rotating and not (dropped and reordered):
+            raise SystemExit("The awning check needs both packet loss and reordering.")
     try:
-        check = errands.compare if private_errands else compare
+        check = awnings.compare if rotating else errands.compare if private_errands else compare
         results = check([log.read_text(encoding="utf-8", errors="replace") for log in logs])
     except ValueError as error:
         raise SystemExit(str(error)) from error
     print(*results, sep="\n")
-    if private_errands:
+    if rotating:
+        print(f"Awning rotations and repairs passed on network seed {seed}.")
+    elif private_errands:
         print("Both players matched all six routes, owner-only progress and results.")
-        return
-    print("Both players matched all four results, role swaps, private recaps and resets. Roof lock passed.")
+    else:
+        print("Both players matched all four results, role swaps, private recaps and resets. Roof lock passed.")
 
 
 if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("command", choices=("build", "run"))
     cli.add_argument("path", type=Path, help="New checkout to build or queued Windows executable to run.")
-    cli.add_argument("--errands", action="store_true", help="Run the private errand route from #49.")
+    modes = cli.add_mutually_exclusive_group()
+    modes.add_argument("--errands", action="store_true", help="Run the private errand route from #49.")
+    modes.add_argument("--awnings", action="store_true", help="Compare two cover rotations under packet loss.")
+    cli.add_argument("--seed", type=int, help="UDP impairment seed for --awnings (default 52).")
     args = cli.parse_args()
+    if args.seed is not None and not args.awnings:
+        cli.error("--seed requires --awnings")
     if args.command == "build":
-        if args.errands:
-            cli.error("--errands is a run option. The detached build includes both checks.")
+        if args.errands or args.awnings:
+            cli.error("Select the mode when running. The detached build includes all round checks.")
         build(args.path)
     else:
-        run(args.path, args.errands)
+        run(args.path, args.errands, args.awnings, 52 if args.seed is None else args.seed)

@@ -87,6 +87,8 @@ namespace HumanosVsPalomas
             other = host ? session.Room[1].ClientId : NetworkManager.ServerClientId;
             if (Array.IndexOf(Environment.GetCommandLineArgs(), "-errands") >= 0)
                 yield return ErrandPair();
+            else if (Array.IndexOf(Environment.GetCommandLineArgs(), "-awnings") >= 0)
+                yield return AwningPair();
             else
                 yield return host ? Host() : Guest();
             Require(inbox.Count == 0, "unexpected message");
