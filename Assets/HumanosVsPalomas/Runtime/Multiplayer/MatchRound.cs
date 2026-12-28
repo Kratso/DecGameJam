@@ -261,11 +261,14 @@ namespace HumanosVsPalomas
                     TryCreditPaper(round, tick, completed[i]);
         }
 
-        // The street may finish a purchase later in the same host tick. Never accept it
-        // inside an impact callback while another bird could still hit this buyer.
+        // Never finish a service inside an impact callback. Another bird could
+        // still hit the shopper or the neighbour supplying a disguise this tick.
+        internal bool ContactsResolved(ushort round, long tick) =>
+            round == Id && Stage == Phase.Playing && tick == Now && tick == contactsThrough;
+
         bool CanCredit(ushort round, long tick, ulong client, out Seat seat) =>
-            seats.TryGetValue(client, out seat) && round == Id && Stage == Phase.Playing &&
-            tick == Now && tick == contactsThrough && !seat.Own.Bird && !seat.Own.Eliminated;
+            seats.TryGetValue(client, out seat) && ContactsResolved(round, tick) &&
+            !seat.Own.Bird && !seat.Own.Eliminated;
 
         internal ErrandCard.Visit ObserveErrand(ushort round, long tick, ulong client,
             uint action, Errands destination, ErrandCard.Signal signal)

@@ -149,6 +149,13 @@ namespace HumanosVsPalomas
             session.StartSession(Host, transport);
             if (Host) File.WriteAllText(FileFor("listening", 0), "");
             yield return Connected("joined");
+            if (args.Contains("-disguises"))
+            {
+                yield return DisguiseCheck();
+                Debug.Log($"PLAZA PASS {index}");
+                Application.Quit();
+                yield break;
+            }
             if (args.Contains("-street") || args.Contains("-kiosk") || args.Contains("-kioskDive") ||
                 args.Contains("-marks") || args.Contains("-reactions"))
             {

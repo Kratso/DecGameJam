@@ -17,6 +17,7 @@ import tempfile
 import time
 
 import baseline
+import disguises
 import kiosk
 import kiosk_dive
 import marks
@@ -47,6 +48,7 @@ def build(args):
                 raise SystemExit(f"Review the one-account fixture against {file} before building.")
             path.write_text(source.replace(before, after), encoding="utf-8")
     checks = ["SteamCheck.cs"] if args.steam else [
+        "DisguiseCheck.cs",
         "PlazaCheck.cs", "MarketTrace.cs", "StreetCheck.cs", "KioskCheck.cs", "KioskDiveCheck.cs",
         "MarkCheck.cs", "ReactionCheck.cs"]
     for check in checks:
@@ -182,6 +184,8 @@ def exercise(args):
                    "-plazaCheck", str(directory), str(i), str(args.players), str(port), args.address]
             if args.partition:
                 cmd.append("-partition")
+            if args.disguises:
+                cmd.append("-disguises")
             if args.street:
                 cmd.append("-street")
             if args.marks:
@@ -256,6 +260,14 @@ def exercise(args):
             metrics.update(seed=args.seed, dropped=dropped, reordered=reordered)
             (directory / f"{name}.json").write_text(json.dumps(metrics, indent=2) + "\n", encoding="utf-8")
             print("Kiosk dives passed" if args.kiosk_dive else "T3 passed", metrics)
+            return
+        if args.disguises:
+            if failed or not dropped or not reordered:
+                raise SystemExit("Disguises need three successful processes, packet loss and reordering.")
+            metrics = disguises.compare(logs)
+            metrics.update(seed=args.seed, dropped=dropped, reordered=reordered)
+            (directory / "disguises.json").write_text(json.dumps(metrics, indent=2) + "\n", encoding="utf-8")
+            print("Rack disguises passed", metrics)
             return
         if args.street:
             if failed or not dropped or not reordered:
@@ -397,6 +409,7 @@ if __name__ == "__main__":
     counter.add_argument("--reactions", action="store_true", help="Watch a neighbour hit and recovery from both roles.")
     counter.add_argument("--kiosk", action="store_true", help="T3 with NPC-only service and both owner assignments.")
     counter.add_argument("--kiosk-dive", action="store_true", help="Score six dives around the real paper transfer.")
+    counter.add_argument("--disguises", action="store_true", help="Check shared wardrobe poses and private rack use.")
     run.add_argument("--partition", action="store_true",
                      help="Add a third round and cut all UDP traffic after voice starts. Includes --impaired.")
     run.add_argument("--seed", type=int, help="Random seed for simulated UDP loss and latency (default 31).")
@@ -423,6 +436,11 @@ if __name__ == "__main__":
         if options.street:
             if options.players != 2 or options.baseline or options.partition or options.address != "127.0.0.1":
                 cli.error("--street requires two loopback players without --baseline or --partition")
+            options.impaired = True
+        if options.disguises:
+            if (options.players != 3 or options.baseline or options.street or options.partition or
+                    options.address != "127.0.0.1"):
+                cli.error("--disguises requires three loopback players without --street, --baseline or --partition")
             options.impaired = True
         if options.baseline and (options.players != 2 or options.impaired or options.partition
                                  or options.address != "127.0.0.1" or options.seed is not None):
