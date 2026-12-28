@@ -29,6 +29,7 @@ namespace HumanosVsPalomas
             if (Line != null)
             {
                 laneSide = Line.Side;
+                if (Vector3.Dot(laneSide, Position - danger) < 0) laneSide = -laneSide;
                 standingUp = Line.Kind == Errand.Bench && Vector3.Dot(Position - Line.Front, Line.Face) > 0;
                 laneCentre = standingUp ? Line.Front : Position;
             }
@@ -63,9 +64,11 @@ namespace HumanosVsPalomas
             }
             // Keep both exits fixed in the lane. Extending the target with every
             // step can put it inside the next stall and reverse a half-finished exit.
-            var side = Vector3.Dot(laneSide, Position - danger) < 0 ? -laneSide : laneSide;
-            if (!StepOut(laneCentre + side * 1.64f, dt))
-                StepOut(laneCentre - side * 1.64f, dt);
+            // A customer moving up may block just the next step. Commit to the
+            // other side instead of trying the original direction every tick.
+            if (!StepOut(laneCentre + laneSide * 1.64f, dt) &&
+                StepOut(laneCentre - laneSide * 1.64f, dt))
+                laneSide = -laneSide;
         }
 
         bool StepOut(Vector3 point, float dt)
