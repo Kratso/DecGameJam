@@ -1,6 +1,8 @@
 // Detached loopback check of the shipped match flow. The host only stages positions, the role order and the
 // quiet middle of the clock. Ready, countdown, inputs, contacts, credit and results are the real ones.
+using System;
 using System.Collections;
+using System.IO;
 using System.Linq;
 using UnityEngine;
 using static HumanosVsPalomas.MatchRound;
@@ -12,6 +14,26 @@ namespace HumanosVsPalomas
         string Role => Mine.IsPigeon ? "bird" : "human";
         Vector3 CounterAim(Vector3 feet) => feet + Vector3.up * 1.2f;
         Vector3 CounterStart(Vector3 feet) => CounterAim(feet) - Kiosk.Face * 3.2f + Vector3.up * 1.8f;
+
+        // Optional review pictures. The checks keep the menu open, so close it only for the frame being drawn.
+        IEnumerator Picture(string name, bool menu = false)
+        {
+            if (!Environment.GetCommandLineArgs().Contains("-pictures")) yield break;
+            game.ShowMenu(menu);
+            yield return new WaitForEndOfFrame();
+            var shot = new Texture2D(Screen.width, Screen.height, TextureFormat.RGB24, false);
+            shot.ReadPixels(new Rect(0, 0, Screen.width, Screen.height), 0, 0);
+            using (var file = File.Create(Path.Combine(folder, $"{name}-{index}.ppm")))
+            {
+                var header = System.Text.Encoding.ASCII.GetBytes($"P6\n{shot.width} {shot.height}\n255\n");
+                file.Write(header, 0, header.Length);
+                var pixels = shot.GetRawTextureData();
+                for (int row = shot.height - 1; row >= 0; --row)
+                    file.Write(pixels, row * shot.width * 3, shot.width * 3);
+            }
+            Destroy(shot);
+            game.PauseControls();
+        }
 
         IEnumerator MatchCheck()
         {
@@ -34,6 +56,7 @@ namespace HumanosVsPalomas
             yield return Barrier(stage + "-lobby");
             if (!Host) room.ReadyRpc(true);
             yield return Until(() => room.CanStart, "guest ready");
+            if (draw == 1) yield return Picture("1-lobby", true);
             yield return Barrier(stage + "-ready");
             if (draw == 1)
             {
@@ -60,6 +83,7 @@ namespace HumanosVsPalomas
                 session.Street.Round == draw && Mine.IsPigeon == (Host == hostIsBird) && Mine.Own.Equals(default),
                 $"countdown {room.State.Stage} draw {room.State.Draw} {Role}");
             Debug.Log($"MATCH countdown {draw} {Role} {room.State.Limit}");
+            if (draw == 1) yield return Picture("2-countdown");
         }
 
         // Controls stay shut until the clock starts, whatever a player sends.
@@ -102,6 +126,7 @@ namespace HumanosVsPalomas
             Require(session.Crowd.HostSteps == steps, "street ran behind the result");
             Debug.Log($"MATCH result {draw} {state.Outcome} {state.Mistakes} {state.Elapsed}");
             Debug.Log($"MATCH own {draw} {Role} {own.Paper} {own.Hits} {own.Mistakes} {own.Misses} {Mine.Alive}");
+            yield return Picture($"{4 + draw}-result", true);
             yield return Barrier($"match-{draw}-result");
         }
 
@@ -113,6 +138,7 @@ namespace HumanosVsPalomas
             Require(session.Room.State.Stop == reason && session.Room.Count == 2 && session.Live == null &&
                 Kiosk.Count == 0 && session.Crowd.People.Count == 0, $"lobby after {session.Room.State.Stop}");
             Debug.Log($"MATCH lobby {draw} {session.Room.State.Stop}");
+            if (reason != Stop.None) yield return Picture("7-cancelled", true);
             yield return Barrier($"match-{draw}-closed");
         }
 
@@ -143,6 +169,7 @@ namespace HumanosVsPalomas
                 Require(motor.Current == PigeonMotor.Mode.Perch, "left the roof during the penalty");
             }
             Debug.Log($"MATCH neighbour 1 {Role} {Mine.Own.Mistakes} {Mine.Own.LastContact}");
+            yield return Picture("3-penalty");
             yield return Barrier("match-1-penalty");
 
             if (Host)
@@ -159,6 +186,7 @@ namespace HumanosVsPalomas
             }
             yield return Barrier("match-1-paper");
             Debug.Log($"MATCH paper 1 {Role} {Mine.Own.Paper}");
+            yield return Picture("4-paper");
             if (Host)
             {
                 var match = session.Live.Match;

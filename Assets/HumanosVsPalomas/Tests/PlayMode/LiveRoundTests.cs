@@ -114,7 +114,7 @@ namespace HumanosVsPalomas.PlayTests
         }
 
         [UnityTest]
-        public IEnumerator LiveMissRecoversInTheAirAndTheLimitEndsTheMatch()
+        public IEnumerator LiveMissRecoversInTheAirAndTheBirdCanDiveAgain()
         {
             yield return OpenKiosk(1);
             Place(customer, game.Session.Layout.HumanStarts[0].position);
@@ -132,8 +132,27 @@ namespace HumanosVsPalomas.PlayTests
                 Assert.AreEqual(Rejection.InvalidAim, live.Dive(1, walker.Position), "still recovering");
                 yield return Until(() => live.Match.Now >= live.Match.ForOwner(1).AttackAt && motor.RecoveryLeft <= 0, 5);
                 Assert.IsTrue(walker.Actor && walker.Actor.activeSelf);
-                Hover(motor, walker.Position + Vector3.up * 3 - kiosk.Face * 3.2f);
-                Assert.AreEqual(Rejection.None, live.Dive(1, walker.Position + Vector3.up * 1.2f));
+                // The neighbour may have walked off with a paper. Use the same clear line to the counter.
+                var aim = kiosk.Slot(0) + Vector3.up * 1.2f;
+                Hover(motor, aim - kiosk.Face * 3.2f + Vector3.up * 1.8f);
+                Assert.AreEqual(Rejection.None, live.Dive(1, aim));
+                yield return Until(() => live.Match.ForOwner(1).AttackAt > live.Match.Now &&
+                    motor.Current != PigeonMotor.Mode.Dive, 4);
+            }
+            finally { CloseLive(live, motor); }
+        }
+
+        [UnityTest]
+        public IEnumerator LiveMistakeLimitEndsTheMatchForTheHumans()
+        {
+            yield return OpenKiosk(1);
+            Place(customer, game.Session.Layout.HumanStarts[0].position);
+            var live = OpenLive(1, out var motor);
+            try
+            {
+                var room = game.Session.Room;
+                yield return Until(() => room.Running, 5);
+                DiveAtTheCounter(live, motor, kiosk.At(0).Position);
                 yield return Until(() => room.State.Stage == Phase.Finished, 3);
                 Assert.AreEqual(Result.MistakeLimit, room.State.Outcome);
                 Assert.AreEqual(1, room.State.Mistakes);

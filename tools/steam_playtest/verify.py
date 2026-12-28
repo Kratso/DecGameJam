@@ -11,10 +11,12 @@ import re
 import select
 import shutil
 import socket
+import struct
 import subprocess
 import sys
 import tempfile
 import time
+import zlib
 
 import baseline
 import disguises
@@ -66,6 +68,21 @@ def build(args):
     print(f"Request {request['request']} {request['state']}: {request['work']} at {request['source']}")
     print(f"Snapshot {request['snapshot']}\nNext: python tools/unity_queue.py wait {request['request']} --json")
     baseline.remember(checkout, request)
+
+
+def png(source):
+    """Turn a player's raw picture into a PNG without another package."""
+    header, size, _, pixels = source.read_bytes().split(b"\n", 3)
+    if header != b"P6":
+        raise SystemExit(f"Not a picture: {source.name}")
+    width, height = map(int, size.split())
+    rows = b"".join(b"\0" + pixels[at:at + width * 3] for at in range(0, width * height * 3, width * 3))
+    data = b"\x89PNG\r\n\x1a\n"
+    for kind, body in ((b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)),
+                       (b"IDAT", zlib.compress(rows)), (b"IEND", b"")):
+        data += struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body))
+    source.with_suffix(".png").write_bytes(data)
+    source.unlink()
 
 
 def hidden():
@@ -183,7 +200,9 @@ def exercise(args):
                 proxy = stack.enter_context(udp(args.address))
                 port = proxy.getsockname()[1]
                 routes[proxy] = None
-            cmd = [str(player), "-batchmode", "-nographics", "-job-worker-count", "2",
+            view = (["-screen-width", "1280", "-screen-height", "720", "-screen-fullscreen", "0", "-pictures"]
+                    if args.pictures else ["-batchmode", "-nographics"])
+            cmd = [str(player), *view, "-job-worker-count", "2",
                    "-logFile", str(directory / f"{i}.log"),
                    "-plazaCheck", str(directory), str(i), str(args.players), str(port), args.address]
             if args.partition:
@@ -208,7 +227,7 @@ def exercise(args):
                 cmd.append("-baseline")
                 if args.crowd_seed is not None:
                     cmd.extend(["-crowdSeed", str(args.crowd_seed)])
-            process = subprocess.Popen(cmd, cwd=player.parent, startupinfo=hidden())
+            process = subprocess.Popen(cmd, cwd=player.parent, startupinfo=None if args.pictures else hidden())
             peers.append(process)
             stack.callback(stop, process)
 
@@ -261,6 +280,8 @@ def exercise(args):
             metrics.update(seed=args.seed, dropped=dropped, reordered=reordered)
             (directory / "match.json").write_text(json.dumps(metrics, indent=2) + "\n", encoding="utf-8")
             print("Scored matches passed", metrics)
+            for picture in sorted(directory.glob("*.ppm")):
+                png(picture)
             return
         if args.marks:
             if failed or not dropped or not reordered:
@@ -475,6 +496,7 @@ if __name__ == "__main__":
     counter = run.add_mutually_exclusive_group()
     counter.add_argument("--mixed", action="store_true", help="Swap owners at all four mixed queues.")
     counter.add_argument("--match", action="store_true", help="Play two scored matches and cancel a third.")
+    run.add_argument("--pictures", action="store_true", help="With --match, open windows and save each screen.")
     counter.add_argument("--marks", action="store_true", help="Compare two pigeons and one human over three draws.")
     counter.add_argument("--reactions", action="store_true", help="Watch a neighbour hit and recovery from both roles.")
     counter.add_argument("--kiosk", action="store_true", help="T3 with NPC-only service and both owner assignments.")
@@ -498,6 +520,8 @@ if __name__ == "__main__":
             cli.error("--mixed requires two loopback players without --street, --baseline or --partition")
         options.players = 2
         options.impaired = True
+    if options.action == exercise and options.pictures and not options.match:
+        cli.error("--pictures requires --match")
     if options.action == exercise:
         counter_pair = options.kiosk or options.kiosk_dive or options.reactions or options.match
         options.players = options.players or (2 if options.baseline or options.street or counter_pair else 3)

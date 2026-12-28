@@ -1,13 +1,17 @@
 """Both players must agree on each result without seeing the other's private score."""
 
 from pathlib import Path
+import struct
 import subprocess
 import sys
+import tempfile
 import unittest
+import zlib
 
 TOOLS = Path(__file__).resolve().parents[1] / "steam_playtest"
 sys.path.insert(0, str(TOOLS))
 import matches  # noqa: E402
+import verify  # noqa: E402
 
 
 class MatchTraceTests(unittest.TestCase):
@@ -33,6 +37,22 @@ class MatchTraceTests(unittest.TestCase):
                     [host.replace("paper 1 bird False", "paper 1 bird True"), guest]):
             with self.assertRaises(ValueError):
                 matches.compare(bad)
+
+    def test_pictures_keep_their_pixels(self):
+        with tempfile.TemporaryDirectory() as folder:
+            raw = Path(folder) / "one.ppm"
+            # A byte that looks like a line break must stay a pixel.
+            raw.write_bytes(b"P6\n2 1\n255\n" + b"\n\x01\x02\x03\x04\x05")
+            verify.png(raw)
+            data = raw.with_suffix(".png").read_bytes()
+        self.assertEqual((2, 1), struct.unpack(">II", data[16:24]))
+        start = data.index(b"IDAT") + 4
+        self.assertEqual(b"\0\n\x01\x02\x03\x04\x05", zlib.decompressobj().decompress(data[start:]))
+
+    def test_pictures_need_a_match(self):
+        result = subprocess.run([sys.executable, str(TOOLS / "verify.py"), "run", "missing", "--pictures"],
+                                text=True, capture_output=True)
+        self.assertEqual(2, result.returncode)
 
     def test_incompatible_flags_never_launch_a_player(self):
         for args in ("--players 3", "--baseline", "--street", "--kiosk", "--partition", "--address 0.0.0.0"):

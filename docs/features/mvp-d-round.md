@@ -227,7 +227,8 @@ and #54. Only the newspaper counts until #49 goes live.
    then both full test modes and the standard build.
 3. Queue `python tools/steam_playtest/verify.py build Builds/MatchReview` from the exact commit
    and wait for it. Run `python tools/steam_playtest/verify.py run "<queued exe>" --match`.
-4. Compare the `MATCH` lines in `0.log` and `1.log`.
+4. Compare the `MATCH` lines in `0.log` and `1.log`. Add `--pictures` to open two windows and save
+   each placeholder screen beside the logs.
 
 | Draw | Bird | What happens | Expected result |
 | --- | --- | --- | --- |
