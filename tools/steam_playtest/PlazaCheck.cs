@@ -149,9 +149,11 @@ namespace HumanosVsPalomas
             session.StartSession(Host, transport);
             if (Host) File.WriteAllText(FileFor("listening", 0), "");
             yield return Connected("joined");
-            if (args.Contains("-street") || args.Contains("-kiosk") || args.Contains("-kioskDive"))
+            if (args.Contains("-street") || args.Contains("-kiosk") || args.Contains("-kioskDive") ||
+                args.Contains("-marks"))
             {
-                if (args.Contains("-street")) yield return StreetCheck();
+                if (args.Contains("-marks")) yield return MarkCheck();
+                else if (args.Contains("-street")) yield return StreetCheck();
                 else if (args.Contains("-kioskDive")) yield return KioskDiveCheck();
                 else yield return KioskCheck();
                 Debug.Log($"PLAZA PASS {index}");

@@ -19,6 +19,7 @@ import time
 import baseline
 import kiosk
 import kiosk_dive
+import marks
 
 TOOLS = Path(__file__).resolve().parent
 PROJECT = TOOLS.parents[1]
@@ -45,7 +46,8 @@ def build(args):
                 raise SystemExit(f"Review the one-account fixture against {file} before building.")
             path.write_text(source.replace(before, after), encoding="utf-8")
     checks = ["SteamCheck.cs"] if args.steam else [
-        "PlazaCheck.cs", "MarketTrace.cs", "StreetCheck.cs", "KioskCheck.cs", "KioskDiveCheck.cs"]
+        "PlazaCheck.cs", "MarketTrace.cs", "StreetCheck.cs", "KioskCheck.cs", "KioskDiveCheck.cs",
+        "MarkCheck.cs"]
     for check in checks:
         for name in (check, check + ".meta"):
             shutil.copyfile(checkout / "tools" / "steam_playtest" / name, checkout / RUNTIME / name)
@@ -121,6 +123,8 @@ def exercise(args):
                 cmd.append("-partition")
             if args.street:
                 cmd.append("-street")
+            if args.marks:
+                cmd.append("-marks")
             if args.kiosk or args.kiosk_dive:
                 cmd.append("-kioskDive" if args.kiosk_dive else "-kiosk")
             if args.baseline:
@@ -216,6 +220,14 @@ def exercise(args):
                     print(log[-2200:])
                 failed = True
         print(f"Connection retries {retries}")
+        if args.marks:
+            if failed or not dropped or not reordered:
+                raise SystemExit("Marks need three successful processes, packet loss and reordering.")
+            metrics = marks.compare(logs)
+            metrics.update(seed=args.seed, dropped=dropped, reordered=reordered)
+            (directory / "marks.json").write_text(json.dumps(metrics, indent=2) + "\n", encoding="utf-8")
+            print("Shared marks passed", metrics)
+            return
         if args.kiosk or args.kiosk_dive:
             name, check = ("kiosk_dive", kiosk_dive) if args.kiosk_dive else ("kiosk", kiosk)
             if failed or not dropped or not reordered:
@@ -360,6 +372,7 @@ if __name__ == "__main__":
     run.add_argument("--impaired", action="store_true")
     run.add_argument("--street", action="store_true", help="T6 with eight neighbours and two impaired loopback peers.")
     counter = run.add_mutually_exclusive_group()
+    counter.add_argument("--marks", action="store_true", help="Compare two pigeons and one human over three draws.")
     counter.add_argument("--kiosk", action="store_true", help="T3 with NPC-only service and both owner assignments.")
     counter.add_argument("--kiosk-dive", action="store_true", help="Score six dives around the real paper transfer.")
     run.add_argument("--partition", action="store_true",
@@ -376,6 +389,11 @@ if __name__ == "__main__":
     if options.action == exercise:
         kiosk_pair = options.kiosk or options.kiosk_dive
         options.players = options.players or (2 if options.baseline or options.street or kiosk_pair else 3)
+        if options.marks:
+            if (options.players != 3 or options.baseline or options.street or options.partition or
+                    options.address != "127.0.0.1"):
+                cli.error("--marks requires three loopback players without --street, --baseline or --partition")
+            options.impaired = True
         if kiosk_pair:
             if options.players != 2 or options.baseline or options.street or options.partition or options.address != "127.0.0.1":
                 cli.error("kiosk checks require two loopback players without --street, --baseline or --partition")
