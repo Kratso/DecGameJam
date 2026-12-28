@@ -93,6 +93,29 @@ Use a cover query, placeholder outfits and a private use ledger. Check
 the strict finish boundary, resets and lost sight. Combine the two heads
 in a separate checkout for verification.
 
+## Phase 3 — Clear moving canvas
+
+[Kratso with Codex](https://github.com/Kratso/DecGameJam/issues/52#issuecomment-8168161565)
+owns `feature/52-3-canvas-clearance`, a new host helper in Runtime/Multiplayer
+and Play Mode fixtures. No shared Unity assets. Use the
+[Team 2 handoff](https://github.com/Kratso/DecGameJam/pull/85) as a reference.
+Leave live binding, authored rigs, visuals and committed dive simulation with
+their owners.
+
+- Establish the opening mask. After applying all six groups and syncing
+  transforms, compare complete masks, including across skipped frames.
+  Clear birds supported by retracting cloth or caught in extending cloth
+  once. A duplicate or stale frame must leave them alone.
+- Try nearby flight positions in stable bird order. Sweep against fixed
+  solids and unchanged panels, check the destination against deployed
+  cover, and respect other birds and reserved perches. Report a blocked
+  exit instead of forcing a move. Keep motor recovery and host attack time.
+- Run the repository check and queue Play Mode in Unity 6000.6.7f1.
+  Review `CanvasClearanceTests` with seed 53 at elapsed ticks 599 and 600.
+  Check both cover directions, post obstruction, simultaneous birds,
+  reservations, blocked escape and repair. Inspect the resulting feet
+  against the temporary colliders. Repeat on the real rig at integration.
+
 ## Integration after the handoffs
 
 After #49, #50, #51, #43 and #44, claim the scene with its named editor.
