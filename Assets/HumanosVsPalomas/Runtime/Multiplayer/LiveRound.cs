@@ -58,6 +58,10 @@ namespace HumanosVsPalomas
         /// <summary>The paper reached this player's hand in the current tick, after its impacts.</summary>
         public void Bought(ulong player) => Match.TryCreditPaper(Match.Id, Match.Now, player);
 
+        /// <summary>One step of an errand, seen by the host. Nobody else learns whether it counted.</summary>
+        public ErrandCard.Visit Observe(ulong player, uint action, Errands destination, ErrandCard.Signal signal) =>
+            Match.ObserveErrand(Match.Id, Match.Now, player, action, destination, signal);
+
         public void Steer(ulong bird, Vector3 direction, float climb, bool run, bool aim, Vector3 target)
         {
             roofs.Steer(Match.Id, bird, direction, climb, run);
@@ -180,13 +184,16 @@ namespace HumanosVsPalomas
     /// <summary>One player's own result. Only that player and the host receive it.</summary>
     internal struct Score : Unity.Netcode.INetworkSerializable, System.IEquatable<Score>
     {
-        public bool Paper;
+        // A human's private list and what is done from it. Birds have none.
+        public Errands Assigned, Done;
         public byte Hits, Mistakes, Misses;
         public MatchRound.Contact LastContact;
+        public bool Paper => (Done & Errands.Paper) != 0;
 
         public Score(MatchRound.Recap own)
         {
-            Paper = own.Paper;
+            Assigned = own.Assigned;
+            Done = own.Done;
             Hits = (byte)Mathf.Min(own.Hits, 255);
             Mistakes = (byte)Mathf.Min(own.Mistakes, 255);
             Misses = (byte)Mathf.Min(own.Misses, 255);
@@ -195,14 +202,15 @@ namespace HumanosVsPalomas
 
         public void NetworkSerialize<T>(Unity.Netcode.BufferSerializer<T> s) where T : Unity.Netcode.IReaderWriter
         {
-            s.SerializeValue(ref Paper);
+            s.SerializeValue(ref Assigned);
+            s.SerializeValue(ref Done);
             s.SerializeValue(ref Hits);
             s.SerializeValue(ref Mistakes);
             s.SerializeValue(ref Misses);
             s.SerializeValue(ref LastContact);
         }
 
-        public bool Equals(Score other) => Paper == other.Paper && Hits == other.Hits &&
+        public bool Equals(Score other) => Assigned == other.Assigned && Done == other.Done && Hits == other.Hits &&
             Mistakes == other.Mistakes && Misses == other.Misses && LastContact == other.LastContact;
     }
 }

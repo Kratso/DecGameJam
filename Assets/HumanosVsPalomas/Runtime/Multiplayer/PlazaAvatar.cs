@@ -10,12 +10,12 @@ namespace HumanosVsPalomas
     {
         internal enum Action : byte { Jump, Perch, Dive, Interact }
         /// <summary>What E would do here.</summary>
-        internal enum Offer : byte { None, Street, Line, Read }
+        internal enum Offer : byte { None, Street, Line, Read, Post, Bench, Window }
         internal enum Stage : byte { None, Leaving, Away, Returning }
         internal enum Note : byte { None, Watched, Blocked }
         internal enum Step : byte { None, InLine, Buying, SteppingAside, Reading, Stopping }
         internal enum Refusal : byte { None, LineFull, GoToBack, GoToCounter, Blocked, NoRoomToRead, AlreadyQueued }
-        // The player's private list. Other errands need their own player actions first.
+        // The private list of a draw without a score. A scored match keeps its own list in Score.
         [System.Flags] internal enum Tasks : byte { None, Street = 1, Paper = 2 }
 
         // Minimum time out of sight, trip cooldown and retry after a failed departure.
@@ -64,6 +64,8 @@ namespace HumanosVsPalomas
             public byte Place;
             public uint Ticket;
             public bool Paper;
+            // Which stop the player is at. Only meaningful during a step.
+            public Errand Stop;
 
             public void NetworkSerialize<T>(BufferSerializer<T> s) where T : IReaderWriter
             {
@@ -72,11 +74,12 @@ namespace HumanosVsPalomas
                 s.SerializeValue(ref Place);
                 s.SerializeValue(ref Ticket);
                 s.SerializeValue(ref Paper);
+                s.SerializeValue(ref Stop);
             }
 
             public bool Equals(Visit other) =>
                 Step == other.Step && Refusal == other.Refusal && Place == other.Place &&
-                Ticket == other.Ticket && Paper == other.Paper;
+                Ticket == other.Ticket && Paper == other.Paper && Stop == other.Stop;
         }
 
         // Seconds a refusal stays up, and a paper stays in the hand. Neighbours carry one a few metres.
@@ -144,11 +147,14 @@ namespace HumanosVsPalomas
                     return Offer.None;
                 var p = body.position;
                 p.y = 0;
-                return session.Crowd.LineAt(p) != null ? Offer.Line :
+                // Every stop is open in a scored match, whether or not it is on this player's list.
+                var line = session.Crowd.LineAt(p, session.Room && session.Room.State.Active);
+                return line != null ? OfferAt(line.Kind) :
                     PlazaCrowd.StreetAt(p) >= 0 && Left <= 0 ? Offer.Street :
                     visit.Value.Paper ? Offer.Read : Offer.None;
             }
         }
+        internal static Offer OfferAt(Errand stop) => stop == Errand.Paper ? Offer.Line : Offer.Read + (int)stop;
         internal Transform ReservedPerch => bird ? bird.Perch : null;
         internal Transform NearestPerch() => PigeonControls.NearestPerch(bird, session.Perches, session);
 
@@ -341,11 +347,12 @@ namespace HumanosVsPalomas
 
         void Interact(Offer requested)
         {
-            if (stations != null || !Body || !Alive || trip.Value.Stage != Stage.None)
+            var match = session.Live?.Match;
+            if (stations != null && match == null || !Body || !Alive || trip.Value.Stage != Stage.None)
                 return;
             if (guide != null)
             {
-                if (guide.Ticket != 0 && requested == Offer.Line)
+                if (guide.Ticket != 0 && requested != Offer.Street && requested != Offer.Read)
                     Refuse(Refusal.AlreadyQueued);
                 return;
             }
@@ -356,6 +363,14 @@ namespace HumanosVsPalomas
                 case Offer.Street:
                     if (Available == Offer.Street)
                         LeaveByStreet();
+                    return;
+                case Offer.Line when match != null && match.HasCard(Player):
+                case Offer.Post when match != null:
+                case Offer.Bench when match != null:
+                case Offer.Window when match != null:
+                    // The queue checks the place, the reach and the room for one more.
+                    JoinStation(match, match.Id, lastRequest + 1,
+                        requested == Offer.Line ? Errand.Paper : (Errand)(requested - Offer.Read));
                     return;
                 case Offer.Line:
                     var line = crowd.Lines[(int)Errand.Paper];
@@ -469,7 +484,8 @@ namespace HumanosVsPalomas
             var now = new Visit
             {
                 Step = step, Refusal = refusal, Paper = Carrying,
-                Ticket = guide?.Ticket ?? 0, Place = guide?.Place ?? 0
+                Ticket = guide?.Ticket ?? 0, Place = guide?.Place ?? 0,
+                Stop = Visiting && guide.Line != null ? guide.Line.Kind : default
             };
             if (!now.Equals(visit.Value))
                 visit.Value = now;
@@ -514,6 +530,7 @@ namespace HumanosVsPalomas
                     LetGo();
                     Body.SetActive(false);
                     Set(Stage.Away, Random.Range(ShortestAway, LongestAway));
+                    session.Live?.Observe(Player, ++lastRequest, Errands.Street, ErrandCard.Signal.Begin);
                     return;
                 }
                 credit = false;
@@ -524,7 +541,10 @@ namespace HumanosVsPalomas
             {
                 HandBack();
                 if (credit)
+                {
                     done.Value |= Tasks.Street;
+                    session.Live?.Observe(Player, lastRequest, Errands.Street, ErrandCard.Signal.BackInside);
+                }
                 Set(Stage.None, credit ? Rest : Retry, trip.Value.Note);
             }
         }
@@ -664,7 +684,7 @@ namespace HumanosVsPalomas
         internal void RequestRpc(ushort round, ushort sequence, int tick, Action action, Vector3 target, Offer requested)
         {
             if (!Accept(round, acted, sequence, tick, 60) || !ValidInput(default, 0, target) ||
-                (byte)action > (byte)Action.Interact || (byte)requested > (byte)Offer.Read)
+                (byte)action > (byte)Action.Interact || (byte)requested > (byte)Offer.Window)
                 return;
             acted = sequence;
             var live = bird ? session.Live : null;

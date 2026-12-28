@@ -2,7 +2,7 @@ using System;
 
 namespace HumanosVsPalomas
 {
-    // Match the two existing owner bits. These additional choices never go on the live wire.
+    // A player's own list and progress travel only to that player, in Score.
     [Flags]
     internal enum Errands : byte { None = 0, Street = 1, Paper = 2, Post = 4, Bench = 8, Window = 16 }
 
