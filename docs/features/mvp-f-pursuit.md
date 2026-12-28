@@ -120,3 +120,21 @@ No shared Unity assets, protocol, input, camera or presentation changes.
    Compare the two players' street events and positions through removal,
    flight, refill and redraw. Repeat with the traffic branch applied to use
    the #49 removal callback in the same detached street fixture.
+
+## Phase 4 — Share marks on the scored market street
+
+Kratso with Codex owns `feature/51-4-scored-marks`. Add a host adapter and
+Play Mode tests only. Use LiveRound after contact resolution, PlazaStreet
+visits, the two pigeon head meshes and MarkSight against El Mercado.
+Leave the detached transport check synthetic. No shared Unity assets.
+Live input, zoom and rendering stay with the camera handoff.
+
+- Mark the host human from two pigeon bodies. Move one above a canvas,
+  then both. Check both private views and the empty human view. Move the
+  human behind cover for 90 ticks. Compare reacquisition on ticks 89 and
+  90 and require a new selection after expiry.
+- Check neighbour and human deaths, generation reuse and a clean redraw.
+  Do not consume the dive sampler's previous positions.
+- Repeat the repository and Python checks in phase 1. Queue Play Mode
+  filtered to ScoredMark for the fixture or run both full suites and the
+  Windows build. Inspect both bird views at the visibility boundaries.
