@@ -46,6 +46,10 @@ namespace HumanosVsPalomas
         Opus.Encoder encoder;
         ushort sequence;
         bool available, muted;
+        RoundVoice round;
+        ushort? guestDraw;
+        bool spectating;
+        internal string ActiveChannel { get; private set; } = Channel;
 
         public ProximityVoice(PlazaSession session)
         {
@@ -103,11 +107,14 @@ namespace HumanosVsPalomas
 
         public void Tick(bool canTalk)
         {
-            if (!available)
+            if (!available || spectating)
                 return;
-            bool recording = Talking;
-            capture.Tick(canTalk, Input.GetKeyDown(KeyCode.V), Input.GetKey(KeyCode.V));
-            if (recording && !Talking) ReleaseEncoder();
+            if (round == null)
+            {
+                bool recording = Talking;
+                capture.Tick(canTalk, Input.GetKeyDown(KeyCode.V), Input.GetKey(KeyCode.V));
+                if (recording && !Talking) ReleaseEncoder();
+            }
 
             expired.Clear();
             foreach (var pair in speakers)
@@ -123,15 +130,67 @@ namespace HumanosVsPalomas
             ReleaseEncoder();
         }
 
+        // For the isolated host lifecycle. The live room still polls its own
+        // input until the D handoff. Keep account mutes for the next draw.
+        internal RoundVoice ForDraw(MatchRound match, VoiceCapture.IDevice device)
+        {
+            if (!available || !manager || !manager.IsHost) return null;
+            round?.Dispose();
+            SelectDraw(match.Id);
+            capture.UseDevice(device);
+            round = new RoundVoice(match, manager.LocalClientId, capture, ReleaseEncoder, Silence, ResetPlayback);
+            return round;
+        }
+
+        // A guest only needs the public draw number. Late messages must miss
+        // the new handler even when both seats survive a very fast redraw.
+        internal void FollowDraw(ushort draw)
+        {
+            if (!available || !manager || manager.IsServer ||
+                guestDraw.HasValue && unchecked((short)(draw - guestDraw.Value)) <= 0) return;
+            guestDraw = draw;
+            spectating = false;
+            SelectDraw(draw);
+        }
+
+        // The local owner was eliminated or the result arrived. Never wait
+        // for the next avatar despawn to drop that owner's queued audio.
+        internal void StopFollowing(ushort draw)
+        {
+            if (guestDraw != draw || spectating) return;
+            spectating = true;
+            StopTalking();
+            ResetPlayback();
+        }
+
+        void SelectDraw(ushort draw)
+        {
+            StopTalking();
+            ResetPlayback();
+            budgets.Clear();
+            var messages = manager.CustomMessagingManager;
+            messages.UnregisterNamedMessageHandler(ActiveChannel);
+            ActiveChannel = Channel + "." + draw.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            messages.RegisterNamedMessageHandler(ActiveChannel, Receive);
+        }
+
+        void ResetPlayback()
+        {
+            ClearSpeakers();
+            Array.Clear(received, 0, received.Length);
+        }
+
         void ReleaseEncoder()
         {
             encoder?.Dispose();
             encoder = null;
+            Array.Clear(encoded, 0, encoded.Length);
         }
 
         internal void SendFrame(float[] samples)
         {
-            if (!available || !manager || !session.InRound ||
+            if (!available || spectating || !manager || !session.InRound ||
+                round != null && !round.CanSend(round.Id, manager.LocalClientId) ||
                 !session.Avatars.TryGetValue(manager.LocalClientId, out var avatar) || avatar.Away)
                 return;
             if (encoder == null)
@@ -169,13 +228,13 @@ namespace HumanosVsPalomas
             }
             writer.WriteValueSafe(seq);
             writer.WriteBytesSafe(packet, size);
-            manager.CustomMessagingManager.SendNamedMessage(Channel, to, writer, NetworkDelivery.Unreliable);
+            manager.CustomMessagingManager.SendNamedMessage(ActiveChannel, to, writer, NetworkDelivery.Unreliable);
         }
 
         void Receive(ulong sender, FastBufferReader reader)
         {
             int size = reader.Length - reader.Position - Header - (manager.IsServer ? 0 : Origin);
-            if (!available || !session.InRound || size < 1 || size > Opus.MaxBytes ||
+            if (!available || spectating || !session.InRound || size < 1 || size > Opus.MaxBytes ||
                 !manager.IsServer && sender != NetworkManager.ServerClientId)
                 return;
             // The connection says who a guest is. Its message cannot.
@@ -184,6 +243,7 @@ namespace HumanosVsPalomas
             PlazaAvatar avatar = null;
             if (manager.IsServer)
             {
+                if (round != null && !round.CanSend(round.Id, sender)) return;
                 if (!session.Avatars.TryGetValue(sender, out avatar) || avatar.IsOwner || avatar.Away)
                     return;
             }
@@ -215,6 +275,7 @@ namespace HumanosVsPalomas
         {
             foreach (var pair in session.Avatars)
             {
+                if (round != null && !round.CanRelay(round.Id, speaker.Player, pair.Key)) continue;
                 if (pair.Key == speaker.Player || pair.Value.Away || Gain(speaker.Ear, pair.Value.Ear) <= 0)
                     continue;
                 if (pair.Key == NetworkManager.ServerClientId)
@@ -276,14 +337,23 @@ namespace HumanosVsPalomas
         void Disable()
         {
             available = false;
+            if (round != null)
+            {
+                round.Dispose();
+                round = null;
+                capture.UseDevice(null);
+            }
             StopTalking();
-            ClearSpeakers();
+            ResetPlayback();
         }
 
         public void End()
         {
             if (manager)
-                manager.CustomMessagingManager?.UnregisterNamedMessageHandler(Channel);
+                manager.CustomMessagingManager?.UnregisterNamedMessageHandler(ActiveChannel);
+            ActiveChannel = Channel;
+            guestDraw = null;
+            spectating = false;
             Disable();
             mutedPeers.Clear();
             budgets.Clear();

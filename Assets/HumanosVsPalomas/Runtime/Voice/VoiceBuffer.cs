@@ -129,10 +129,14 @@ namespace HumanosVsPalomas
         {
             lock (gate)
             {
+                if (disposed) return;
                 disposed = true;
                 playing = false;
                 decoder?.Dispose();
                 decoder = null;
+                Array.Clear(sizes, 0, sizes.Length);
+                foreach (var packet in packets)
+                    Array.Clear(packet, 0, packet.Length);
                 Array.Clear(decoded, 0, decoded.Length);
             }
         }
