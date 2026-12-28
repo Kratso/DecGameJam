@@ -26,7 +26,7 @@ namespace HumanosVsPalomas
             if (Host) return;
             foreach (var a in avatars)
                 Require(a.IsOwner || (a.IsPigeon && a.Own.Equals(default) && a.ToDo == 0 &&
-                    a.Done == 0 && a.AtStop.Equals(default) && a.Outing.Equals(default) && a.Alive),
+                    a.Done == 0 && a.AtStop.Equals(default) && a.Outing.Equals(default(PlazaAvatar.Trip)) && a.Alive),
                     "remote private state");
         }
 
@@ -73,7 +73,11 @@ namespace HumanosVsPalomas
             yield return Until(() => room.Running, "load play");
             double start = Time.realtimeSinceStartupAsDouble;
             int first = micros.Count;
-            yield return new WaitForSecondsRealtime(6);
+            while (Time.realtimeSinceStartupAsDouble - start < 6)
+            {
+                CheckLoadPrivacy(birds);
+                yield return null;
+            }
             double seconds = Time.realtimeSinceStartupAsDouble - start;
             if (Host)
             {

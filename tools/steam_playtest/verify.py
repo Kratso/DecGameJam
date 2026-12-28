@@ -25,6 +25,7 @@ import kiosk_dive
 import speech
 import marks
 import matches
+import scored_load
 import reactions
 
 TOOLS = Path(__file__).resolve().parent
@@ -117,7 +118,7 @@ def udp(address):
     return handle
 
 
-def relay(peers, host, routes, directory, seed, partition=False, timeout=400):
+def relay(peers, host, routes, directory, seed, partition=False, timeout=400, *, impaired=True, rates=None):
     """Run the same two-way impairment and timeout for both detached checks."""
     randomizer = random.Random(seed)
     traffic = Counter()
@@ -155,10 +156,10 @@ def relay(peers, host, routes, directory, seed, partition=False, timeout=400):
                 if source != host:
                     routes[proxy] = source
                 target = routes[proxy] if source == host else host
-                if randomizer.random() < .05 or target is None:
+                if target is None or (impaired and randomizer.random() < .05):
                     dropped += 1
                     continue
-                due = time.monotonic() + randomizer.uniform(.035, .085)
+                due = time.monotonic() + (randomizer.uniform(.035, .085) if impaired else 0)
                 heapq.heappush(pending, (due, sent, proxy, packet, target))
                 sent += 1
             while pending and pending[0][0] <= time.monotonic():
@@ -172,7 +173,10 @@ def relay(peers, host, routes, directory, seed, partition=False, timeout=400):
         else:
             time.sleep(.05)
     if routes:
-        print(f"UDP delay 35-85 ms per direction. Queued {sent}, dropped {dropped}, reordered {reordered}.")
+        if rates is not None:
+            rates.update(scored_load.traffic(traffic, routes, time.monotonic() - started), queued=sent)
+        delay = "35-85" if impaired else "0"
+        print(f"UDP delay {delay} ms per direction. Queued {sent}, dropped {dropped}, reordered {reordered}.")
         for direction in (False, True):
             peak = max((value for (_, down, _), value in traffic.items() if down == direction), default=0)
             label = "down" if direction else "up"
@@ -182,7 +186,7 @@ def relay(peers, host, routes, directory, seed, partition=False, timeout=400):
 
 def exercise(args):
     player = args.player.resolve(strict=True)
-    metadata = baseline.identify(player, args.crowd_seed) if args.baseline else None
+    metadata = baseline.identify(player, 58 if args.load else args.crowd_seed) if args.baseline or args.load else None
     directory = Path(tempfile.mkdtemp(prefix="plaza-check-"))
     if metadata:
         (directory / "pair.json").write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
@@ -196,7 +200,7 @@ def exercise(args):
         routes = {}
         for i in range(args.players):
             port = host[1]
-            if i and (args.impaired or args.partition):
+            if i and (args.impaired or args.partition or args.load):
                 proxy = stack.enter_context(udp(args.address))
                 port = proxy.getsockname()[1]
                 routes[proxy] = None
@@ -219,6 +223,8 @@ def exercise(args):
                 cmd.append("-reactions")
             if args.match:
                 cmd.append("-match")
+            if args.load:
+                cmd.extend(["-scoredLoad", str(args.load)])
             if args.kiosk or args.kiosk_dive:
                 cmd.append("-kioskDive" if args.kiosk_dive else "-kiosk")
             if args.speech:
@@ -231,9 +237,11 @@ def exercise(args):
             peers.append(process)
             stack.callback(stop, process)
 
-        dropped, reordered, cut = relay(peers, host, routes, directory, args.seed, args.partition)
+        rates = {} if args.load else None
+        dropped, reordered, cut = relay(peers, host, routes, directory, args.seed, args.partition,
+                                        impaired=args.impaired or args.partition, rates=rates)
         # A partial report is useful after a timeout. Never read a live peer's trace.
-        if args.baseline:
+        if args.baseline or args.load:
             for peer in peers:
                 stop(peer)
         failed = False
@@ -262,6 +270,20 @@ def exercise(args):
                     print(log[-2200:])
                 failed = True
         print(f"Connection retries {retries}")
+        if args.load:
+            report = dict(metadata, players=args.players, birds=args.load, impaired=args.impaired,
+                          relay_seed=args.seed, dropped=dropped, reordered=reordered, retries=retries, udp=rates)
+            try:
+                if failed or (args.impaired and not (dropped and reordered)):
+                    raise ValueError("Check process exits and impairment evidence")
+                report["draws"] = scored_load.compare(logs, shown, args.players, args.load)
+            except ValueError as error:
+                report["error"] = str(error)
+                raise SystemExit(f"Scored load failed: {error}") from error
+            finally:
+                (directory / "load.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+            print("Scored load passed", report["draws"])
+            return
         if args.reactions:
             if failed or not dropped or not reordered:
                 raise SystemExit("Reactions need two successful processes, packet loss and reordering.")
@@ -496,6 +518,7 @@ if __name__ == "__main__":
     counter = run.add_mutually_exclusive_group()
     counter.add_argument("--mixed", action="store_true", help="Swap owners at all four mixed queues.")
     counter.add_argument("--match", action="store_true", help="Play two scored matches and cancel a third.")
+    counter.add_argument("--load", type=int, metavar="BIRDS", help="Two local scored draws at fixed load.")
     run.add_argument("--pictures", action="store_true", help="With --match, open windows and save each screen.")
     counter.add_argument("--marks", action="store_true", help="Compare two pigeons and one human over three draws.")
     counter.add_argument("--reactions", action="store_true", help="Watch a neighbour hit and recovery from both roles.")
@@ -523,6 +546,10 @@ if __name__ == "__main__":
     if options.action == exercise and options.pictures and not options.match:
         cli.error("--pictures requires --match")
     if options.action == exercise:
+        if options.load is not None and (
+                (options.players, options.load) not in scored_load.SPLITS or options.street or
+                options.baseline or options.partition or options.address != "127.0.0.1"):
+            cli.error(f"--load needs loopback --players and bird counts {scored_load.SPLITS} alone or with --impaired")
         counter_pair = options.kiosk or options.kiosk_dive or options.reactions or options.match
         options.players = options.players or (2 if options.baseline or options.street or counter_pair else 3)
         if options.marks:
