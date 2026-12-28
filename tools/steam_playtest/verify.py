@@ -93,6 +93,69 @@ def udp(address):
     return handle
 
 
+def relay(peers, host, routes, directory, seed, partition=False, timeout=400):
+    """Run the same two-way impairment and timeout for both detached checks."""
+    randomizer = random.Random(seed)
+    traffic = Counter()
+    pending = []
+    sent = dropped = reordered = 0
+    latest = {}
+    cut = False
+    next_check = 0
+    started = time.monotonic()
+    deadline = started + timeout
+    while any(p.poll() is None for p in peers):
+        if time.monotonic() > deadline or any(p.poll() not in (0, None) for p in peers):
+            break
+        if routes:
+            if partition and not cut and time.monotonic() >= next_check:
+                next_check = time.monotonic() + .025
+                if all((directory / f"partition-{i}").exists() for i in range(len(peers))):
+                    cut = True
+                    pending.clear()
+                    print("UDP partition started with active voice", flush=True)
+            ready, _, _ = select.select(list(routes), [], [], .002)
+            for proxy in ready:
+                try:
+                    packet, source = proxy.recvfrom(65535)
+                except ConnectionResetError:
+                    # Windows reports ICMP errors here for datagrams still in
+                    # flight after the departing guest closes its old socket.
+                    continue
+                if cut or source[0] != host[0]:
+                    continue
+                # Count offered UDP payload bytes per guest in one-second
+                # intervals, before simulated loss. Log only the totals.
+                second = int(time.monotonic() - started)
+                traffic[proxy, source == host, second] += len(packet)
+                if source != host:
+                    routes[proxy] = source
+                target = routes[proxy] if source == host else host
+                if randomizer.random() < .05 or target is None:
+                    dropped += 1
+                    continue
+                due = time.monotonic() + randomizer.uniform(.035, .085)
+                heapq.heappush(pending, (due, sent, proxy, packet, target))
+                sent += 1
+            while pending and pending[0][0] <= time.monotonic():
+                _, order, proxy, packet, target = heapq.heappop(pending)
+                route = (proxy, target)
+                if order < latest.get(route, -1):
+                    reordered += 1
+                else:
+                    latest[route] = order
+                proxy.sendto(packet, target)
+        else:
+            time.sleep(.05)
+    if routes:
+        print(f"UDP delay 35-85 ms per direction. Queued {sent}, dropped {dropped}, reordered {reordered}.")
+        for direction in (False, True):
+            peak = max((value for (_, down, _), value in traffic.items() if down == direction), default=0)
+            label = "down" if direction else "up"
+            print(f"UDP peak per guest {label} {peak / 1024:.1f} KiB/s before loss")
+    return dropped, reordered, cut
+
+
 def exercise(args):
     player = args.player.resolve(strict=True)
     metadata = baseline.identify(player, args.crowd_seed) if args.baseline else None
@@ -103,9 +166,6 @@ def exercise(args):
     with udp(args.address) as probe:
         host = probe.getsockname()
     peers = []
-    randomizer = random.Random(args.seed)
-    traffic = Counter()
-    pending = []
     with ExitStack() as stack:
         # One UDP endpoint per guest. Delays affect both directions, including
         # acknowledgements. A reconnect replaces only that guest's endpoint.
@@ -135,61 +195,7 @@ def exercise(args):
             peers.append(process)
             stack.callback(stop, process)
 
-        sent = dropped = reordered = 0
-        latest = {}
-        cut = False
-        next_check = 0
-        started = time.monotonic()
-        deadline = started + 400
-        while any(p.poll() is None for p in peers):
-            if time.monotonic() > deadline or any(p.poll() not in (0, None) for p in peers):
-                break
-            if routes:
-                if args.partition and not cut and time.monotonic() >= next_check:
-                    next_check = time.monotonic() + .025
-                    if all((directory / f"partition-{i}").exists() for i in range(args.players)):
-                        cut = True
-                        pending.clear()
-                        print("UDP partition started with active voice", flush=True)
-                ready, _, _ = select.select(list(routes), [], [], .002)
-                for proxy in ready:
-                    try:
-                        packet, source = proxy.recvfrom(65535)
-                    except ConnectionResetError:
-                        # Windows reports ICMP errors here for datagrams still in
-                        # flight after the departing guest closes its old socket.
-                        continue
-                    if cut or source[0] != args.address:
-                        continue
-                    # Count offered UDP payload bytes per guest in one-second
-                    # intervals, before simulated loss. Log only the totals.
-                    second = int(time.monotonic() - started)
-                    traffic[proxy, source == host, second] += len(packet)
-                    if source != host:
-                        routes[proxy] = source
-                    target = routes[proxy] if source == host else host
-                    if randomizer.random() < .05 or target is None:
-                        dropped += 1
-                        continue
-                    due = time.monotonic() + randomizer.uniform(.035, .085)
-                    heapq.heappush(pending, (due, sent, proxy, packet, target))
-                    sent += 1
-                while pending and pending[0][0] <= time.monotonic():
-                    _, order, proxy, packet, target = heapq.heappop(pending)
-                    route = (proxy, target)
-                    if order < latest.get(route, -1):
-                        reordered += 1
-                    else:
-                        latest[route] = order
-                    proxy.sendto(packet, target)
-            else:
-                time.sleep(.05)
-        if routes:
-            print(f"UDP delay 35-85 ms per direction. Queued {sent}, dropped {dropped}, reordered {reordered}.")
-            for direction in (False, True):
-                peak = max((value for (_, down, _), value in traffic.items() if down == direction), default=0)
-                label = "down" if direction else "up"
-                print(f"UDP peak per guest {label} {peak / 1024:.1f} KiB/s before loss")
+        dropped, reordered, cut = relay(peers, host, routes, directory, args.seed, args.partition)
         # A partial report is useful after a timeout. Never read a live peer's trace.
         if args.baseline:
             for peer in peers:

@@ -1,0 +1,101 @@
+# El mercado · Awnings on the round clock
+
+[Gameplay #52](https://github.com/Kratso/DecGameJam/issues/52) · [Phase H](multiplayer-mvp.md#h-connect-cover-and-disguise) · [Claim and phase plan](https://github.com/Kratso/DecGameJam/issues/52#issuecomment-8156001330)
+
+## Goal
+
+Two viewers see the same four roofs deployed, get five seconds to react
+and agree on the tick a gap opens. Give #53 a replayable rotation for a
+separate review prefab. Only tests and a detached player drive these rules.
+
+## Dependencies and shared assets
+
+Use [D's host clock](mvp-d-round.md) and its existing 30 Hz draw. Keep the
+[network decisions](../../NETWORKING.md). Use a separate public rotation
+seed so nobody can infer private assignments. No shared Unity assets claimed.
+No live binding, scene, prefab, package, settings, controls or protocol changes.
+
+## Phase 1 — Rotate six awnings
+
+Kratso with Codex owns `feature/52-1-awning-schedule`. Add isolated rules in
+`Runtime/Multiplayer`, Edit Mode and Play Mode cases, a detached round check
+under `tools/steam_playtest` and offline checks for the paired trace.
+
+- Number the north row west to east 0–2 and the south row 3–5. Bit 0 is
+  northwest. A set bit means the cloth blocks overhead sight and dives.
+  The three positions for racks are 0, 2 and 4.
+- Shuffle the six positions once. Deploy the first four, roll the other two.
+  Every 600 host ticks retract the oldest deployed roof and extend the
+  oldest rolled one. All six retract once before any repeats. Warn 150
+  ticks ahead. Run eight swaps in 180 seconds. No warning or switch for
+  the deadline. End and abort invalidate the draw.
+- Sample the host clock before the sweep, then use that same cover for
+  sight and rack decisions. Expose the first uncovered tick to the rack
+  rules. Recover missed snapshots without replaying old cues.
+- Test nonzero clock origins, the full crossing, skipped ticks, stale draws,
+  all positions, real sight and swept dives using temporary blockers. Check
+  two Windows players, duplicate delivery, missed messages and a fresh draw.
+
+### Replay for #53
+
+Use rotation seed **53** for the [sample crossing](multiplayer-mvp.md#one-round-in-el-mercado).
+The opening mask is 57. Read the table in elapsed seconds from the first
+playing tick. The last column is the new mask in decimal, applied in one
+step at the exchange. Warning poses keep the old mask. Both stalls get
+the same warning time.
+
+| Warn | Exchange | Retract | Extend | Deployed mask |
+| --- | --- | --- | --- | --- |
+| 15 | 20 | 4 | 1 | 43 |
+| 35 | 40 | 0 | 2 | 46 |
+| 55 | 60 | 5 | 4 | 30 |
+| 75 | 80 | 3 | 0 | 23 |
+| 95 | 100 | 1 | 5 | 53 |
+| 115 | 120 | 2 | 3 | 57 |
+| 135 | 140 | 4 | 1 | 43 |
+| 155 | 160 | 0 | 2 | 46 |
+
+At 02:34 remaining, north-central (1) is covered. South-central (4)
+stays covered from 01:42 through 01:39 while the adjacent roof moves.
+For a refusal, seed **52** retracts 4 at 01:40. The rack has only two
+seconds of cover at 01:42.
+
+The host samples `RoundAwnings.TrySample` on the incoming step before
+`RoundDives.Step`, then calls `CoveredUntil(stall)` on the settled step.
+Use `Round` and `Version` together to identify a change. The opening
+has version 0. Odd versions warn, even positive versions exchange.
+`SwitchAt` is the absolute host tick for that pair. For a warning,
+derive progress from the time remaining to that tick. `View.Apply`
+restores the pose silently after a gap, on first receipt or on explicit
+repair. Ignore older versions and other draws. Clear the view when the
+round ends.
+
+### Reviewer reproduction steps
+
+1. Run `python tools/check_repository.py` and `python -m unittest discover -s tools/tests`.
+2. With Unity 6000.6.7f1 use the [queue](../workflows/unity-queue.md).
+   Run `python tools/unity_queue.py test --mode editmode --agent reviewer`,
+   repeat with `playmode`, then `python tools/unity_queue.py build --target windows64 --agent reviewer`.
+   Use `python tools/unity_queue.py wait <request> --json` for each request.
+3. Run `python tools/steam_playtest/round_check.py build Builds/AwningReview`
+   in a fresh directory. Wait for the detached build, then run
+   `python tools/steam_playtest/round_check.py run "<queued exe>" --awnings`.
+   Repeat with `--seed 5201` to change the packet loss pattern. The two
+   rotation seeds stay fixed. Compare the views, warning and exchange
+   ticks, masks and recovery. The guest gets a delayed warning and a
+   replacement snapshot on the second draw. Rerun without `--awnings`
+   and with `--errands` for the other round cases.
+
+## Phase 2 — Reserve a rack and change clothes
+
+Kratso with Codex owns `feature/52-2-rack-disguises` separately from main.
+Use a cover query, placeholder outfits and a private use ledger. Check
+the strict finish boundary, resets and lost sight. Combine the two heads
+in a separate checkout for verification.
+
+## Integration after the handoffs
+
+After #49, #50, #51, #43 and #44, claim the scene with its named editor.
+Bind actual cloth and rack anchors once, leave posts solid, and check a
+bird displaced by moving canvas keeps its attack timer. Compare both
+screens, presentation, hit timing and the sample crossing with Team 2.
