@@ -47,6 +47,7 @@ namespace HumanosVsPalomas
         ushort sequence;
         bool available, muted;
         RoundVoice round;
+        bool polled;
         ushort? guestDraw;
         bool spectating;
         internal string ActiveChannel { get; private set; } = Channel;
@@ -112,6 +113,9 @@ namespace HumanosVsPalomas
                 capture.Tick(canTalk, Input.GetKeyDown(KeyCode.V), Input.GetKey(KeyCode.V));
                 if (recording && !Talking) ReleaseEncoder();
             }
+            // Overlay and menu are already part of canTalk. A test with its own device also has its own input.
+            else if (polled)
+                round.Tick(round.Id, canTalk, false, Input.GetKeyDown(KeyCode.V), Input.GetKey(KeyCode.V));
 
             expired.Clear();
             foreach (var pair in speakers)
@@ -127,14 +131,14 @@ namespace HumanosVsPalomas
             ReleaseEncoder();
         }
 
-        // For the isolated host lifecycle. The live room still polls its own
-        // input until the D handoff. Keep account mutes for the next draw.
+        // The host binds each scored draw. Keep account mutes for the next one.
         internal RoundVoice ForDraw(MatchRound match, VoiceCapture.IDevice device)
         {
             if (!available || !manager || !manager.IsHost) return null;
             round?.Dispose();
             SelectDraw(match.Id);
             capture.UseDevice(device);
+            polled = device == null;
             round = new RoundVoice(match, manager.LocalClientId, capture, ReleaseEncoder, Silence, ResetPlayback);
             return round;
         }

@@ -9,7 +9,8 @@ For the first match a human must buy the paper and survive. The full errand list
 
 ## Dependencies and shared assets
 
-The isolated checks take simulated inputs from the host. Live integration waits for #45 and #46.
+The isolated checks take simulated inputs from the host. Live integration needs #45. Its screens
+are placeholders until #46 and #48.
 Team 2 owns all interface, models, animation and sound. No shared Unity assets are reserved.
 Coordinate changes to the room, avatars, controls and bird motor before integrating them.
 
@@ -190,17 +191,59 @@ The host stages the approach and release against the buyer's capsule. Only the d
 player sends results over the diagnostic channel. Live input and the two-screen review
 remain separate.
 
-## Phase 5 — Connect live contacts and the kiosk
+## Phase 5 — Play the round online with placeholder screens
 
-After C, claim the shared scripts on #47. Bind the ready roster and clock to the actual room,
-baseline acknowledgement, input and owner messages. T4 must sweep launch and travel at 18 m/s
-up to 40 m against static cover, initial overlaps and moving bodies including layer 2.
-Resolve the first eligible hit, including full buffers. Apply life loss before same-tick kiosk
-credit, release tickets, cancel speech and inputs, and enforce the return to a roof.
+Kratso with Claude owns `feature/47-5-live-match`. Kratso chose on 2026-12-28 to connect the
+rules before the interface in #46 and #48 is ready. This phase changes the room, session,
+street, avatar, bird motor and voice scripts, and adds plain screens to the existing
+`PlazaMenu`. No scene, prefab, package or project setting changes. Protocol 6 cannot join 5.
+
+- `PlazaRoom.StartMatch` needs every guest ready. Any change to the roster or rules clears
+  readiness. The host sets the pigeons and the shared mistakes: one per starting human,
+  1 to 99, or unlimited.
+- [LiveRound](../../Assets/HumanosVsPalomas/Runtime/Multiplayer/LiveRound.cs) runs on the host.
+  `PlazaStreet` starts it when everybody has the street and their own body, then steps it once
+  per network tick. Impacts resolve before anybody walks and before the paper is credited.
+  The street stands still in the countdown and behind the result.
+- The host's sweep moves a diving bird, so people see the path that counts. A neighbour hit
+  returns the bird to a roof for 10 seconds. A human hit takes 2 seconds and a miss takes 3.
+- Everybody receives the stage, the end of the clock, the mistakes and the result. Only its
+  owner receives a player's paper, hits and misses.
+- An opaque card hides the plaza until play starts, so nobody can study the frozen street for
+  a player who has not settled in yet.
+- A departure, cancellation or loading timeout returns to the lobby and says why. A finished
+  result stays until the host returns, even if somebody leaves.
+- `PlazaRoom.Draw` still gives random roles without a clock or score. Only the diagnostics and
+  maps without a crowd use it.
+
+The placeholder screens cover readiness, the two host settings, the role and countdown, the
+clock and mistakes, both penalties, elimination and the result. Team 2 replaces them in #48
+and #54. Only the newspaper counts until #49 goes live.
+
+### Verification
+
+1. Run `python tools/check_repository.py` and `python -m unittest discover -s tools/tests`.
+2. Queue `python tools/unity_queue.py test --mode playmode --filter Live --agent reviewer`,
+   then both full test modes and the standard build.
+3. Queue `python tools/steam_playtest/verify.py build Builds/MatchReview` from the exact commit
+   and wait for it. Run `python tools/steam_playtest/verify.py run "<queued exe>" --match`.
+4. Compare the `MATCH` lines in `0.log` and `1.log`. Add `--pictures` to open two windows and save
+   each placeholder screen beside the logs.
+
+| Draw | Bird | What happens | Expected result |
+| --- | --- | --- | --- |
+| 1 | Host | One neighbour hit of two allowed, then the guest buys a paper | Living finisher at 180 s |
+| 2 | Guest | The guest dives at the host by the kiosk | Last human down |
+| 3 | Host | The host cancels during the countdown | Back in the lobby, no result |
+
+The host stages positions and skips the quiet middle of draw 1. Readiness, countdown, inputs,
+contacts, credit and results travel as in the game, with simulated delay and loss.
+
+To play it, host a Steam lobby and invite a friend. The friend presses **Ready** and the host
+presses **Start match**. Tab opens the menu, where the host can cancel.
 
 ## Phase 6 — Verify the playable rematch
 
-Run T4 and T5 in the market and repeat the two-process cases with real input and contact.
-Verify teardown, preserved lobby mutes, zero stale actors or task state, and replay with exchanged
-roles. Review the kiosk dive on both screens with Team 2 and record internal playtest feedback
-before expanding the rules.
+Play complete matches between two PCs over Steam with real input and microphones. Exchange
+roles, check that lobby mutes survive and that no body, task or ticket carries over. Review the
+kiosk dive on both screens with Team 2 and record playtest feedback before expanding the rules.

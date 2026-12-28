@@ -42,10 +42,11 @@ namespace HumanosVsPalomas
                 crowd.seed = 41;
                 crowd.neighbours = crowd.neighbours.Take(4).ToArray();
             }
-            if (args.Contains("-kiosk") || args.Contains("-kioskDive") || args.Contains("-reactions"))
+            if (args.Contains("-kiosk") || args.Contains("-kioskDive") || args.Contains("-reactions") ||
+                args.Contains("-match"))
             {
                 var crowd = Resources.Load<CrowdSettings>("PlazaCrowd");
-                crowd.fixedPopulation = args.Contains("-kioskDive") ? 1 : 4;
+                crowd.fixedPopulation = args.Contains("-kioskDive") || args.Contains("-match") ? 1 : 4;
                 crowd.seed = 45;
             }
         }
@@ -172,9 +173,10 @@ namespace HumanosVsPalomas
                 yield break;
             }
             if (args.Contains("-street") || args.Contains("-kiosk") || args.Contains("-kioskDive") ||
-                args.Contains("-marks") || args.Contains("-reactions"))
+                args.Contains("-marks") || args.Contains("-reactions") || args.Contains("-match"))
             {
                 if (args.Contains("-marks")) yield return MarkCheck();
+                else if (args.Contains("-match")) yield return MatchCheck();
                 else if (args.Contains("-reactions")) yield return ReactionCheck();
                 else if (args.Contains("-street")) yield return StreetCheck();
                 else if (args.Contains("-kioskDive")) yield return KioskDiveCheck();

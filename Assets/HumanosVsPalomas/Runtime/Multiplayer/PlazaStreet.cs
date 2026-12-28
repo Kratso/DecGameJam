@@ -32,6 +32,8 @@ namespace HumanosVsPalomas
             public Walker Walker;
             public PlazaAvatar Player;
             public bool Present;
+            // Feet at the previous and current host tick, for contacts with moving people.
+            public Vector3 From;
         }
 
         readonly PlazaSession session;
@@ -100,7 +102,7 @@ namespace HumanosVsPalomas
         }
 
         /// <summary>Starts the round's only crowd on the host, around the players already in place.</summary>
-        public void OpenRound(PlazaCrowd plaza, List<PlazaAvatar> humans)
+        public void OpenRound(PlazaCrowd plaza, List<PlazaAvatar> humans, ushort number = 0)
         {
             Close();
             crowd = plaza;
@@ -114,7 +116,10 @@ namespace HumanosVsPalomas
                 starts.Add(human.transform.position);
             }
             plaza.Open(humans.Count, starts, NearestWatcher);
-            if (++round == 0)
+            // A scored round brings its own number. Other draws count on from the last one.
+            if (number != 0)
+                round = number;
+            else if (++round == 0)
                 ++round;
             open = true;
             repair = sentBytes = 0;
@@ -134,7 +139,24 @@ namespace HumanosVsPalomas
             using var writer = Message(Kind.Play, 0);
             Send(writer, NetworkDelivery.ReliableFragmentedSequenced);
             Ready = true;
+            session.Live?.Begin(manager.ConnectedClientsIds);
+            session.Room?.Report();
             session.GiveControl();
+        }
+
+        /// <summary>On the host, everybody in the plaza and how far they moved in the last tick.</summary>
+        internal void Targets(List<DiveBody> people)
+        {
+            people.Clear();
+            foreach (var source in sorted)
+            {
+                if (!source.Actor)
+                    continue;
+                var now = source.Actor.transform.position;
+                people.Add(new DiveBody(source.Body.Id, source.Body.Generation,
+                    source.Player ? source.Player.Player : null, source.From, now));
+                source.From = now;
+            }
         }
 
         public void Close()
@@ -195,7 +217,7 @@ namespace HumanosVsPalomas
         public void Tick()
         {
             if (open && !Ready && Time.unscaledTime >= deadline && session.Room)
-                session.Room.ReturnToLobby();
+                session.Room.ReturnToLobby(MatchRound.Stop.LoadTimeout);
             if (!view.Open)
                 return;
             view.Tick(Time.unscaledTimeAsDouble, Time.deltaTime, session.Crowd);
@@ -231,6 +253,7 @@ namespace HumanosVsPalomas
                     Actor = actor, Animator = actor.GetComponent<Animator>(), Walker = walker, Player = player,
                     Body = new PublicBody { Id = id, Generation = generation, Look = (byte)look }
                 };
+                source.From = actor.transform.position;
                 sources.Add(actor, source);
                 int at = sorted.FindIndex(other => other.Body.Id > id);
                 sorted.Insert(at < 0 ? sorted.Count : at, source);
@@ -325,7 +348,8 @@ namespace HumanosVsPalomas
             if (!open || !Ready || !crowd)
                 return;
             // A paused diagnostic host keeps publishing the stationary street for comparison.
-            if (Time.timeScale > 0)
+            // A scored round holds everybody still during the countdown and behind the results.
+            if (Time.timeScale > 0 && (session.Live == null || session.Live.Step()))
             {
                 foreach (var avatar in session.Avatars.Values)
                     avatar.ValidateVisit();
@@ -333,6 +357,7 @@ namespace HumanosVsPalomas
                 foreach (var avatar in session.Avatars.Values)
                     avatar.StepHost(Step);
             }
+            session.Room?.Report();
             Collect(true);
             int full = Mathf.Min(Repairs, sorted.Count);
             using var writer = Message(Kind.Motion, 2 + full * PublicBody.FullBytes + sorted.Count * PublicBody.MoveBytes);

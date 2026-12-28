@@ -2,7 +2,7 @@ using System;
 
 namespace HumanosVsPalomas
 {
-    /// <summary>One host draw. Only tests opt in until the room uses MatchRound.</summary>
+    /// <summary>Who may speak and hear in one scored draw on the host.</summary>
     internal sealed class RoundVoice : IDisposable
     {
         readonly MatchRound match;

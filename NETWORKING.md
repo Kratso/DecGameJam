@@ -50,7 +50,7 @@ the simulation. This model is for playtesting with people you trust.
 ## What goes over the network
 
 - The Steam lobby stores the original owner's ID in `hvp.host` and
-  `humanos-palomas/5/ElMercado` in `hvp.game`. Increase `PlazaSession.Protocol`
+  `humanos-palomas/6/ElMercado` in `hvp.game`. Increase `PlazaSession.Protocol`
   for incompatible wire or map changes. Steam invitations and lobby IDs share
   the same join path. A cancelled request finishes and leaves any abandoned
   lobby before the next request starts.
@@ -66,6 +66,10 @@ the simulation. This model is for playtesting with people you trust.
   anonymous pedestrians in the street messages. Menus, microphones, voice sources, cameras and markers
   stay local. The host chooses roles and reserves rooftop spots for approaches.
   A leaving guest ends the draw. There is no late spawn into a running round.
+- `PlazaRoom` carries the ready seats, the allowed mistakes and the public state of a
+  scored match: its stage, the end of the clock in server time, mistakes and result.
+  Each avatar carries a private score that only its owner receives. `LiveRound` exists on
+  the host alone and resolves dives before the walkers step in the same tick.
 - The host steps online walkers, queues, guided trips and human motors together
   inside the NGO **30 Hz** tick, then publishes the street. Flight and solo
   movement still run per frame.
