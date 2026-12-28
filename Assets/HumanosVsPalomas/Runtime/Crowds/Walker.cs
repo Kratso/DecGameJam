@@ -43,7 +43,12 @@ namespace HumanosVsPalomas
         public ErrandLine Line { get; private set; }
         public uint Ticket { get; internal set; }
         public int ServiceTick { get; private set; }
-        public byte KioskPlace => Ticket != 0 && Line?.Kind == Errand.Paper ? (byte)(Line.Index(this) + 1) : (byte)0;
+        public byte Place => Ticket != 0 && Line != null ? (byte)(Line.Index(this) + 1) : (byte)0;
+        public byte KioskPlace => Line?.Kind == Errand.Paper ? Place : (byte)0;
+        public bool Aligned => State == Activity.Interacting && Place == 1 &&
+            At(Destination == Errand.Bench ? Line.Seat : Line.Slot(0)) &&
+            (Actor.transform.position - PedestrianVisual.Ground(Position)).sqrMagnitude < .0004f &&
+            Vector3.Dot(Actor.transform.forward, Destination == Errand.Bench ? -Line.Face : Line.Face) > .999f;
         public bool AtExit => State == Activity.Gone;
         // The rest is what everyone may see. PlazaStreet copies it to the guests.
         public int Look { get; set; }
@@ -54,7 +59,8 @@ namespace HumanosVsPalomas
         public bool Bought { get; private set; }
         /// <summary>A guided body that has finished, or stopped, and can go back to its player.</summary>
         public bool Free => Guided && State == Activity.Looking && Settled(Ground);
-        public bool Stuck => (State == Activity.InLine || State == Activity.SteppingOut) && blocked > LongestBlock;
+        public bool Stuck => (State == Activity.InLine || State == Activity.SteppingOut ||
+            State == Activity.SittingDown || State == Activity.GettingUp) && blocked > LongestBlock;
         public bool Carrying => readNext || Bought;
         /// <summary>A player's body, led along a street for its owner.</summary>
         public readonly bool Guided;
@@ -114,6 +120,8 @@ namespace HumanosVsPalomas
                 Line.Release(this);
             Line = null;
             Bought = false;
+            if (Destination == Errand.Bench)
+                animator.SetBool(Sitting, false);
             if (State == Activity.Interacting)
             {
                 animator.ResetTrigger(Triggers[Gesture]);
@@ -336,6 +344,11 @@ namespace HumanosVsPalomas
                     return;
                 Bought = true;
             }
+            // A short presentation clip may finish before the host's contact.
+            // Keep the guided customer in service through the last sample.
+            if (Guided && crowd.Hosted && Destination != Errand.Paper &&
+                crowd.HostTick - ServiceTick <= ErrandCard.Duration(Line.Destination))
+                return;
             bool bench = Destination == Errand.Bench;
             // Wait for the one-shot clip to finish and return to its source state.
             if (elapsed < .6f || !Settled(bench ? Seated : Ground) || (pause -= dt) > 0)

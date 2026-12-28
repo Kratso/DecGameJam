@@ -78,6 +78,18 @@ namespace HumanosVsPalomas.Tests
         }
 
         [Test]
+        public void StationAdmissionRequiresADealtHumanSeat()
+        {
+            var draw = new MatchRound(7, 100, new ulong[] { 0, 1, 2 }, 1, null);
+            Assert.IsFalse(draw.HasCard(1), "single-paper draws use the existing kiosk");
+            Assert.IsTrue(draw.DealErrands(new Picks(0)));
+            Assert.IsFalse(draw.HasCard(0), "bird");
+            Assert.IsFalse(draw.HasCard(3), "stranger");
+            Assert.IsTrue(draw.HasCard(1));
+            Assert.IsTrue(draw.HasCard(2));
+        }
+
+        [Test]
         public void DealExactlyOnceToHumansAcrossEveryLegalTeamSplit()
         {
             var random = new Random(49);

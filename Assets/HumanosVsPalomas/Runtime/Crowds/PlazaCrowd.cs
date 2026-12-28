@@ -253,7 +253,7 @@ namespace HumanosVsPalomas
             return walker;
         }
 
-        /// <summary>The line a player can use from here, or null. Only the kiosk serves players so far.</summary>
+        /// <summary>The live E prompt still offers just the kiosk until the station handoff.</summary>
         internal ErrandLine LineAt(Vector3 point)
         {
             var kiosk = Lines[(int)Errand.Paper];
@@ -267,7 +267,7 @@ namespace HumanosVsPalomas
         internal Walker Queue(GameObject actor, int look, Vector3 at, ErrandLine line, out PlazaAvatar.Refusal refusal)
         {
             at.y = 0;
-            if (!Running || line != Lines[(int)Errand.Paper])
+            if (!Running || line == null || (uint)line.Kind >= Lines.Length || line != Lines[(int)line.Kind])
             {
                 refusal = PlazaAvatar.Refusal.Blocked;
                 return null;

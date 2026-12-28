@@ -63,11 +63,44 @@ Use a private source of randomness separate from the public street replay.
 
 ## Phase 2 — Serve at the four stops
 
-After D, the gameplay owner claims Walker, ErrandLine, ErrandProps gameplay
-state and avatar input. Bind the real front ticket and contact data. Preserve
-capacities of 4, 3, 2 and 3. Agree on the postbox contact with #50. Extend T3
-to every stop with mixed queues, movement, death, a seven-second obstruction,
-alternate exits and rejoining. Review both views for leftovers and privacy.
+Kratso with Codex owns the [isolated queue work](https://github.com/Kratso/DecGameJam/issues/49#issuecomment-8159496297)
+on `feature/49-2-mixed-queues`. Use the host simulation, the actual market
+lines, walkers and player bodies, tests and a detached Windows check. Only
+the fixtures call the new entry point. Keep the live kiosk request, solo
+play, input bindings, protocol and Team 2 presentation intact. No shared
+assets reserved. This phase builds from main independently of #75 and #76.
+
+- Use the actual host seat, draw, controller, visible shopper and next
+  ticket. Check identity, current position, reach, blockers, queue order,
+  duplicate requests and capacities of 4, 3, 2 and 3 including service.
+- Sample the front ticket after host impacts. Start at the aligned gesture,
+  seated at the bench. Use the phase 1 clock for the provisional contact
+  times. Waiting, approach and exit never count. Turning the camera alone
+  cannot cancel browsing. A repeated or unassigned visit looks identical
+  to an assigned one. Keep progress in the owner's card.
+- Try movement, lost alignment, death, disconnect, reset and restart.
+  Drop unearned progress. Preserve completed visits. Release seats,
+  gestures and tickets, try the other exit and recover after a seven-second
+  obstruction. Confirm the next customer can continue.
+
+### Reproduce the mixed queues
+
+1. Run `python tools/check_repository.py` and `python -m unittest discover -s tools/tests`.
+2. With Unity 6000.6.7f1 run `python tools/unity_queue.py test --mode playmode --filter MixedQueue --agent reviewer`.
+   Repeat without the filter and in Edit Mode. Request a regular Windows
+   player with `python tools/unity_queue.py build --target windows64 --agent reviewer`.
+   Collect each request with `python tools/unity_queue.py wait <request> --json`.
+3. From the committed checkout run `python tools/steam_playtest/verify.py build Builds/MixedPair`.
+   Wait for the request as above, then use the returned executable with
+   `python tools/steam_playtest/verify.py run "<exe>" --mixed --seed 49`.
+   Under delay, loss and reordering both players should see ten pairs of
+   gestures on identical ticks. Swap roles on the second draw. Only the
+   owner sees a ticket. The host checks both cards, including a decoy and
+   a repeat. Confirm the standard build starts without the diagnostic.
+
+After D, agree on the final postbox contact with #50, bind live E input,
+owner prompts and the actual contact events. Review both perspectives
+with Team 2 before closing #49.
 
 ## Phase 3 — Maintain street traffic
 

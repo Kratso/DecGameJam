@@ -109,6 +109,9 @@ namespace HumanosVsPalomas
 
         public Recap ForOwner(ulong client) => seats[client].Own;
 
+        internal bool HasCard(ulong client) =>
+            seats.TryGetValue(client, out var seat) && seat.Card != null;
+
         // Opt in once, before anyone acknowledges the draw. D keeps its single paper objective.
         internal bool DealErrands(Random privateRandom)
         {
