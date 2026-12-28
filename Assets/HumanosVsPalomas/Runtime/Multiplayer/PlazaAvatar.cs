@@ -18,8 +18,8 @@ namespace HumanosVsPalomas
         // The player's private list. Other errands need their own player actions first.
         [System.Flags] internal enum Tasks : byte { None, Street = 1, Paper = 2 }
 
-        // Seconds out of sight, before any street will do, between two trips and after a failed one.
-        const float ShortestAway = 5, LongestAway = 10, AnyStreet = 5, Rest = 45, Retry = 3;
+        // Minimum time out of sight, trip cooldown and retry after a failed departure.
+        const float ShortestAway = 5, LongestAway = 10, Rest = 45, Retry = 3;
         // Somebody can stand in the way for as long as they like. Give the player back their legs.
         const float LongestWalk = 25;
 
@@ -484,7 +484,7 @@ namespace HumanosVsPalomas
             {
                 if (Left > 0)
                     return;
-                guide = crowd.LeadIn(Body, Look, leftBy, Left < -AnyStreet);
+                guide = crowd.LeadIn(Body, Look, leftBy);
                 if (guide == null)
                     return;
                 walking = 0;

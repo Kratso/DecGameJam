@@ -15,15 +15,13 @@ namespace HumanosVsPalomas
         internal readonly List<Vector3> Players = new();
         internal ErrandLine[] Lines { get; private set; }
         internal PlazaPaths Paths { get; private set; }
-        internal int Target { get; private set; }
+        internal int Target => population?.Target ?? 0;
         internal bool Running { get; private set; }
         internal int HostTick { get; private set; }
         internal int HostSteps { get; private set; }
         internal bool Hosted => watchers != null;
         internal IReadOnlyList<GameObject> Cast => settings.neighbours;
 
-        // Seconds without a hidden street before the host uses the one farthest from any player.
-        const float Patience = 5;
         // Metres from a player to the place they ask for.
         internal const float Reach = 1.5f;
         readonly List<Vector3> doors = new();
@@ -35,8 +33,10 @@ namespace HumanosVsPalomas
         Camera view;
         // Online, distance from a point to the nearest other player with a clear line to it, or infinity.
         System.Func<Vector3, PlazaAvatar, float> watchers;
-        int minimum, serial, guided;
-        float reroll, arrival, refresh, starved;
+        StreetPopulation population;
+        int[] lookCounts;
+        int serial, guided;
+        float arrival, refresh;
         bool ready;
         Transform group;
 
@@ -109,14 +109,14 @@ namespace HumanosVsPalomas
                 return;
             Close();
             random = settings.seed == 0 ? new System.Random() : new System.Random(settings.seed + gameObject.scene.buildIndex);
-            minimum = settings.fixedPopulation > 0 ? settings.fixedPopulation :
-                20 + 4 * (humans > 0 ? humans : settings.startingHumans);
+            population = new StreetPopulation(humans > 0 ? humans : settings.startingHumans,
+                settings.fixedPopulation, random);
+            lookCounts = new int[settings.neighbours.Length];
             watchers = watched;
             serial = 0;
-            arrival = refresh = starved = 0;
+            arrival = refresh = 0;
             if (starts != null)
                 Players.AddRange(starts);
-            Roll();
             Running = true;
 
             // Start in mid-routine. A shuffled bag gives each of the twelve looks a turn.
@@ -168,6 +168,7 @@ namespace HumanosVsPalomas
             bag.Clear();
             controls = System.Array.Empty<CharacterController>();
             watchers = null;
+            population = null;
             guided = 0;
         }
 
@@ -178,12 +179,6 @@ namespace HumanosVsPalomas
                 return;
             actor.SetActive(false);
             Destroy(actor);
-        }
-
-        void Roll()
-        {
-            Target = settings.fixedPopulation > 0 ? minimum : minimum + Pick(11);
-            reroll = Between(30, 45);
         }
 
         void AddDoors(Vector3 outward, float limit)
@@ -229,9 +224,9 @@ namespace HumanosVsPalomas
         }
 
         /// <summary>Brings a player's body back by another street. Null while every other street is in view.</summary>
-        internal Walker LeadIn(GameObject actor, int look, int from, bool anywhere)
+        internal Walker LeadIn(GameObject actor, int look, int from)
         {
-            int door = FreeDoor(anywhere, from);
+            int door = FreeDoor(from);
             if (door < 0)
                 return null;
             actor.transform.SetPositionAndRotation(doors[door], Quaternion.LookRotation(-doors[door]));
@@ -330,34 +325,38 @@ namespace HumanosVsPalomas
         /// <summary>Hands the body back to its player.</summary>
         internal void Release(Walker walker)
         {
-            if (!People.Remove(walker))
+            if (walker == null || !walker.Guided || !People.Remove(walker))
                 return;
             --guided;
             walker.Release();
+        }
+
+        // A casualty leaves a vacancy, never a request to spawn at the impact point.
+        // The next host steps refill it through the same streets as ordinary traffic.
+        internal bool RetireNeighbour(Walker walker)
+        {
+            if (!Hosted || walker == null || walker.Guided || !People.Remove(walker))
+                return false;
+            walker.Release();
+            Discard(walker.Actor);
+            return true;
         }
 
         /// <summary>Whether a player can see somebody at this point. A player on their way out does not count.</summary>
         internal bool Seen(Vector3 point, PlazaAvatar self = null) =>
             watchers != null ? !float.IsPositiveInfinity(watchers(point, self)) : InSight(point);
 
-        int FreeDoor(bool anywhere, int except = -1)
+        int FreeDoor(int except = -1)
         {
-            int first = Pick(doors.Count), best = -1;
-            float distance = 0;
+            int first = Pick(doors.Count);
             for (int i = 0; i < doors.Count; ++i)
             {
                 int k = (first + i) % doors.Count;
-                if (sides[k] == except || !Empty(doors[k], 1.65f))
-                    continue;
-                if (!Seen(doors[k]))
+                if (sides[k] != except && Empty(doors[k], 1.65f) && !Seen(doors[k]))
                     return k;
-                if (anywhere && watchers != null && watchers(doors[k], null) > distance)
-                {
-                    distance = watchers(doors[k], null);
-                    best = k;
-                }
             }
-            return best;
+            // Distance is never proof of concealment. Try again on a later tick.
+            return -1;
         }
 
         internal Vector3 Spot(float clearance)
@@ -394,14 +393,47 @@ namespace HumanosVsPalomas
             return true;
         }
 
+        // Count only neighbours. A player's choice of clothes must not influence arrivals.
+        int ArrivalLook()
+        {
+            System.Array.Clear(lookCounts, 0, lookCounts.Length);
+            foreach (var walker in People)
+                if (!walker.Guided)
+                    ++lookCounts[walker.Look];
+            int first = Pick(lookCounts.Length), best = first;
+            for (int offset = 1; offset < lookCounts.Length; ++offset)
+            {
+                int i = (first + offset) % lookCounts.Length;
+                if (lookCounts[i] < lookCounts[best])
+                    best = i;
+            }
+            return best;
+        }
+
+        bool LastLook(Walker leaving)
+        {
+            if (!Hosted || population.Minimum < Cast.Count)
+                return false;
+            foreach (var other in People)
+                if (!other.Guided && other != leaving && other.Look == leaving.Look)
+                    return false;
+            return true;
+        }
+
         void Spawn(Vector3 point, ErrandLine line, bool entering = false)
         {
-            if (bag.Count == 0)
-                bag.AddRange(settings.neighbours);
-            int i = Pick(bag.Count);
-            var prefab = bag[i];
-            int look = System.Array.IndexOf(settings.neighbours, prefab);
-            bag.RemoveAt(i);
+            int look;
+            if (entering && Hosted)
+                look = ArrivalLook();
+            else
+            {
+                if (bag.Count == 0)
+                    bag.AddRange(settings.neighbours);
+                int i = Pick(bag.Count);
+                look = System.Array.IndexOf(settings.neighbours, bag[i]);
+                bag.RemoveAt(i);
+            }
+            var prefab = settings.neighbours[look];
             var actor = PedestrianVisual.Create(prefab, point, Quaternion.identity, group).gameObject;
             actor.name = $"{prefab.name} {++serial:00}";
             var person = new Walker(this, actor, point, !entering && People.Count % 3 == 0) { Look = look };
@@ -438,10 +470,9 @@ namespace HumanosVsPalomas
 
         bool EnterStreet()
         {
-            int free = FreeDoor(starved > Patience);
+            int free = FreeDoor();
             if (free < 0)
                 return false;
-            starved = 0;
             var door = doors[free];
             Spawn(door, null, true);
             // Occasionally arrive together and split up once their plans take them inside.
@@ -498,9 +529,7 @@ namespace HumanosVsPalomas
                     Players.Add(p);
                 }
 
-            if ((reroll -= dt) <= 0)
-                Roll();
-            starved = Neighbours < Target ? starved + dt : 0;
+            population.Step(dt);
             if ((arrival -= dt) <= 0 && Neighbours < Target && EnterStreet())
                 arrival = Between(.7f, 1.8f);
 
@@ -513,8 +542,11 @@ namespace HumanosVsPalomas
                     continue;
 
                 // If a player follows somebody down the street, let them turn back in view.
-                if (Seen(walker.Position) || (Neighbours <= minimum && !EnterStreet()))
+                if (Seen(walker.Position) || LastLook(walker) ||
+                    (Neighbours <= population.Minimum && !EnterStreet()))
                     walker.Begin(null, true);
+                else if (Hosted)
+                    RetireNeighbour(walker);
                 else
                 {
                     People.RemoveAt(i);

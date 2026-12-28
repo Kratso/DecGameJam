@@ -287,7 +287,8 @@ def check_street(logs, shown):
     headings = []
     for role, log in zip(("street", "perch"), logs):
         fields = "ActionTick,Clip,ClipTime,Generation,Gesture,Gestures,Hold,Id,KioskPlace,Look,Position,Yaw"
-        required = {f"T6 view {role} fields={fields}", "T6 abort 1 clear", "T6 abort 2 clear", "T6 solo clear"}
+        required = {f"T6 view {role} fields={fields}", "T6 abort 1 clear", "T6 abort 2 clear", "T6 solo clear",
+                    "T6 all entrances watched for six seconds, vacancy preserved", "T6 death and redraw clear"}
         if not required.issubset(log.splitlines()):
             raise SystemExit(f"T6 {role} privacy or cleanup evidence missing.")
         values = {}
