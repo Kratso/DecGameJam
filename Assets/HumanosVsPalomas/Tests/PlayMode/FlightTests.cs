@@ -119,7 +119,10 @@ namespace HumanosVsPalomas.PlayTests
                 // Both are closest to slot 0. The second request falls to its neighbour.
                 var between = Vector3.Lerp(slots[0].position, slots[4].position, .25f) + Vector3.up;
                 Hover(birds[1], between);
-                Hover(birds[2], between + slots[0].forward * .6f);
+                // Step out square to the row. The perches face diagonally, towards slot 4.
+                var front = Vector3.Cross(Vector3.up, slots[4].position - slots[0].position).normalized;
+                if (Vector3.Dot(front, slots[0].forward) < 0) front = -front;
+                Hover(birds[2], between + front * .6f);
                 Assert.AreEqual(0, roofs.Offer(id, 1));
                 Assert.AreEqual(0, roofs.Offer(id, 2), $"in reach {birds[2].CanReach(slots[0])}, " +
                     $"distances {Vector3.Distance(slots[0].position, birds[2].transform.position)} and " +
