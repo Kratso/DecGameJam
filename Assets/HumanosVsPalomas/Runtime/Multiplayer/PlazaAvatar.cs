@@ -154,7 +154,7 @@ namespace HumanosVsPalomas
                     visit.Value.Paper ? Offer.Read : Offer.None;
             }
         }
-        internal static Offer OfferAt(Errand stop) => stop == Errand.Paper ? Offer.Line : Offer.Read + (int)stop;
+        internal static Offer OfferAt(Errand stop) => stop == Errand.Paper ? Offer.Line : (Offer)((int)Offer.Read + (int)stop);
         internal Transform ReservedPerch => bird ? bird.Perch : null;
         internal Transform NearestPerch() => PigeonControls.NearestPerch(bird, session.Perches, session);
 
