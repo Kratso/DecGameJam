@@ -25,6 +25,7 @@ namespace HumanosVsPalomas
         readonly float[] mono = new float[Opus.Samples];
         readonly Action<float[]> send;
         AudioClip clip;
+        bool opened;
         float[] input;
         int cursor, frameSize;
         double lastFrame;
@@ -42,7 +43,7 @@ namespace HumanosVsPalomas
             this.microphone = microphone ?? new DefaultDevice();
         }
 
-        public bool Recording => clip;
+        public bool Recording => opened;
         public string Error { get; private set; }
 
         static bool DeviceFailure(Exception e) => e is UnityException || e is ArgumentException ||
@@ -50,6 +51,13 @@ namespace HumanosVsPalomas
 
         public void Tick(bool allowed, bool pressed, bool held)
         {
+            // A destroyed Unity clip compares equal to null. We still own
+            // the device until Close, even if it disappeared between polls.
+            if (opened && !clip)
+            {
+                Fail();
+                return;
+            }
             if (!allowed || !held)
             {
                 if (clip) Stop();
@@ -73,7 +81,9 @@ namespace HumanosVsPalomas
                 return;
             }
             clip = microphone.Open();
-            if (!clip || clip.channels < 1 || clip.frequency < Opus.FramesPerSecond)
+            opened = true;
+            if (!clip || clip.channels < 1 || clip.frequency < Opus.FramesPerSecond ||
+                clip.samples < 2 * (clip.frequency / Opus.FramesPerSecond))
             {
                 Fail();
                 return;
@@ -151,11 +161,12 @@ namespace HumanosVsPalomas
 
         public void Stop()
         {
-            if (clip)
+            if (opened)
             {
+                opened = false;
                 try { microphone.Close(); }
                 catch (Exception e) when (DeviceFailure(e)) { Error = "Check microphone access"; }
-                UnityEngine.Object.Destroy(clip);
+                if (clip) UnityEngine.Object.Destroy(clip);
                 clip = null;
             }
             if (input != null) Array.Clear(input, 0, input.Length);

@@ -20,6 +20,7 @@ import baseline
 import disguises
 import kiosk
 import kiosk_dive
+import speech
 import marks
 import reactions
 
@@ -54,6 +55,8 @@ def build(args):
     for check in checks:
         for name in (check, check + ".meta"):
             shutil.copyfile(checkout / "tools" / "steam_playtest" / name, checkout / RUNTIME / name)
+    if not args.steam:
+        speech.install(checkout, RUNTIME)
     command = [sys.executable, "tools/unity_queue.py", "build", "--agent", args.agent, "--timeout", "1500"]
     if args.steam:
         subprocess.run(command, cwd=checkout, check=True)
@@ -194,6 +197,8 @@ def exercise(args):
                 cmd.append("-reactions")
             if args.kiosk or args.kiosk_dive:
                 cmd.append("-kioskDive" if args.kiosk_dive else "-kiosk")
+            if args.speech:
+                cmd.append("-speech")
             if args.baseline:
                 cmd.append("-baseline")
                 if args.crowd_seed is not None:
@@ -276,6 +281,15 @@ def exercise(args):
             metrics.update(seed=args.seed, dropped=dropped, reordered=reordered)
             (directory / "street.json").write_text(json.dumps(metrics, indent=2) + "\n", encoding="utf-8")
             print("T6 passed", metrics)
+            return
+        if args.speech:
+            if failed or not dropped or not reordered:
+                raise SystemExit("Speech needs three successful players, packet loss and reordering.")
+            metrics = speech.compare(logs)
+            speech.without_codec(player, hidden())
+            metrics.update(seed=args.seed, dropped=dropped, reordered=reordered, without_codec=True)
+            (directory / "speech.json").write_text(json.dumps(metrics, indent=2) + "\n", encoding="utf-8")
+            print("Synthetic speech passed", metrics)
             return
         if args.baseline:
             try:
@@ -408,6 +422,7 @@ if __name__ == "__main__":
     counter.add_argument("--marks", action="store_true", help="Compare two pigeons and one human over three draws.")
     counter.add_argument("--reactions", action="store_true", help="Watch a neighbour hit and recovery from both roles.")
     counter.add_argument("--kiosk", action="store_true", help="T3 with NPC-only service and both owner assignments.")
+    counter.add_argument("--speech", action="store_true", help="Check three voice seats and startup without Opus.")
     counter.add_argument("--kiosk-dive", action="store_true", help="Score six dives around the real paper transfer.")
     counter.add_argument("--disguises", action="store_true", help="Check shared wardrobe poses and private rack use.")
     run.add_argument("--partition", action="store_true",
@@ -447,6 +462,11 @@ if __name__ == "__main__":
             cli.error("--baseline requires two loopback players without --impaired, --partition or --seed")
         if options.crowd_seed is not None and (not options.baseline or not 1 <= options.crowd_seed < 2**31):
             cli.error("--crowd-seed requires --baseline and a value from 1 to 2147483647")
+        if options.speech:
+            if (options.players != 3 or options.baseline or options.street or options.partition or
+                    options.address != "127.0.0.1"):
+                cli.error("--speech requires three loopback players without --street, --baseline or --partition")
+            options.impaired = True
         if options.seed is None:
             options.seed = 31
     options.action(options)
