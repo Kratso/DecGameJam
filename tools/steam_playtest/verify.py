@@ -54,7 +54,7 @@ def build(args):
     checks = ["SteamCheck.cs"] if args.steam else [
         "DisguiseCheck.cs",
         "PlazaCheck.cs", "MarketTrace.cs", "StreetCheck.cs", "KioskCheck.cs", "KioskDiveCheck.cs",
-        "MarkCheck.cs", "ReactionCheck.cs", "MatchCheck.cs"]
+        "MarkCheck.cs", "ReactionCheck.cs", "MatchCheck.cs", "LoadCheck.cs"]
     for check in checks:
         for name in (check, check + ".meta"):
             shutil.copyfile(checkout / "tools" / "steam_playtest" / name, checkout / RUNTIME / name)
