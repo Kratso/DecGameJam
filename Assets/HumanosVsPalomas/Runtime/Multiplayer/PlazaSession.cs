@@ -9,7 +9,7 @@ namespace HumanosVsPalomas
     {
         public const int Capacity = 12;
         public const uint TickRate = 30;
-        public const ushort Protocol = 5;
+        public const ushort Protocol = 6;
         public enum Phase { Offline, Opening, Connecting, Connected, Leaving }
 
         /// <summary>By client. The host has everybody. A guest has the birds and its own human.</summary>
@@ -24,6 +24,8 @@ namespace HumanosVsPalomas
         public ProximityVoice Voice { get; private set; }
         public SteamLobby Steam { get; private set; }
         public PlazaRoom Room { get; set; }
+        /// <summary>The scored round on the host, or null on a guest and between rounds.</summary>
+        internal LiveRound Live { get; set; }
         public Phase State { get; private set; }
         public string Message { get; set; } = "";
         public bool Online => State != Phase.Offline;
@@ -269,7 +271,35 @@ namespace HumanosVsPalomas
             if (Steam.OverlayOpen || !Application.isFocused)
                 game.PauseControls();
             if (State == Phase.Connected)
-                Voice.Tick(InRound && !game.MenuOpen && Application.isFocused && !Steam.OverlayOpen);
+            {
+                FollowRound();
+                Voice.Tick(InRound && Room.Running && !game.MenuOpen && Application.isFocused && !Steam.OverlayOpen);
+            }
+        }
+
+        // Every computer moves its voice and menu along with the public state of the round.
+        ushort shownResult;
+
+        void FollowRound()
+        {
+            var state = Room ? Room.State : default;
+            if (!state.Active)
+            {
+                shownResult = 0;
+                return;
+            }
+            if (!Manager.IsServer)
+            {
+                Voice.FollowDraw(state.Draw);
+                if (state.Stage == MatchRound.Phase.Finished ||
+                    Avatars.TryGetValue(Manager.LocalClientId, out var mine) && !mine.Alive)
+                    Voice.StopFollowing(state.Draw);
+            }
+            if (state.Stage == MatchRound.Phase.Finished && shownResult != state.Draw)
+            {
+                shownResult = state.Draw;
+                game.PauseControls();
+            }
         }
 
         void OnApplicationFocus(bool focused)

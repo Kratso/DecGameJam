@@ -33,9 +33,12 @@ namespace HumanosVsPalomas
             };
             var previous = GUI.matrix;
             Editing = false;
+            var round = session.Room ? session.Room.State : default;
+            bool countdown = round.Active && round.Stage < MatchRound.Phase.Playing;
             if (game.MenuOpen)
             {
-                Fill(0, 0, Screen.width, Screen.height, new Color32(9, 25, 30, 95));
+                // Before play, standing still among frozen neighbours could give somebody away.
+                Fill(0, 0, Screen.width, Screen.height, countdown ? Ink : new Color32(9, 25, 30, 95));
                 float scale = Mathf.Min(Screen.width / 960f, Screen.height / 680f);
                 GUI.matrix = Matrix4x4.TRS(new Vector3((Screen.width - 880 * scale) / 2,
                     (Screen.height - 600 * scale) / 2, 0), Quaternion.identity, Vector3.one * scale);
@@ -46,12 +49,76 @@ namespace HumanosVsPalomas
                 Text(34, 24, 570, 56, "Humanos vs. Palomas", 37, Cream, true);
                 Text(600, 32, 246, 40, "EL MERCADO", 17, Gold, true, TextAnchor.MiddleRight);
                 if (!session.Online) Welcome();
-                else if (session.State == PlazaSession.Phase.Connected && session.Room) Lobby(session.Room);
+                else if (session.State == PlazaSession.Phase.Connected && session.Room)
+                {
+                    if (round.Active && round.Stage == MatchRound.Phase.Finished) Results(session.Room, round);
+                    else Lobby(session.Room);
+                }
                 else Connecting();
             }
+            else if (countdown)
+                RoleCard(round);
             else
-                Hud(bird);
+                Hud(bird, round);
             GUI.matrix = previous;
+        }
+
+        // The screens of a scored round are placeholders. #48 and #54 own the final ones.
+        float Remaining(RoundState round) =>
+            Mathf.Max(0, (float)(round.Until - session.Manager.ServerTime.Time));
+
+        static string Clock(float seconds) => $"{(int)seconds / 60}:{(int)seconds % 60:00}";
+
+        void RoleCard(RoundState round)
+        {
+            float scale = Mathf.Min(Screen.width / 960f, Screen.height / 680f);
+            Fill(0, 0, Screen.width, Screen.height, Ink);
+            GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1));
+            float width = Screen.width / scale, y = Screen.height / scale / 2 - 170;
+            bool human = game.Current == TeamTest.Team.Human;
+            Text(0, y, width, 70, human ? "You are a human" : "You are a pigeon", 48, Gold, true, TextAnchor.MiddleCenter);
+            Text(0, y + 84, width, 70, human
+                ? "Buy a newspaper and stay alive until time runs out.\nBlend in with the neighbours."
+                : "Find every human before time runs out.\nHitting neighbours costs your team.", 22, Cream, false, TextAnchor.MiddleCenter);
+            string count = round.Stage == MatchRound.Phase.Countdown
+                ? Mathf.Max(1, Mathf.CeilToInt(Remaining(round))).ToString() : "Waiting for everybody";
+            Text(0, y + 190, width, 100, count, round.Stage == MatchRound.Phase.Countdown ? 78 : 26, Cream, true,
+                TextAnchor.MiddleCenter);
+        }
+
+        static string LimitText(int limit) => limit == RoundState.Unlimited ? "Unlimited" :
+            limit == 0 ? "1 per human" : limit.ToString();
+
+        static string Mistakes(RoundState round) => round.Limit == RoundState.Unlimited
+            ? $"{round.Mistakes}  (unlimited)" : $"{round.Mistakes} / {round.Limit}";
+
+        void Results(PlazaRoom room, RoundState round)
+        {
+            var (winner, reason) = round.Outcome switch
+            {
+                MatchRound.Result.LastHumanDown => ("Pigeons win", "They found every human."),
+                MatchRound.Result.MistakeLimit => ("Humans win", "The pigeons hit too many neighbours."),
+                MatchRound.Result.LivingFinisher => ("Humans win", "Somebody did their errand and survived."),
+                _ => ("Draw", "Humans survived, but nobody alive did their errand.")
+            };
+            Text(34, 110, 812, 70, winner, 48, Gold, true, TextAnchor.MiddleCenter);
+            Text(34, 184, 812, 36, reason, 21, Cream, false, TextAnchor.MiddleCenter);
+            Text(34, 244, 812, 34, $"Time   {Clock(round.Elapsed)}          Neighbours hit   {Mistakes(round)}", 19,
+                Cream, true, TextAnchor.MiddleCenter);
+            if (session.Avatars.TryGetValue(session.Manager.LocalClientId, out var mine))
+            {
+                var own = mine.Own;
+                Text(34, 306, 812, 34, mine.IsPigeon
+                    ? $"You hit {own.Hits} human{(own.Hits == 1 ? "" : "s")} and {own.Mistakes} neighbour{(own.Mistakes == 1 ? "" : "s")}, and missed {own.Misses}."
+                    : $"You {(own.Paper ? "bought" : "did not buy")} your newspaper and {(mine.Alive ? "survived" : "were caught")}.",
+                    19, Gold, true, TextAnchor.MiddleCenter);
+            }
+            if (!room.IsServer)
+                Text(34, 460, 812, 36, "Waiting for the host to return to the lobby.", 17, Cream, false, TextAnchor.MiddleCenter);
+            else if (Button(32, 532, 210, 46, "Back to lobby", Teal))
+                room.ReturnToLobby();
+            if (Button(676, 532, 172, 46, "Leave lobby", Red))
+                session.Leave();
         }
 
         void Welcome()
@@ -128,7 +195,10 @@ namespace HumanosVsPalomas
                 bool me = id == session.Manager.LocalClientId;
                 string name = session.Steam.Name(member.SteamId) ?? $"Player {id + 1}";
                 Text(x + 13, y, 75, 41, id == NetworkManager.ServerClientId ? "HOST" : $"#{i + 1}", 14, Teal, true);
-                Text(x + 82, y, 216, 41, name, 17, Ink, true);
+                bool ready = !playing && room.IsReady(i);
+                Text(x + 82, y, ready ? 150 : 216, 41, name, 17, Ink, true);
+                if (ready)
+                    Text(x + 236, y, 64, 41, "READY", 14, Red, true);
                 if (session.Voice.Hearing(id))
                     Fill(x, y, 6, 41, Gold);
                 if (me)
@@ -144,7 +214,7 @@ namespace HumanosVsPalomas
                 Text(32, 424, 816, 42, help, 17, Cream, true);
                 if (Button(32, 532, 210, 46, "Tab   Resume", Teal))
                     game.ShowMenu(false);
-                if (host && Button(255, 532, 208, 46, "End round", Red))
+                if (host && Button(255, 532, 208, 46, room.State.Active ? "Cancel match" : "End round", Red))
                     room.ReturnToLobby();
             }
             else
@@ -154,21 +224,57 @@ namespace HumanosVsPalomas
                     room.SetPigeons(room.Pigeons - 1);
                 if (host && Button(273, 424, 50, 42, "+", Teal, room.Pigeons < room.Count - 1))
                     room.SetPigeons(room.Pigeons + 1);
-                Text(338, 424, 510, 42, room.Count < 2 ? "Invite at least one other player." :
-                    !room.CanDraw ? "Leave at least one player on each team." :
-                    host ? "Everyone gets a random role." : "Waiting for the host to draw teams.", 16, Gold);
-                if (host && Button(32, 532, 210, 46, "Draw teams", Teal, room.CanDraw))
-                    room.Draw();
+                bool scored = session.Crowd;
+                if (scored)
+                {
+                    // One per human, then 1 to 99, then unlimited.
+                    int limit = room.Limit;
+                    Text(350, 424, 340, 42, $"Neighbours allowed    {LimitText(limit)}", 19, Cream, true);
+                    if (host && Button(740, 424, 50, 42, "−", Teal, limit != 0))
+                        room.SetLimit(limit == RoundState.Unlimited ? 99 : limit - 1);
+                    if (host && Button(798, 424, 50, 42, "+", Teal, limit != RoundState.Unlimited))
+                        room.SetLimit(limit == 99 ? RoundState.Unlimited : limit + 1);
+                }
+                if (host && Button(32, 532, 210, 46, scored ? "Start match" : "Draw teams", Teal,
+                    scored ? room.CanStart : room.CanDraw))
+                {
+                    if (scored) room.StartMatch();
+                    else room.Draw();
+                }
+                else if (!host && !playing && scored)
+                {
+                    bool ready = false;
+                    for (int i = 0; i < room.Count; ++i)
+                        ready |= room[i].ClientId == session.Manager.LocalClientId && room.IsReady(i);
+                    if (Button(32, 532, 210, 46, ready ? "Not ready" : "Ready", ready ? Red : Teal))
+                        room.ReadyRpc(!ready);
+                }
             }
-            Text(32, 472, 816, 46, session.Message.Length > 0 ? session.Message :
-                $"{session.Voice.Status}   /   Both teams within {ProximityVoice.Range:0} m can hear you.", 16, Gold);
+            Text(32, 472, 816, 46, session.Message.Length > 0 ? session.Message : playing
+                ? $"{session.Voice.Status}   /   Both teams within {ProximityVoice.Range:0} m can hear you."
+                : Situation(room), 16, Gold);
             if (Button(477, 532, 185, 46, session.Voice.Muted ? "Unmute all" : "Mute all", Teal))
                 session.Voice.Muted = !session.Voice.Muted;
             if (Button(676, 532, 172, 46, "Leave lobby", Red))
                 session.Leave();
         }
 
-        void Hud(PigeonControls bird)
+        string Situation(PlazaRoom room)
+        {
+            string last = room.State.Stop switch
+            {
+                MatchRound.Stop.Departure => "The match was cancelled because a player left.   ",
+                MatchRound.Stop.LoadTimeout => "The match was cancelled because somebody could not load in time.   ",
+                MatchRound.Stop.Cancelled => "The host cancelled the match.   ",
+                _ => ""
+            };
+            return last + (room.Count < 2 ? "Invite at least one other player." :
+                !room.CanDraw ? "Leave at least one player on each team." :
+                session.Crowd && !room.CanStart ? "Waiting for everybody to be ready." :
+                room.IsServer ? "Everyone gets a random role." : "Waiting for the host to start.");
+        }
+
+        void Hud(PigeonControls bird, RoundState round)
         {
             float scale = Mathf.Min(Screen.width / 1120f, Screen.height / 680f);
             GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1));
@@ -182,21 +288,46 @@ namespace HumanosVsPalomas
                 Text(width - 390, 20, 360, 44, $"{voice.Status}     /     M   {(voice.Muted ? "Unmute" : "Mute all")}",
                     16, voice.Talking ? Cream : Gold, true, TextAnchor.MiddleCenter);
             }
+            if (round.Active)
+            {
+                Fill(width / 2 - 130, 20, 260, 66, Shade);
+                Text(width / 2 - 130, 20, 260, 38, Clock(Mathf.Ceil(Remaining(round))), 27, Cream, true, TextAnchor.MiddleCenter);
+                Text(width / 2 - 130, 56, 260, 26, $"Neighbours hit   {Mistakes(round)}", 14, Gold, true, TextAnchor.MiddleCenter);
+            }
             if (!bird)
             {
                 if (session.Online && game.Player && game.Player.TryGetComponent<PlazaAvatar>(out var avatar))
-                    Errands(avatar, width, Screen.height / scale);
+                    Errands(avatar, round.Active, width, Screen.height / scale);
                 return;
             }
             var motor = bird.GetComponent<PigeonMotor>();
-            string message = motor.RecoveryLeft > 0 ? $"Recovering  {motor.RecoveryLeft:0.0}" :
+            bool penalty = motor.RecoveryLeft > 0 && motor.Current == PigeonMotor.Mode.Perch && round.Active &&
+                motor.TryGetComponent<PlazaAvatar>(out var seat) && seat.Own.LastContact == MatchRound.Contact.Neighbour;
+            string message = penalty ? $"That was a neighbour. Watch from here  {motor.RecoveryLeft:0.0}" :
+                motor.RecoveryLeft > 0 ? $"Recovering  {motor.RecoveryLeft:0.0}" :
                 motor.Current == PigeonMotor.Mode.Perch ? "Space   Take off" : bird.PerchInReach ? "E   Perch" : null;
-            Prompt(message, 230, width, Screen.height / scale);
+            Prompt(message, penalty ? 440 : 230, width, Screen.height / scale);
         }
 
         // Only this player has the list. Nothing in the plaza shows whose errand it is.
-        void Errands(PlazaAvatar avatar, float width, float height)
+        void Errands(PlazaAvatar avatar, bool scored, float width, float height)
         {
+            if (!avatar.Alive)
+            {
+                Prompt("You were caught. Stay until the match ends.", 470, width, height);
+                return;
+            }
+            if (scored)
+            {
+                // Only the newspaper counts until #49. The streets still offer a way out.
+                bool paper = avatar.Own.Paper;
+                Fill(20, 72, 322, 69, Shade);
+                Text(35, 76, 300, 28, "Your errand", 15, Gold, true);
+                Text(35, 104, 300, 28, paper ? "Done   Stay alive until time runs out" : "To do   Buy a newspaper", 16,
+                    paper ? Gold : Cream);
+                Prompt(Situation(avatar), 420, width, height);
+                return;
+            }
             if (avatar.ToDo == 0)
                 return;
             Fill(20, 72, 322, 98, Shade);

@@ -90,6 +90,7 @@ namespace HumanosVsPalomas
         readonly NetworkVariable<Trip> trip = Private<Trip>();
         readonly NetworkVariable<Visit> visit = Private<Visit>();
         readonly NetworkVariable<bool> eliminated = Private<bool>();
+        readonly NetworkVariable<Score> score = Private<Score>();
         readonly NetworkVariable<Tasks> tasks = Private<Tasks>(), done = Private<Tasks>();
         PlazaSession session;
         HumanMotor human;
@@ -124,6 +125,7 @@ namespace HumanosVsPalomas
             Body && Body.activeSelf ? Body.transform : null;
         internal Visit AtStop => visit.Value;
         internal bool Alive => !eliminated.Value;
+        internal Score Own => score.Value;
         internal byte KioskPlace => guide?.KioskPlace ?? 0;
         // Public on the host, through PlazaStreet.
         internal bool Carrying { get; private set; }
@@ -243,6 +245,12 @@ namespace HumanosVsPalomas
             expires = null;
             trip.Value = default;
             visit.Value = default;
+        }
+
+        internal void Report(Score now)
+        {
+            if (!now.Equals(score.Value))
+                score.Value = now;
         }
 
         internal void Bind(byte id, byte generation) => actor.Value = (ushort)(id | generation << 8);
@@ -443,6 +451,7 @@ namespace HumanosVsPalomas
             if (paid || !guide.Bought)
                 return;
             paid = Carrying = true;
+            session.Live?.Bought(Player);
             if (stations == null && (tasks.Value & Tasks.Paper) != 0 && (done.Value & Tasks.Paper) == 0)
                 done.Value |= Tasks.Paper;
         }
@@ -552,7 +561,8 @@ namespace HumanosVsPalomas
             bird.ShowState(state.Mode, session.Perches[state.Perch],
                 state.RecoverUntil - (float)NetworkManager.ServerTime.Time, state.AnimationSpeed);
 
-        bool Playing => Alive && (session.Crowd ? session.Street.Ready : session.InRound);
+        bool Playing => Alive && (!session.Room || session.Room.Running) &&
+            (session.Crowd ? session.Street.Ready : session.InRound);
 
         bool CanSend => IsSpawned && IsOwner && Playing && !NetworkManager.ShutdownInProgress;
 
@@ -629,6 +639,8 @@ namespace HumanosVsPalomas
                 Interrupt(moving);
                 human.Move(direction, run);
             }
+            else if (session.Live != null)
+                session.Live.Steer(Player, direction, climb, run, aim, target);
             else
             {
                 bird.Move(direction, climb, run);
@@ -655,8 +667,12 @@ namespace HumanosVsPalomas
                 (byte)action > (byte)Action.Interact || (byte)requested > (byte)Offer.Read)
                 return;
             acted = sequence;
+            var live = bird ? session.Live : null;
             switch (action)
             {
+                case Action.Jump when live != null: live.TakeOff(Player); break;
+                case Action.Perch when live != null: live.Perch(Player); break;
+                case Action.Dive when live != null: live.Dive(Player, target); break;
                 // Neighbours never jump. Online, neither do the people hiding among them.
                 case Action.Jump when bird:
                     bird.TakeOff();

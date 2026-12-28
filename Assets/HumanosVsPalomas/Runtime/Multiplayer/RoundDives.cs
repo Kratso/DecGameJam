@@ -21,6 +21,7 @@ namespace HumanosVsPalomas
         readonly DiveSweep sweep;
         readonly List<Flight> active = new();
         readonly List<Impact> contacts = new();
+        readonly Dictionary<ulong, Vector3> centres = new();
 
         public int ActiveCount => active.Count;
 
@@ -35,6 +36,15 @@ namespace HumanosVsPalomas
         {
             active.Clear();
             contacts.Clear();
+            centres.Clear();
+        }
+
+        /// <summary>Where the sweep left this bird's feet, through the tick of its impact.</summary>
+        public bool Flying(ulong bird, out Vector3 feet)
+        {
+            bool found = centres.TryGetValue(bird, out var centre);
+            feet = centre - Vector3.up * .185f;
+            return found;
         }
 
         // Only aim is input. The host supplies the bird, feet, mode and original perch yaw.
@@ -57,7 +67,10 @@ namespace HumanosVsPalomas
 
             var result = round.Release(key, sweep.Cover(centre, leap) <= 1 ? Rejection.Blocked : Rejection.None);
             if (result == Rejection.None)
+            {
                 active.Add(new Flight { Key = key, Centre = centre, Leap = leap, Direction = path / length });
+                centres[key.Bird] = centre;
+            }
             return result;
         }
 
@@ -73,12 +86,15 @@ namespace HumanosVsPalomas
                     throw new ArgumentException("Supply every tick of an active dive.", nameof(tick));
                 for (int i = active.Count - 1; i >= 0; --i)
                 {
-                    if (!Advance(active[i], people, out var contact)) continue;
+                    bool ended = Advance(active[i], people, out var contact);
+                    centres[active[i].Key.Bird] = active[i].Centre;
+                    if (!ended) continue;
                     contacts.Add(contact);
                     active.RemoveAt(i);
                 }
             }
             round.Step(round.Id, tick, contacts, completed);
+            foreach (var contact in contacts) centres.Remove(contact.Dive.Bird);
         }
 
         bool Advance(Flight bird, IReadOnlyList<DiveBody> people, out Impact contact)

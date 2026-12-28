@@ -22,6 +22,7 @@ import kiosk
 import kiosk_dive
 import speech
 import marks
+import matches
 import reactions
 
 TOOLS = Path(__file__).resolve().parent
@@ -51,7 +52,7 @@ def build(args):
     checks = ["SteamCheck.cs"] if args.steam else [
         "DisguiseCheck.cs",
         "PlazaCheck.cs", "MarketTrace.cs", "StreetCheck.cs", "KioskCheck.cs", "KioskDiveCheck.cs",
-        "MarkCheck.cs", "ReactionCheck.cs"]
+        "MarkCheck.cs", "ReactionCheck.cs", "MatchCheck.cs"]
     for check in checks:
         for name in (check, check + ".meta"):
             shutil.copyfile(checkout / "tools" / "steam_playtest" / name, checkout / RUNTIME / name)
@@ -197,6 +198,8 @@ def exercise(args):
                 cmd.append("-marks")
             if args.reactions:
                 cmd.append("-reactions")
+            if args.match:
+                cmd.append("-match")
             if args.kiosk or args.kiosk_dive:
                 cmd.append("-kioskDive" if args.kiosk_dive else "-kiosk")
             if args.speech:
@@ -250,6 +253,14 @@ def exercise(args):
             metrics.update(seed=args.seed, dropped=dropped, reordered=reordered, max_cm=worst)
             (directory / "reactions.json").write_text(json.dumps(metrics, indent=2) + "\n", encoding="utf-8")
             print("Crowd reactions passed", metrics)
+            return
+        if args.match:
+            if failed or not dropped or not reordered:
+                raise SystemExit("Matches need two successful processes, packet loss and reordering.")
+            metrics = matches.compare(logs)
+            metrics.update(seed=args.seed, dropped=dropped, reordered=reordered)
+            (directory / "match.json").write_text(json.dumps(metrics, indent=2) + "\n", encoding="utf-8")
+            print("Scored matches passed", metrics)
             return
         if args.marks:
             if failed or not dropped or not reordered:
@@ -463,6 +474,7 @@ if __name__ == "__main__":
     run.add_argument("--street", action="store_true", help="T6 with eight neighbours and two impaired loopback peers.")
     counter = run.add_mutually_exclusive_group()
     counter.add_argument("--mixed", action="store_true", help="Swap owners at all four mixed queues.")
+    counter.add_argument("--match", action="store_true", help="Play two scored matches and cancel a third.")
     counter.add_argument("--marks", action="store_true", help="Compare two pigeons and one human over three draws.")
     counter.add_argument("--reactions", action="store_true", help="Watch a neighbour hit and recovery from both roles.")
     counter.add_argument("--kiosk", action="store_true", help="T3 with NPC-only service and both owner assignments.")
@@ -487,7 +499,7 @@ if __name__ == "__main__":
         options.players = 2
         options.impaired = True
     if options.action == exercise:
-        counter_pair = options.kiosk or options.kiosk_dive or options.reactions
+        counter_pair = options.kiosk or options.kiosk_dive or options.reactions or options.match
         options.players = options.players or (2 if options.baseline or options.street or counter_pair else 3)
         if options.marks:
             if (options.players != 3 or options.baseline or options.street or options.partition or
@@ -496,7 +508,7 @@ if __name__ == "__main__":
             options.impaired = True
         if counter_pair:
             if options.players != 2 or options.baseline or options.street or options.partition or options.address != "127.0.0.1":
-                cli.error("counter checks require two loopback players without --street, --baseline or --partition")
+                cli.error("counter and match checks require two loopback players without --street, --baseline or --partition")
             options.impaired = True
         if options.street:
             if options.players != 2 or options.baseline or options.partition or options.address != "127.0.0.1":

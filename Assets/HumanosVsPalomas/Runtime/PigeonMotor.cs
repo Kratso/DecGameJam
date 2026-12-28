@@ -51,7 +51,8 @@ namespace HumanosVsPalomas
         Vector3 direction, velocity, diveDirection, leap;
         Transform perch;
         float climb, diveLeft, recoverUntil, yaw, roll;
-        bool running, aiming, canHit;
+        bool running, aiming, canHit, guided;
+        Vector3 glide;
 
         public Mode Current { get; private set; } = Mode.Ground;
         public float RecoveryLeft => Mathf.Max(0, recoverUntil - Time.time);
@@ -91,6 +92,7 @@ namespace HumanosVsPalomas
             StopAiming();
             Move(Vector3.zero, 0, false);
             animator.speed = 1;
+            guided = false;
             perch = target;
             body.enabled = false;
             transform.SetPositionAndRotation(target.position, target.rotation);
@@ -177,6 +179,33 @@ namespace HumanosVsPalomas
             // Stretch the clip over the whole fall.
             animator.speed = Mathf.Clamp(DiveClipTime * diveSpeed / Mathf.Max(leap.magnitude + diveLeft, 0.1f), 0.3f, 3f);
         }
+
+        /// <summary>
+        /// Starts the dive just aimed at for a scored round. The host's sweep supplies every position and the end,
+        /// so what people see is what counts.
+        /// </summary>
+        internal void CommitDive()
+        {
+            ReleaseDive();
+            if (Current != Mode.Dive)
+                return;
+            guided = true;
+            glide = transform.position;
+            body.enabled = false;
+        }
+
+        internal void Glide(Vector3 feet) => glide = feet;
+
+        internal void EndDive(Vector3 feet, float recovery)
+        {
+            if (!guided)
+                return;
+            transform.position = feet;
+            body.enabled = true;
+            PullUp(recovery);
+        }
+
+        internal void Recover(float seconds) => recoverUntil = Time.time + seconds;
 
         public void StopAiming()
         {
@@ -283,6 +312,12 @@ namespace HumanosVsPalomas
         void Dive(float dt)
         {
             roll = 0;
+            if (guided)
+            {
+                // The sweep moves 30 times a second. Catch up smoothly in between.
+                transform.position = Vector3.MoveTowards(transform.position, glide, diveSpeed * 1.1f * dt);
+                return;
+            }
             if (leap != Vector3.zero)
             {
                 var hop = Vector3.ClampMagnitude(leap, diveSpeed * dt);
@@ -295,11 +330,16 @@ namespace HumanosVsPalomas
             var flags = body.Move(diveDirection * step);
             if (diveLeft > 0 && flags == CollisionFlags.None)
                 return;
+            PullUp(missRecovery);
+        }
 
+        void PullUp(float recovery)
+        {
+            guided = false;
             animator.speed = 1;
             animator.CrossFadeInFixedTime(PullUpState, 0.08f);
             Current = Mode.Fly;
-            recoverUntil = Time.time + missRecovery;
+            Recover(recovery);
             velocity = new Vector3(diveDirection.x, 0, diveDirection.z) * flySpeed * 0.5f + Vector3.up * climbSpeed;
         }
 
