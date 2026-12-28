@@ -14,6 +14,14 @@ namespace HumanosVsPalomas
         uint issued;
 
         public readonly Errand Kind;
+        public Errands Destination => Kind switch
+        {
+            Errand.Paper => Errands.Paper,
+            Errand.Post => Errands.Post,
+            Errand.Bench => Errands.Bench,
+            Errand.Window => Errands.Window,
+            _ => Errands.None
+        };
         public readonly Vector3 Front, Face, Side;
         public int Count => customers.Count;
         public float Length => Gap * capacity + .36f;

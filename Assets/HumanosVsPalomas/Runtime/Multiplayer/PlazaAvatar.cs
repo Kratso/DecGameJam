@@ -6,7 +6,7 @@ namespace HumanosVsPalomas
     // CharacterControllers simulate on the host. A guest owns only the input RPCs and its camera.
     // NetworkTransform and NetworkAnimator present the birds. A human's object exists only on the host and
     // for its player, and stays invisible. Everybody sees the human through PlazaStreet, like any neighbour.
-    internal sealed class PlazaAvatar : NetworkBehaviour
+    internal sealed partial class PlazaAvatar : NetworkBehaviour
     {
         internal enum Action : byte { Jump, Perch, Dive, Interact }
         /// <summary>What E would do here.</summary>
@@ -216,6 +216,7 @@ namespace HumanosVsPalomas
         /// <summary>The round is over. PlazaStreet destroys the body.</summary>
         internal void Undress()
         {
+            EndStations();
             if (!Body)
                 return;
             if (guide != null && crowd)
@@ -233,6 +234,7 @@ namespace HumanosVsPalomas
             if (!IsSpawned || !IsServer || !human || !Alive || !Body)
                 return;
             eliminated.Value = true;
+            EndStations();
             if (guide != null)
                 LetGo();
             TakeOver();
@@ -331,7 +333,7 @@ namespace HumanosVsPalomas
 
         void Interact(Offer requested)
         {
-            if (!Body || !Alive || trip.Value.Stage != Stage.None)
+            if (stations != null || !Body || !Alive || trip.Value.Stage != Stage.None)
                 return;
             if (guide != null)
             {
@@ -371,6 +373,11 @@ namespace HumanosVsPalomas
                 Report();
                 return;
             }
+            StartVisit();
+        }
+
+        void StartVisit()
+        {
             TakeOver();
             // Neighbours open their paper or put it away before they do anything else.
             still = !moving;
@@ -394,10 +401,8 @@ namespace HumanosVsPalomas
         {
             if (!Visiting || guide.Line == null || !Body)
                 return;
-            const float reach2 = PlazaCrowd.Reach * PlazaCrowd.Reach;
             if (guide.Ticket != 0 && guide.Line.Index(guide) >= 0 &&
-                (Flat(transform.position) - guide.Position).sqrMagnitude <= reach2 &&
-                (Flat(Body.transform.position) - guide.Position).sqrMagnitude <= reach2)
+                InReach(transform.position, guide.Position) && InReach(Body.transform.position, guide.Position))
                 return;
             guide.Cancel();
             Refuse(Refusal.Blocked);
@@ -409,6 +414,7 @@ namespace HumanosVsPalomas
             if (Visiting)
             {
                 transform.SetPositionAndRotation(Body.transform.position, Body.transform.rotation);
+                SampleStation();
                 Collect();
                 if (guide.Stuck)
                 {
@@ -437,7 +443,7 @@ namespace HumanosVsPalomas
             if (paid || !guide.Bought)
                 return;
             paid = Carrying = true;
-            if ((tasks.Value & Tasks.Paper) != 0 && (done.Value & Tasks.Paper) == 0)
+            if (stations == null && (tasks.Value & Tasks.Paper) != 0 && (done.Value & Tasks.Paper) == 0)
                 done.Value |= Tasks.Paper;
         }
 
@@ -454,7 +460,7 @@ namespace HumanosVsPalomas
             var now = new Visit
             {
                 Step = step, Refusal = refusal, Paper = Carrying,
-                Ticket = guide?.Ticket ?? 0, Place = KioskPlace
+                Ticket = guide?.Ticket ?? 0, Place = guide?.Place ?? 0
             };
             if (!now.Equals(visit.Value))
                 visit.Value = now;

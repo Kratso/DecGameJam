@@ -123,6 +123,8 @@ def exercise(args):
                 cmd.append("-partition")
             if args.street:
                 cmd.append("-street")
+            if args.mixed:
+                cmd.append("-mixed")
             if args.marks:
                 cmd.append("-marks")
             if args.kiosk or args.kiosk_dive:
@@ -228,6 +230,14 @@ def exercise(args):
             (directory / "marks.json").write_text(json.dumps(metrics, indent=2) + "\n", encoding="utf-8")
             print("Shared marks passed", metrics)
             return
+        if args.mixed:
+            if failed or not dropped or not reordered:
+                raise SystemExit("Mixed queues need two successful processes, packet loss and reordering.")
+            metrics = check_mixed(logs)
+            metrics.update(seed=args.seed, dropped=dropped, reordered=reordered)
+            (directory / "mixed.json").write_text(json.dumps(metrics, indent=2) + "\n", encoding="utf-8")
+            print("Mixed queues passed", metrics)
+            return
         if args.kiosk or args.kiosk_dive:
             name, check = ("kiosk_dive", kiosk_dive) if args.kiosk_dive else ("kiosk", kiosk)
             if failed or not dropped or not reordered:
@@ -263,6 +273,39 @@ def exercise(args):
               f"Up to {people} pedestrians, largest difference {worst:.1f} cm")
         if args.baseline:
             baseline.record_success(directory, metadata, summary, retries)
+
+
+def check_mixed(logs):
+    """Both roles must see each of the two service starts on the same host ticks."""
+    stops = ("Paper", "Post", "Bench", "Window", "Post")
+    credits = ((0, 4, 12, 28, 28), (2, 2, 10, 26, 26))
+    expected = [f"STATIONS card {draw} {i} {done}" for draw, cards in enumerate(credits, 1)
+                for i, done in enumerate(cards, 1)]
+    if len(logs) != 2:
+        raise SystemExit("Expected a shopper and an observer.")
+    sequences = []
+    for peer, log in enumerate(logs):
+        records = [line for line in log.splitlines() if line.startswith("STATIONS ")]
+        cards = [line for line in records if line.startswith("STATIONS card ")]
+        views = [line for line in records if line.startswith("STATIONS view ")]
+        if cards != (expected if peer == 0 else []) or len(views) != 10 or len(views) + len(cards) != len(records):
+            raise SystemExit("Incorrect, duplicate or exposed private card, or missing station evidence.")
+        ticks = []
+        for i, line in enumerate(views):
+            draw, index = divmod(i, len(stops))
+            role = "owner" if peer == draw else "observer"
+            prefix = f"STATIONS view {draw + 1} {index + 1} {stops[index]} {role} "
+            event = re.fullmatch(prefix + r"(\d+) (\d+)", line)
+            if not event:
+                raise SystemExit(f"Wrong order or role at {prefix}")
+            before, after = map(int, event.groups())
+            if not 0 < before < after or (ticks and before <= ticks[-1]):
+                raise SystemExit(f"Service order or tick invalid at {prefix}")
+            ticks.extend((before, after))
+        sequences.append(ticks)
+    if sequences[0] != sequences[1]:
+        raise SystemExit("Players disagree about service ticks.")
+    return {"draws": 2, "visits": len(expected), "gestures": len(sequences[0])}
 
 
 def check_street(logs, shown):
@@ -372,6 +415,7 @@ if __name__ == "__main__":
     run.add_argument("--impaired", action="store_true")
     run.add_argument("--street", action="store_true", help="T6 with eight neighbours and two impaired loopback peers.")
     counter = run.add_mutually_exclusive_group()
+    counter.add_argument("--mixed", action="store_true", help="Swap owners at all four mixed queues.")
     counter.add_argument("--marks", action="store_true", help="Compare two pigeons and one human over three draws.")
     counter.add_argument("--kiosk", action="store_true", help="T3 with NPC-only service and both owner assignments.")
     counter.add_argument("--kiosk-dive", action="store_true", help="Score six dives around the real paper transfer.")
@@ -386,6 +430,12 @@ if __name__ == "__main__":
     compare.add_argument("second", type=Path)
     compare.set_defaults(action=compare_runs)
     options = cli.parse_args()
+    if options.action == exercise and options.mixed:
+        if (options.players not in (None, 2) or options.street or options.baseline or options.partition or
+                options.address != "127.0.0.1"):
+            cli.error("--mixed requires two loopback players without --street, --baseline or --partition")
+        options.players = 2
+        options.impaired = True
     if options.action == exercise:
         kiosk_pair = options.kiosk or options.kiosk_dive
         options.players = options.players or (2 if options.baseline or options.street or kiosk_pair else 3)

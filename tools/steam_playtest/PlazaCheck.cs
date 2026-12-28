@@ -148,6 +148,14 @@ namespace HumanosVsPalomas
             if (!Host) yield return Until(() => File.Exists(FileFor("listening", 0)), "listen");
             session.StartSession(Host, transport);
             if (Host) File.WriteAllText(FileFor("listening", 0), "");
+            if (args.Contains("-mixed"))
+            {
+                yield return Connected("joined");
+                yield return CheckStations();
+                Debug.Log($"PLAZA PASS {index}");
+                Application.Quit();
+                yield break;
+            }
             yield return Connected("joined");
             if (args.Contains("-street") || args.Contains("-kiosk") || args.Contains("-kioskDive") ||
                 args.Contains("-marks"))

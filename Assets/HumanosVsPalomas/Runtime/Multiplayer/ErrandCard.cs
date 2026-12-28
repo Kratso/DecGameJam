@@ -36,7 +36,7 @@ namespace HumanosVsPalomas
             return assigned;
         }
 
-        static int Duration(Errands destination) => destination switch
+        internal static int Duration(Errands destination) => destination switch
         {
             Errands.Paper => PublicBody.PaperTicks,
             Errands.Post => PostTicks,
