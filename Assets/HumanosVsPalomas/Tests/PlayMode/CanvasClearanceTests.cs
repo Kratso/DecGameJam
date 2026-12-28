@@ -15,7 +15,7 @@ namespace HumanosVsPalomas.PlayTests
         RoundAwnings schedule;
         CanvasClearance clearance;
         BoxCollider[][] panels;
-        BoxCollider post;
+        BoxCollider post, obstruction;
         Transform[] slots;
         Dictionary<ulong, PigeonMotor> birds;
         DiveSweep sweep;
@@ -56,6 +56,9 @@ namespace HumanosVsPalomas.PlayTests
             post = Place("Fixed post", Vector3.zero).AddComponent<BoxCollider>();
             post.size = new Vector3(.1f, 4, .1f);
             solids.Add(post);
+            obstruction = Place("Temporary obstruction", Vector3.zero).AddComponent<BoxCollider>();
+            obstruction.size = new Vector3(3, .02f, 3);
+            solids.Add(obstruction);
             slots = new Transform[3];
             birds = new Dictionary<ulong, PigeonMotor>();
             for (int i = 2; i >= 0; --i)
@@ -69,7 +72,7 @@ namespace HumanosVsPalomas.PlayTests
             }
             sweep = new DiveSweep(scene.GetPhysicsScene(), solids);
             clearance = new CanvasClearance(match, scene.GetPhysicsScene(), solids, panels, slots, birds);
-            Assert.Zero(clearance.Apply(Pose(0)));
+            Assert.Zero(Apply(0));
         }
 
         [UnityTearDown]
@@ -89,6 +92,8 @@ namespace HumanosVsPalomas.PlayTests
             return frame;
         }
 
+        int Apply(int elapsed) => clearance.Apply(Pose(elapsed), match.Starts + elapsed);
+
         void Put(ulong id, Vector3 feet, bool flying = true)
         {
             Assert.IsTrue(match.TakeOff(match.Id, id));
@@ -106,8 +111,7 @@ namespace HumanosVsPalomas.PlayTests
             var caught = panels[1][0].transform.position;
             Put(1, resting, false);
             Put(2, caught);
-            var warning = Pose(599);
-            Assert.Zero(clearance.Apply(warning));
+            Assert.Zero(Apply(599));
             Assert.AreEqual(resting, birds[1].transform.position);
             Assert.AreEqual(caught, birds[2].transform.position);
             Assert.AreEqual(PigeonMotor.Mode.Ground, birds[1].Current);
@@ -121,7 +125,7 @@ namespace HumanosVsPalomas.PlayTests
             birds[1].Recover(3);
             var exchange = Pose(600);
             Assert.AreEqual(match.Now + 1, exchange.SwitchAt);
-            Assert.Zero(clearance.Apply(exchange));
+            Assert.Zero(clearance.Apply(exchange, match.Starts + 600));
             Assert.IsFalse(BlockedAbove(resting));
             Assert.IsTrue(BlockedAbove(caught));
             AssertClear(1, resting);
@@ -154,7 +158,7 @@ namespace HumanosVsPalomas.PlayTests
             slots[2].position = start + Vector3.up * .5f;
             post.transform.position = slots[2].position + Vector3.right * .5f;
             var repair = Pose(600);
-            Assert.Zero(clearance.Apply(repair));
+            Assert.Zero(clearance.Apply(repair, match.Starts + 600));
             AssertClear(1, start);
             AssertClear(2, start + Vector3.left * .5f);
             Assert.AreEqual(start + (Vector3.up + Vector3.left) * .5f, birds[1].transform.position);
@@ -164,7 +168,7 @@ namespace HumanosVsPalomas.PlayTests
             Assert.IsTrue(BlockedAbove(post.transform.position));
 
             birds[1].transform.position = start;
-            Assert.Zero(clearance.Apply(repair));
+            Assert.Zero(clearance.Apply(repair, match.Starts + 600));
             Assert.AreEqual(start, birds[1].transform.position);
         }
 
@@ -173,11 +177,71 @@ namespace HumanosVsPalomas.PlayTests
         {
             var start = panels[1][0].transform.position;
             Put(1, start);
-            post.size = new Vector3(3, .02f, 3);
-            post.transform.position = start + Vector3.up * .43f;
+            obstruction.transform.position = start + Vector3.up * .43f;
             var exchange = Pose(600);
             Assert.Greater(sweep.Cover(start + Vector3.up * .685f, Vector3.zero), 1);
-            Assert.AreEqual(1, clearance.Apply(exchange));
+            Assert.AreEqual(1, clearance.Apply(exchange, match.Starts + 600));
+            Assert.AreEqual(start, birds[1].transform.position);
+        }
+
+        [TestCase(1)]
+        [TestCase(4)]
+        public void BlockedBirdRetriesOncePerHostTickAndEscapesBeforeNextSwap(int stall)
+        {
+            var start = panels[stall][0].transform.position;
+            if (stall == 4) start += Vector3.up * .071f;
+            Put(1, start, false);
+            obstruction.transform.position = start + Vector3.up * .43f;
+            var warning = Pose(599);
+            Assert.Zero(clearance.Apply(warning, match.Starts + 599));
+            var dive = new Dive(match.Id, 1, 1);
+            Assert.AreEqual(Rejection.None, match.Release(dive));
+            match.Step(match.Id, match.Starts + 599, new[] { new Impact(dive, Contact.Miss) });
+            long attack = match.ForOwner(1).AttackAt;
+            birds[1].Recover(3);
+
+            var exchange = Pose(600);
+            Assert.AreEqual(1, clearance.Apply(exchange, match.Starts + 600));
+            Assert.AreEqual(1, Apply(601));
+            Assert.AreEqual(start, birds[1].transform.position);
+            Assert.AreEqual(PigeonMotor.Mode.Ground, birds[1].Current);
+
+            // A repeat of 601 after the obstacle moves must not consume the next attempt.
+            obstruction.transform.position = Vector3.zero;
+            Put(2, start + Vector3.up * .5f);
+            slots[2].position = start + (Vector3.up + Vector3.right) * .5f;
+            Assert.AreEqual(1, Apply(601));
+            Assert.AreEqual(start, birds[1].transform.position);
+            var next = Pose(602);
+            Assert.AreEqual(exchange, next);
+            Assert.AreEqual(1, clearance.Apply(warning, match.Starts + 602));
+            Assert.AreEqual(start, birds[1].transform.position);
+            Assert.Zero(clearance.Apply(next, match.Starts + 602));
+            AssertClear(1, start);
+            Assert.AreEqual(start + (Vector3.up + Vector3.left) * .5f, birds[1].transform.position);
+            Assert.AreEqual(attack, match.ForOwner(1).AttackAt);
+            Assert.AreEqual(3f, birds[1].RecoveryLeft, .001f);
+
+            // Returning to the same contact after success must not restart clearance.
+            birds[1].transform.position = start;
+            Assert.Zero(Apply(603));
+            Assert.AreEqual(start, birds[1].transform.position);
+        }
+
+        [Test]
+        public void LeavingThePanelCancelsTheRetryWithoutMovingTheBird()
+        {
+            var start = panels[1][0].transform.position;
+            Put(1, start);
+            obstruction.transform.position = start + Vector3.up * .43f;
+            Assert.AreEqual(1, Apply(600));
+            obstruction.transform.position = Vector3.zero;
+            var free = start + Vector3.up * 2;
+            birds[1].transform.position = free;
+            Assert.Zero(Apply(601));
+            Assert.AreEqual(free, birds[1].transform.position);
+            birds[1].transform.position = start;
+            Assert.Zero(Apply(602));
             Assert.AreEqual(start, birds[1].transform.position);
         }
 
@@ -190,7 +254,7 @@ namespace HumanosVsPalomas.PlayTests
             Put(2, unchanged, false);
             var warning = Pose(1650);
             Assert.IsTrue(warning.Warning);
-            Assert.Zero(clearance.Apply(warning));
+            Assert.Zero(clearance.Apply(warning, match.Starts + 1650));
             AssertClear(1, start);
             Assert.AreEqual(unchanged, birds[2].transform.position);
             Assert.AreEqual(PigeonMotor.Mode.Ground, birds[2].Current);

@@ -8,21 +8,21 @@ namespace HumanosVsPalomas
     internal sealed class CanvasClearance
     {
         readonly MatchRound match;
-        readonly RoundAwnings.View view;
         readonly BoxCollider[][] panels;
         readonly IReadOnlyList<Transform> perches;
         readonly IReadOnlyDictionary<ulong, PigeonMotor> birds;
         readonly ulong[] order;
         readonly DiveSweep destination;
         readonly DiveSweep[] paths = new DiveSweep[RoundAwnings.Count];
-        bool opened;
+        readonly Dictionary<ulong, int> blockedStalls = new();
+        RoundAwnings.Frame previous;
+        long lastTick = long.MinValue;
 
         // Include all map solids, even initially disabled panels. Each group has two pitched boxes.
         public CanvasClearance(MatchRound match, PhysicsScene scene, IEnumerable<Collider> solids,
             BoxCollider[][] panels, IReadOnlyList<Transform> perches, IReadOnlyDictionary<ulong, PigeonMotor> birds)
         {
             this.match = match;
-            view = new RoundAwnings.View(match.Id);
             this.panels = panels;
             this.perches = perches;
             this.birds = birds;
@@ -34,23 +34,27 @@ namespace HumanosVsPalomas
                 paths[i] = new DiveSweep(scene, map.Except(panels[i]));
         }
 
-        // Prime with the opening pose. Return the number of birds with no safe local exit.
-        public int Apply(RoundAwnings.Frame frame)
+        // Supply the opening pose and every subsequent sample, including unchanged versions.
+        // A duplicate tick reports the same unresolved count without attempting another move.
+        public int Apply(RoundAwnings.Frame frame, long hostTick)
         {
-            var previous = view.Current;
-            if (match.Stage != MatchRound.Phase.Playing ||
-                view.Apply(frame) == RoundAwnings.View.Change.Ignored) return 0;
-            if (!opened)
-            {
-                opened = true;
-                return 0;
-            }
+            if (match.Stage != MatchRound.Phase.Playing || hostTick >= match.Deadline) return 0;
+            bool opening = lastTick == long.MinValue;
+            if (hostTick <= lastTick || hostTick < match.Now || hostTick > match.Now + 1 ||
+                frame.Round != match.Id || frame.Version < previous.Version ||
+                !opening && frame.Version == previous.Version && frame.Mask != previous.Mask)
+                return blockedStalls.Count;
 
-            int changed = previous.Mask ^ frame.Mask;
-            if (changed == 0) return 0;
-            int blocked = 0;
+            int changed = opening ? 0 : previous.Mask ^ frame.Mask;
+            previous = frame;
+            lastTick = hostTick;
+            if (changed == 0 && blockedStalls.Count == 0) return 0;
             foreach (ulong id in order)
             {
+                // Forget the retry unless this bird still touches the cloth and fails again.
+                blockedStalls.Remove(id, out int retry);
+                int candidates = changed | retry;
+                if (candidates == 0) continue;
                 var motor = birds[id];
                 // The committed sweep owns dives. Roof approaches and penalties retain their slots.
                 if (motor.Current != PigeonMotor.Mode.Ground && motor.Current != PigeonMotor.Mode.Fly ||
@@ -59,16 +63,27 @@ namespace HumanosVsPalomas
                 var centre = motor.transform.position + body.center;
                 for (int stall = 0; stall < panels.Length; ++stall)
                 {
-                    if ((changed & (1 << stall)) == 0) continue;
-                    var panel = panels[stall].FirstOrDefault(box => Touches(box, centre, body));
-                    if (!panel) continue;
-                    bool below = Vector3.Dot(centre - panel.transform.TransformPoint(panel.center),
-                        panel.transform.up) < 0;
-                    if (!Escape(id, body, paths[stall], below ? Vector3.down : Vector3.up)) ++blocked;
+                    if ((candidates & (1 << stall)) == 0) continue;
+                    if (!TryDirection(stall, centre, body, out var away)) continue;
+                    if (!Escape(id, body, paths[stall], away)) blockedStalls[id] = 1 << stall;
                     break;
                 }
             }
-            return blocked;
+            return blockedStalls.Count;
+        }
+
+        bool TryDirection(int stall, Vector3 centre, CharacterController body, out Vector3 away)
+        {
+            foreach (var panel in panels[stall])
+            {
+                if (!Touches(panel, centre, body)) continue;
+                var t = panel.transform;
+                bool below = Vector3.Dot(centre - t.TransformPoint(panel.center), t.up) < 0;
+                away = below ? Vector3.down : Vector3.up;
+                return true;
+            }
+            away = default;
+            return false;
         }
 
         // Disabled boxes have empty bounds. Project the upright capsule axis into panel

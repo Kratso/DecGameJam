@@ -105,16 +105,24 @@ their owners.
 - Establish the opening mask. After applying all six groups and syncing
   transforms, compare complete masks, including across skipped frames.
   Clear birds supported by retracting cloth or caught in extending cloth
-  once. A duplicate or stale frame must leave them alone.
+  once. A duplicate tick or stale frame must leave them alone.
 - Try nearby flight positions in stable bird order. Sweep against fixed
   solids and unchanged panels, check the destination against deployed
-  cover, and respect other birds and reserved perches. Report a blocked
-  exit instead of forcing a move. Keep motor recovery and host attack time.
+  cover, and respect other birds and reserved perches. Keep motor recovery
+  and host attack time.
+- [Retry blocked exits](https://github.com/Kratso/DecGameJam/issues/52#issuecomment-8168438303).
+  Call `CanvasClearance.Apply(frame, hostTick)` after syncing each incoming
+  host tick, even when the version stays the same. Leave trapped birds in
+  place and report how many remain blocked. Retry only their affected
+  stalls using current collisions and reservations. Stop after escape, loss
+  of contact, a change to an ineligible mode or the end of the draw.
 - Run the repository check and queue Play Mode in Unity 6000.6.7f1.
   Review `CanvasClearanceTests` with seed 53 at elapsed ticks 599 and 600.
   Check both cover directions, post obstruction, simultaneous birds,
-  reservations, blocked escape and repair. Inspect the resulting feet
-  against the temporary colliders. Repeat on the real rig at integration.
+  reservations, blocked escape and repair. Block all exits at 600 and 601,
+  open a path before 602 and verify one escape without another cover swap.
+  Inspect the resulting feet against the temporary colliders. Repeat on
+  the real rig at integration.
 
 ## Integration after the handoffs
 
