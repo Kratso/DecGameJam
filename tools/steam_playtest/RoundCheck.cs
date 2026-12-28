@@ -10,7 +10,7 @@ using static HumanosVsPalomas.MatchRound;
 
 namespace HumanosVsPalomas
 {
-    internal sealed class RoundCheck : MonoBehaviour
+    internal sealed partial class RoundCheck : MonoBehaviour
     {
         const string Channel = "check.round";
         readonly Queue<string> inbox = new();
@@ -85,7 +85,10 @@ namespace HumanosVsPalomas
             yield return WaitFor(() => session.State == PlazaSession.Phase.Connected &&
                 session.Room && session.Room.Count == 2, "two seats");
             other = host ? session.Room[1].ClientId : NetworkManager.ServerClientId;
-            yield return host ? Host() : Guest();
+            if (Array.IndexOf(Environment.GetCommandLineArgs(), "-errands") >= 0)
+                yield return ErrandPair();
+            else
+                yield return host ? Host() : Guest();
             Require(inbox.Count == 0, "unexpected message");
             messages.UnregisterNamedMessageHandler(Channel);
             Debug.Log("ROUND PASS");

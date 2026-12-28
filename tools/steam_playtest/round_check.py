@@ -1,4 +1,4 @@
-"""Run #47 with two local players, host-supplied events and an independent trace comparison."""
+"""Exercise the isolated round or private errands with two local players."""
 import argparse
 from contextlib import ExitStack
 from pathlib import Path
@@ -9,6 +9,7 @@ import sys
 import tempfile
 import time
 
+import errands
 from verify import PROJECT, RUNTIME, hidden, stop, udp
 
 
@@ -17,8 +18,9 @@ def build(path):
     if checkout.exists():
         raise SystemExit("Supply a new directory for the detached test checkout.")
     subprocess.run(["git", "worktree", "add", "--detach", str(checkout), "HEAD"], cwd=PROJECT, check=True)
-    for name in ("RoundCheck.cs", "RoundCheck.cs.meta"):
-        shutil.copyfile(checkout / "tools/steam_playtest" / name, checkout / RUNTIME / name)
+    for script in ("RoundCheck.cs", "ErrandCheck.cs"):
+        for name in (script, script + ".meta"):
+            shutil.copyfile(checkout / "tools/steam_playtest" / name, checkout / RUNTIME / name)
     subprocess.run([sys.executable, "tools/unity_queue.py", "build", "--agent", "codex",
                     "--target", "windows64", "--json"], cwd=checkout, check=True)
 
@@ -68,7 +70,7 @@ def compare(logs):
     return results
 
 
-def run(player):
+def run(player, private_errands=False):
     player = player.resolve(strict=True)
     directory = Path(tempfile.mkdtemp(prefix="round-check-"))
     print(f"Reports in {directory}", flush=True)
@@ -79,7 +81,8 @@ def run(player):
     with ExitStack() as stack:
         for log in logs:
             peer = subprocess.Popen([str(player), "-batchmode", "-nographics", "-job-worker-count", "2",
-                                     "-logFile", str(log), "-roundCheck", log.stem, number],
+                                     "-logFile", str(log), "-roundCheck", log.stem, number] +
+                                    (["-errands"] if private_errands else []),
                                     cwd=player.parent, startupinfo=hidden())
             peers.append(peer)
             stack.callback(stop, peer)
@@ -91,10 +94,14 @@ def run(player):
         if any(peer.returncode != 0 for peer in peers):
             raise SystemExit("Round player failed. Inspect host.log and guest.log.")
     try:
-        results = compare([log.read_text(encoding="utf-8", errors="replace") for log in logs])
+        check = errands.compare if private_errands else compare
+        results = check([log.read_text(encoding="utf-8", errors="replace") for log in logs])
     except ValueError as error:
         raise SystemExit(str(error)) from error
     print(*results, sep="\n")
+    if private_errands:
+        print("Both players matched all six routes, owner-only progress and results.")
+        return
     print("Both players matched all four results, role swaps, private recaps and resets. Roof lock passed.")
 
 
@@ -102,5 +109,11 @@ if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("command", choices=("build", "run"))
     cli.add_argument("path", type=Path, help="New checkout to build or queued Windows executable to run.")
+    cli.add_argument("--errands", action="store_true", help="Run the private errand route from #49.")
     args = cli.parse_args()
-    (build if args.command == "build" else run)(args.path)
+    if args.command == "build":
+        if args.errands:
+            cli.error("--errands is a run option. The detached build includes both checks.")
+        build(args.path)
+    else:
+        run(args.path, args.errands)
