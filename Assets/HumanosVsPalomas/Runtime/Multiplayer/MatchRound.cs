@@ -62,6 +62,7 @@ namespace HumanosVsPalomas
         readonly HashSet<ulong> fallenNeighbours = new();
         readonly ulong[] birds;
         int waiting;
+        long? contactsThrough;
 
         public ushort Id { get; }
         public int? Limit { get; }
@@ -234,11 +235,21 @@ namespace HumanosVsPalomas
                             break;
                         }
                     }
+            contactsThrough = tick;
             if (completed != null)
                 for (int i = 0; i < completed.Count; ++i)
-                    if (seats.TryGetValue(completed[i], out var seat) &&
-                        !seat.Own.Bird && !seat.Own.Eliminated)
-                        seat.Own.Paper = true;
+                    TryCreditPaper(round, tick, completed[i]);
+        }
+
+        // The street may finish a purchase later in the same host tick. Never accept it
+        // inside an impact callback while another bird could still hit this buyer.
+        internal bool TryCreditPaper(ushort round, long tick, ulong buyer)
+        {
+            if (round != Id || Stage != Phase.Playing || tick != Now || tick != contactsThrough ||
+                !seats.TryGetValue(buyer, out var seat) || seat.Own.Bird || seat.Own.Eliminated || seat.Own.Paper)
+                return false;
+            seat.Own.Paper = true;
+            return true;
         }
 
         bool Apply(Impact impact, Seat bird)

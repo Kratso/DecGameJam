@@ -209,7 +209,7 @@ namespace HumanosVsPalomas.PlayTests
             RoundDives dives = null;
             PublicBody visit = default;
             var previous = Vector3.zero;
-            int impact = -1, observed = 0;
+            int impact = -1, credit = -1, observed = 0;
             var released = Rejection.NotPlaying;
             bool hadPaper = false;
 
@@ -239,8 +239,15 @@ namespace HumanosVsPalomas.PlayTests
                 }
                 var buyer = new DiveBody(visit.Id, visit.Generation, customer.OwnerClientId, previous, feet);
                 previous = feet;
-                dives.Step(match.Starts + age, new[] { buyer }, age == PublicBody.PaperTicks
-                    ? new[] { customer.OwnerClientId } : null);
+                dives.Step(match.Starts + age, new[] { buyer });
+            }
+
+            void AfterPublish()
+            {
+                if (front == null || credit >= 0 || customer.Done != PlazaAvatar.Tasks.Paper) return;
+                int age = Crowd.HostTick - front.ServiceTick;
+                if (match.TryCreditPaper(match.Id, match.Starts + age, customer.OwnerClientId))
+                    credit = age;
             }
 
             try
@@ -255,6 +262,7 @@ namespace HumanosVsPalomas.PlayTests
                 Assert.AreEqual(1, kiosk.Count, customer.AtStop.Refusal.ToString());
                 front = kiosk.At(0);
                 previous = front.Actor.transform.position;
+                game.Session.Manager.NetworkTickSystem.Tick += AfterPublish;
                 yield return Until(() => impact >= 0 || observed > when, 8);
                 Assert.AreEqual(Rejection.None, released);
                 Assert.AreEqual(when, impact);
@@ -262,6 +270,7 @@ namespace HumanosVsPalomas.PlayTests
                 Assert.AreEqual(1, match.ForOwner(1).Hits);
                 Assert.IsFalse(match.CanTransmit(customer.OwnerClientId));
                 bool credited = when > PublicBody.PaperTicks;
+                Assert.AreEqual(credited ? PublicBody.PaperTicks : -1, credit);
                 Assert.AreEqual(credited, hadPaper);
                 Assert.AreEqual(credited, match.ForOwner(customer.OwnerClientId).Paper);
                 Assert.AreEqual(credited ? PlazaAvatar.Tasks.Paper : PlazaAvatar.Tasks.None, customer.Done);
@@ -275,7 +284,11 @@ namespace HumanosVsPalomas.PlayTests
             {
                 if (match != null) match.ImpactResolved -= Resolve;
                 var clock = game.Session.Manager.NetworkTickSystem;
-                if (clock != null) clock.Tick -= BeforePublish;
+                if (clock != null)
+                {
+                    clock.Tick -= BeforePublish;
+                    clock.Tick -= AfterPublish;
+                }
             }
         }
     }
