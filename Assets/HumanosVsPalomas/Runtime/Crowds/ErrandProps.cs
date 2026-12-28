@@ -17,6 +17,7 @@ namespace HumanosVsPalomas
         static readonly int Feed = Animator.StringToHash("Feed");
         readonly Transform root, left, right, leftArm, rightArm;
         readonly Animator animator;
+        readonly MarketHandProps art;
         Transform folded, open, letter;
         Transform[] crumbs;
         int toss = -1;
@@ -26,14 +27,20 @@ namespace HumanosVsPalomas
         {
             this.animator = animator;
             root = animator.transform;
+            art = MarketHandProps.In(root.gameObject.scene);
             left = animator.GetBoneTransform(HumanBodyBones.LeftHand);
             right = animator.GetBoneTransform(HumanBodyBones.RightHand);
             leftArm = animator.GetBoneTransform(HumanBodyBones.LeftUpperArm);
             rightArm = animator.GetBoneTransform(HumanBodyBones.RightUpperArm);
         }
 
-        Transform Create(string name) =>
-            Object.Instantiate(Resources.Load<GameObject>("ErrandProps/" + name), root).transform;
+        Transform Create(string name)
+        {
+            var model = art ? art.Model(name) : null;
+            if (!model)
+                model = Resources.Load<GameObject>("ErrandProps/" + name);
+            return Object.Instantiate(model, root).transform;
+        }
 
         static void Visible(Transform t, bool show)
         {
