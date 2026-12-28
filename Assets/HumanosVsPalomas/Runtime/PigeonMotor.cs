@@ -85,9 +85,12 @@ namespace HumanosVsPalomas
             velocity = Vector3.up * climbSpeed;
         }
 
-        /// <summary>Settles at once, for spawning on a perch.</summary>
+        /// <summary>Settles at once, for spawning on a perch or a forced return in the middle of a dive.</summary>
         public void PerchAt(Transform target)
         {
+            StopAiming();
+            Move(Vector3.zero, 0, false);
+            animator.speed = 1;
             perch = target;
             body.enabled = false;
             transform.SetPositionAndRotation(target.position, target.rotation);

@@ -59,6 +59,25 @@ diagnostic. Only the tests and that diagnostic call the rules.
 
 ## Phase 2 — Bind input and flight
 
+Kratso with Claude owns the isolated part on `feature/51-2-flight-perches`,
+from main and independent of #75 to #81. Extend `RoundRoofs`, the host's
+binding between a draw and its bird motors. Only tests call the new rules.
+No shared Unity assets reserved and no input, protocol or camera changes.
+
+- Offer the nearest free perch within 6 m and in sight, the lower slot on a
+  tie. Requests are taken in host order. The loser is offered the next free
+  perch. Hold the slot from the start of the approach. A repeated request, a
+  dive during the approach or a blocked path must not lose or strand a slot.
+- Drive movement, perching and aim through the host clock. A bird on its
+  penalty roof cannot move, take off, perch elsewhere or aim until tick 300,
+  through a menu too. After a human or a miss only the aim waits. The other
+  birds keep every control.
+- A forced return drops the held direction, aim and stretched dive animation.
+- Check the 13 m ceiling and 9 m/s flight at 30, 60 and 144 frames per second.
+
+To check it, run `python tools/unity_queue.py test --mode playmode --filter Flight --agent reviewer`,
+then both full suites and a Windows build as in phase 1.
+
 After D, claim PigeonMotor, PlazaAvatar, the eye source and mark replication.
 Connect zoom, middle click and the alternative key. Review actual selection
 and cover with the camera owner. Exercise the 13 m ceiling, 9 m/s flight,
