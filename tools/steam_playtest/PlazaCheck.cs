@@ -137,6 +137,13 @@ namespace HumanosVsPalomas
             game = FindAnyObjectByType<TeamTest>();
             Require(game && game.MenuOpen, "market boot");
             session = game.Session;
+            if (args.Contains("-withoutOpus"))
+            {
+                yield return WithoutCodec();
+                Application.Quit();
+                yield break;
+            }
+            SyntheticLobby = args.Contains("-speech") && address == "127.0.0.1";
             Require(Opus.Available() && !session.Voice.Talking, "voice startup");
             transport = session.gameObject.AddComponent<UnityTransport>();
             // Retry a lost connection acknowledgement before the host's first
@@ -156,6 +163,13 @@ namespace HumanosVsPalomas
                 else if (args.Contains("-street")) yield return StreetCheck();
                 else if (args.Contains("-kioskDive")) yield return KioskDiveCheck();
                 else yield return KioskCheck();
+                Debug.Log($"PLAZA PASS {index}");
+                Application.Quit();
+                yield break;
+            }
+            if (SyntheticLobby)
+            {
+                yield return SpeechCheck();
                 Debug.Log($"PLAZA PASS {index}");
                 Application.Quit();
                 yield break;

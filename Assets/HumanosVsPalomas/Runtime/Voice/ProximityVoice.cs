@@ -36,7 +36,7 @@ namespace HumanosVsPalomas
 
         readonly PlazaSession session;
         readonly VoiceCapture capture;
-        readonly HashSet<ulong> mutedPeers = new();
+        readonly VoiceMutes mutedPeers = new();
         readonly Dictionary<ulong, VoiceSpeaker> speakers = new();
         readonly Dictionary<ulong, Budget> budgets = new();
         readonly List<ulong> expired = new(PlazaSession.Capacity);
@@ -66,37 +66,34 @@ namespace HumanosVsPalomas
 
         // A rejoining player gets a new NGO id. Keep their mute for the
         // lifetime of this lobby using the host's authenticated roster.
-        ulong MuteKey(ulong id)
+        bool TryMember(ulong id, out Member member)
         {
             var room = session.Room;
             if (room)
                 for (int i = 0; i < room.Count; ++i)
                 {
-                    var member = room[i];
-                    if (member.ClientId == id && member.SteamId != 0)
-                        return member.SteamId;
+                    member = room[i];
+                    if (member.ClientId == id) return true;
                 }
-            return id;
+            member = default;
+            return false;
         }
 
-        public bool IsMuted(ulong id) => mutedPeers.Count != 0 && mutedPeers.Contains(MuteKey(id));
+        public bool IsMuted(ulong id) => TryMember(id, out var member) && mutedPeers.Contains(member);
         public bool Hearing(ulong id) => speakers.ContainsKey(id);
         public bool Talking => capture.Recording;
-        public string Status => !available ? "Voice unavailable" :
+        public string Status => !manager ? "Voice offline" : !available ? "Voice off, verify game files" :
             capture.Error ?? (Talking ? "Talking nearby" : "Hold V to talk");
 
         public void Toggle(ulong id)
         {
-            ulong key = MuteKey(id);
-            if (mutedPeers.Add(key))
-                Silence(id);
-            else
-                mutedPeers.Remove(key);
+            if (TryMember(id, out var member) && mutedPeers.Toggle(member)) Silence(id);
         }
 
         public void Begin()
         {
             manager = session.Manager;
+            mutedPeers.Join(session.Steam.Id);
             available = Opus.Available();
             manager.CustomMessagingManager.RegisterNamedMessageHandler(Channel, Receive);
         }
@@ -194,7 +191,7 @@ namespace HumanosVsPalomas
                 reader.ReadValueSafe(out short y);
                 reader.ReadValueSafe(out short z);
                 ear = new Vector3(x, y, z) * Unit;
-                if (owner == manager.LocalClientId)
+                if (owner == manager.LocalClientId || !TryMember(owner, out _))
                     return;
             }
             reader.ReadValueSafe(out ushort seq);
@@ -238,7 +235,7 @@ namespace HumanosVsPalomas
 
         float LocalGain(ulong id, Vector3 ear)
         {
-            if (Muted || IsMuted(id) || !session.InRound ||
+            if (Muted || !session.InRound || !TryMember(id, out var member) || mutedPeers.Contains(member) ||
                 !session.Avatars.TryGetValue(manager.LocalClientId, out var listener) || listener.Away)
                 return 0;
             return Gain(ear, listener.Ear);
@@ -285,7 +282,7 @@ namespace HumanosVsPalomas
             if (manager)
                 manager.CustomMessagingManager?.UnregisterNamedMessageHandler(Channel);
             Disable();
-            mutedPeers.Clear();
+            mutedPeers.Disconnect();
             budgets.Clear();
             manager = null;
         }
