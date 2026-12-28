@@ -151,6 +151,7 @@ namespace HumanosVsPalomas
                 UnityEngine.Object.Destroy(clip);
                 clip = null;
             }
+            if (input != null) Array.Clear(input, 0, input.Length);
             input = null;
             Array.Clear(mono, 0, mono.Length);
         }

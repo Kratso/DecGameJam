@@ -160,6 +160,9 @@ namespace HumanosVsPalomas
         public bool CanTransmit(ulong id) => Stage == Phase.Playing &&
             seats.TryGetValue(id, out var seat) && !seat.Menu && !seat.Own.Eliminated;
 
+        internal bool CanListen(ulong id) => Stage == Phase.Playing &&
+            seats.TryGetValue(id, out var seat) && !seat.Own.Eliminated;
+
         public bool CanMove(ulong id) => CanTransmit(id) && !seats[id].Diving &&
             (seats[id].Own.LastContact != Contact.Neighbour || Now >= seats[id].Own.AttackAt);
 
