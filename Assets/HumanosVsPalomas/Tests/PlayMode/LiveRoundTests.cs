@@ -130,7 +130,13 @@ namespace HumanosVsPalomas.PlayTests
                 Assert.AreEqual(PigeonMotor.Mode.Fly, motor.Current);
                 Assert.That(motor.RecoveryLeft, Is.InRange(2f, 3.1f));
                 Assert.AreEqual(Rejection.InvalidAim, live.Dive(1, walker.Position), "still recovering");
+                // Climb away, as a player would. A miss only locks the next attack, not the wings.
+                // A bird left alone this low circles into the stalls and lands, where it cannot aim.
+                float low = motor.transform.position.y;
+                live.Steer(1, Vector3.zero, 1, false, false, default);
                 yield return Until(() => live.Match.Now >= live.Match.ForOwner(1).AttackAt && motor.RecoveryLeft <= 0, 5);
+                Assert.AreEqual(PigeonMotor.Mode.Fly, motor.Current);
+                Assert.Greater(motor.transform.position.y, low + 2);
                 Assert.IsTrue(walker.Actor && walker.Actor.activeSelf);
                 // The neighbour may have walked off with a paper. Use the same clear line to the counter.
                 var aim = kiosk.Slot(0) + Vector3.up * 1.2f;
