@@ -43,7 +43,10 @@ namespace HumanosVsPalomas
         // Send only to this seat's owner. No target identities or other players' task state.
         internal struct Recap
         {
-            public bool Bird, Eliminated, Paper;
+            public bool Bird, Eliminated;
+            public Errands Assigned, Done;
+            public bool Paper => (Done & Errands.Paper) != 0;
+            public bool Complete => Assigned != Errands.None && Assigned == Done;
             public int Hits, Mistakes, Misses;
             public ushort LastImpact;
             public Contact LastContact;
@@ -53,6 +56,7 @@ namespace HumanosVsPalomas
         sealed class Seat
         {
             public Recap Own;
+            public ErrandCard Card;
             public int? Perch;
             public bool Loaded, Menu, Diving;
             public ushort Sequence, InFlight;
@@ -62,6 +66,7 @@ namespace HumanosVsPalomas
         readonly HashSet<ulong> fallenNeighbours = new();
         readonly ulong[] birds;
         int waiting;
+        bool dealt;
         long? contactsThrough;
 
         public ushort Id { get; }
@@ -94,7 +99,7 @@ namespace HumanosVsPalomas
             for (int i = 0; i < waiting; ++i)
                 seats.Add(shuffled[i], new Seat
                 {
-                    Own = new Recap { Bird = i < pigeons },
+                    Own = new Recap { Bird = i < pigeons, Assigned = i < pigeons ? Errands.None : Errands.Paper },
                     Perch = i < pigeons ? i : null
                 });
             birds = new ulong[pigeons];
@@ -103,6 +108,21 @@ namespace HumanosVsPalomas
         }
 
         public Recap ForOwner(ulong client) => seats[client].Own;
+
+        // Opt in once, before anyone acknowledges the draw. D keeps its single paper objective.
+        internal bool DealErrands(Random privateRandom)
+        {
+            if (privateRandom == null || Stage != Phase.Loading || waiting != seats.Count || dealt)
+                return false;
+            foreach (var seat in seats.Values)
+                if (!seat.Own.Bird)
+                {
+                    seat.Card = new ErrandCard();
+                    seat.Own.Assigned = ErrandCard.Deal(privateRandom);
+                }
+            dealt = true;
+            return true;
+        }
 
         public bool Loaded(ushort round, ulong client, long tick)
         {
@@ -215,7 +235,7 @@ namespace HumanosVsPalomas
             {
                 Now = Deadline;
                 foreach (var seat in seats.Values)
-                    if (seat.Own.Paper && !seat.Own.Eliminated)
+                    if (!seat.Own.Eliminated && seat.Own.Complete)
                     {
                         Finish(Result.LivingFinisher);
                         return;
@@ -243,12 +263,27 @@ namespace HumanosVsPalomas
 
         // The street may finish a purchase later in the same host tick. Never accept it
         // inside an impact callback while another bird could still hit this buyer.
+        bool CanCredit(ushort round, long tick, ulong client, out Seat seat) =>
+            seats.TryGetValue(client, out seat) && round == Id && Stage == Phase.Playing &&
+            tick == Now && tick == contactsThrough && !seat.Own.Bird && !seat.Own.Eliminated;
+
+        internal ErrandCard.Visit ObserveErrand(ushort round, long tick, ulong client,
+            uint action, Errands destination, ErrandCard.Signal signal)
+        {
+            if (!CanCredit(round, tick, client, out var seat) || seat.Card == null ||
+                seat.Menu && signal == ErrandCard.Signal.Begin)
+                return ErrandCard.Visit.Ignored;
+            var visit = seat.Card.Observe(tick, action, destination, signal);
+            if (visit == ErrandCard.Visit.Finished)
+                seat.Own.Done |= seat.Own.Assigned & destination;
+            return visit;
+        }
+
         internal bool TryCreditPaper(ushort round, long tick, ulong buyer)
         {
-            if (round != Id || Stage != Phase.Playing || tick != Now || tick != contactsThrough ||
-                !seats.TryGetValue(buyer, out var seat) || seat.Own.Bird || seat.Own.Eliminated || seat.Own.Paper)
+            if (!CanCredit(round, tick, buyer, out var seat) || seat.Card != null || seat.Own.Paper)
                 return false;
-            seat.Own.Paper = true;
+            seat.Own.Done = Errands.Paper;
             return true;
         }
 
@@ -266,6 +301,7 @@ namespace HumanosVsPalomas
                     else
                     {
                         human.Own.Eliminated = true;
+                        human.Card = null;
                         --Survivors;
                         ++bird.Own.Hits;
                     }
@@ -325,6 +361,7 @@ namespace HumanosVsPalomas
             foreach (var seat in seats.Values)
             {
                 seat.Perch = null;
+                seat.Card = null;
                 seat.Menu = seat.Diving = false;
                 seat.Sequence = seat.InFlight = 0;
             }
