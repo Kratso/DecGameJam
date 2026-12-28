@@ -437,6 +437,12 @@ namespace HumanosVsPalomas
             age += dt;
             elapsed += dt;
             var start = Position;
+            if (runUntil != 0)
+            {
+                React(dt);
+                Animate(start, dt);
+                return;
+            }
             switch (State)
             {
                 case Activity.Walking:

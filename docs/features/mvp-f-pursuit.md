@@ -67,8 +67,35 @@ second bird can still act after a penalty. Compare both views with #55.
 
 ## Phase 3 — Recover after a mistaken hit
 
-After the #49 crowd handoff, claim the shared files for this phase. Release
-the fallen neighbour's ticket, trigger the proposed 6 m scatter for 2–4 s
-and reintroduce the replacement through normal traffic. Exercise simultaneous
-hits, a moving crosser, obstacles, blocked exits, a recovered queue and
-unlimited mistakes. Review both perspectives in a live draw before closing #51.
+Kratso with Codex owns `feature/51-3-crowd-reactions`. The [traffic handoff](https://github.com/Kratso/DecGameJam/issues/49#issuecomment-8153638563)
+leaves population and entrances to #49. Prepare this part ahead of live
+input. Only tests and a detached player subscribe the host crowd to
+`MatchRound`. Use the current visit ID and generation, and supply the
+removal callback separately so the two branches can be reviewed from main.
+No shared Unity assets, protocol, input, camera or presentation changes.
+
+- Respond once to a resolved neighbour death. Free the ticket and retire
+  the body through the host's street. Ignore a miss, human hit, stale visit
+  or guided walker. A terminal hit removes its victim without starting a run.
+- Try a 6 m radius and 60–120 host steps. Release nearby neighbours' tickets
+  immediately, stop gestures and put away props. Leave player decisions alone.
+  Keep the reaction private to the host. Observers see normal changes of pose
+  and movement through the existing anonymous street records.
+- Clear the reserved lane before using the market routes. If both sides
+  are blocked, wait for a safe way out. Avoid people and scenery. Return
+  to ordinary itineraries without restoring old tickets or replaying service.
+- Check two simultaneous dives, independent bird recovery, a delayed
+  replacement, clean redraw and a usable queue. Keep the two-screen review
+  of real controls and final animation for integration after #47 and #48.
+
+### Check the reaction
+
+1. Repeat the repository, offline, queued Edit Mode, Play Mode and Windows
+   checks above. Inspect the reaction tests for movement, queue recovery,
+   elimination, timing and cancellation.
+2. Run `python tools/steam_playtest/verify.py build Builds/ReactionReview`
+   and wait for the queue. Run
+   `python tools/steam_playtest/verify.py run "<queued exe>" --reactions --seed 51`.
+   Compare the two players' street events and positions through removal,
+   flight, refill and redraw. Repeat with the traffic branch applied to use
+   the #49 removal callback in the same detached street fixture.
