@@ -8,9 +8,10 @@
 Open [Mercado.blend](Mercado.blend) with Blender 5.1.1. It contains the
 assembled high-detail meshes, their materials and a scale display.
 [Plaza.blend](Plaza.blend) places those meshes as linked instances in
-the same positions as the Unity scene. Keep these files together and
-keep the repository folder layout. Both read relative texture paths under
-`Assets/HumanosVsPalomas/Market/Textures`. Neither file executes scripts.
+the same positions as the Unity scene. [Puesto.blend](Puesto.blend) previews
+one bay with independent stock and cloth colours on both sides. Keep all
+three files together in the repository folder layout. The images use relative
+paths under `Assets/HumanosVsPalomas/Market/Textures`. No scripts need to run.
 
 - Edit the mesh in the library, then reload the linked library in Plaza.
   A change in Edit Mode propagates to users of that mesh. Make a single
@@ -30,6 +31,25 @@ keep the repository folder layout. Both read relative texture paths under
   close exposed ends, J joins corners and E06I/E06D face the streets.
   Do not put end walls between adjacent modules. E01, M02 and J02
   retain the approved pilot meshes and their own baked surfaces.
+
+## Preview a stall
+
+Open [Puesto.blend](Puesto.blend) in Blender 5.1.1. The selected P00
+object has a Geometry Nodes modifier. Its four menus are in the wrench
+tab. **Frente** and **Toldo sur** control the side facing the camera.
+**Reverso** and **Toldo norte** control the opposite side. Leave camera
+view with Numpad 0 and orbit to see the back. The default pairs a
+flower display on rose with a bakery on saffron.
+
+- P00 leaves the counter empty. P01–P06 select a trade. P04 removes
+  the counter for the clothes rail. **Manivela** previews the single
+  crank at the end of a group.
+- Duplicate P00 with Shift+D to compare arrangements. Both objects use
+  the same mesh library and texture atlas. The seven colours change the
+  stripe tint. The two faces give 49 × 49 combinations.
+- Use the Unity stall editor to apply the choice in the scene. The
+  [layout rules](../../docs/features/mvp-g-market.md#change-the-stall-once)
+  protect the kiosk and rail locations. The preview stays outside Assets.
 
 ## Runtime import
 
