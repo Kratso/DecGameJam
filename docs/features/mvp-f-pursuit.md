@@ -68,6 +68,7 @@ No shared Unity assets reserved and no input, protocol or camera changes.
   tie. Requests are taken in host order. The loser is offered the next free
   perch. Hold the slot from the start of the approach. A repeated request, a
   dive during the approach or a blocked path must not lose or strand a slot.
+  A departing bird keeps its perch blocked until its body has cleared it.
 - Drive movement, perching and aim through the host clock. A bird on its
   penalty roof cannot move, take off, perch elsewhere or aim until tick 300,
   through a menu too. After a human or a miss only the aim waits. The other

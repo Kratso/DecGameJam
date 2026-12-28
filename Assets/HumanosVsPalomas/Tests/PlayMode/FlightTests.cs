@@ -166,6 +166,9 @@ namespace HumanosVsPalomas.PlayTests
                 Assert.AreSame(slots[4], birds[2].Perch);
                 Assert.IsTrue(roofs.TakeOff(id, 1));
                 Hover(birds[3], slots[0].position + Vector3.up);
+                Assert.IsNull(match.PerchOf(1));
+                Assert.AreNotEqual(0, roofs.Offer(id, 3), "the departing bird is still in the way");
+                Hover(birds[1], slots[0].position + Vector3.up * 4);
                 Assert.AreEqual(0, roofs.Offer(id, 3), "takeoff frees the spot");
                 match.Abort(Stop.Departure);
                 Assert.IsNull(roofs.Offer(id, 3));
