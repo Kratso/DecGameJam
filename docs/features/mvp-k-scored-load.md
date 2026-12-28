@@ -35,3 +35,70 @@ Extend the fixtures for the complete crossing, events, failures and soak.
 Reproduce T1–T6 and N1–N6 against the issue matrix and review the regular
 Windows build on separate PCs with Steam friends and consenting speakers.
 Attach paired evidence, hardware profiles and unresolved blockers before signoff.
+
+## Reproduce phase 1
+
+Use the repository Python environment and Windows with Unity 6000.6.7f1.
+Start in a committed checkout and choose an unused diagnostic directory.
+
+    python tools/check_repository.py
+    python -m unittest discover -s tools/tests
+    python tools/steam_playtest/verify.py build Builds/LoadReview
+    python tools/unity_queue.py wait <request> --json
+
+Use the returned executable in this checkout so the runner can verify its
+queue receipt. Run one case at a time. For each row substitute the player
+and bird counts below and run once without and once with impairment.
+
+    python tools/steam_playtest/verify.py run "<exe>" --players 2 --load 1 --seed 58
+    python tools/steam_playtest/verify.py run "<exe>" --players 2 --load 1 --seed 58 --impaired
+
+| Processes | --load birds | Humans | Opening neighbours |
+| ---: | ---: | ---: | ---: |
+| 2 | 1 | 1 | 34 |
+| 3 | 1 | 2 | 38 |
+| 5 | 2 | 3 | 42 |
+| 8 | 2 | 6 | 54 |
+| 12 | 1 | 11 | 74 |
+| 12 | 11 | 1 | 34 |
+
+The runner launches one headless host and one process per guest on loopback,
+with two job workers each. Each guest has its own UDP relay in both modes.
+The impaired relay samples uniform 35–85 ms one-way delay independently
+per datagram, drops 5% probabilistically and counts out-of-order delivery.
+Seed 58 repeats the random sequence. OS scheduling changes packet arrival
+order and connection order. Role shuffles use lobby order with seeds 59
+(61 at three seats) and 58. Crowd seed 58 fixes the opening population at
+the top of the human band's range. Public body IDs and cosmetics can vary.
+
+### Expected evidence
+
+Each process must join, ready, play through countdown, see two results,
+clear the lobby between draws and return to solo. Players stay at their
+starts as the crowd walks. The host injects a paper credit at the scoring
+boundary for one guest on draw one and checks that a duplicate fails.
+Draw two awards nothing. Both skip to the last second of the 180-second
+clock. Expect LivingFinisher then Draw, zero mistakes and matching private
+recaps for each owner. Guests check human object visibility and remote bird
+fields at countdown, during sampling and at results. Keep raw temporary logs
+local. The runner waits for its own players to exit and stops stragglers
+on failure. Inspect the printed report directory for load.json and peer logs.
+
+- Each draw samples six seconds of walking ticks. The host brackets the
+  street publication callback on the NGO tick event, including simulation,
+  scoring and queuing motion. Read Hz, p95 and maximum milliseconds and
+  percent within 16 ms. This excludes the rest of the frame and transport.
+- Clock spread in ms compares predicted deadlines on the same PC's monotonic
+  clock before the pause. max_cm is the largest horizontal difference across
+  matched pedestrian IDs, generations, looks and holds after a 1.2 s host
+  pause. It measures settled positions. It cannot certify moving convergence
+  within one second.
+- UDP mean and peak are KiB/s of offered payload before loss over the entire
+  relay lifetime including startup and teardown. Peaks use aligned one-second
+  bins. Host sums combine guests in each bin before taking maxima. Guest
+  routes follow launch order. Voice stays silent.
+- A pass checks the lifecycle, peer agreement and impairment evidence.
+  Compare measurements separately with the proposed 30 Hz, 95% within 16 ms,
+  25 cm, 250 ms and guest 32 up / 160 down targets. Reserve event ordering
+  across outfits and kills, full interactions, continuous drift, sustained
+  missed ticks, speech, Steam, hardware and soak conclusions for integrated K.
