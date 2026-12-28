@@ -73,7 +73,8 @@ No shared Unity assets reserved and no input, protocol or camera changes.
   through a menu too. After a human or a miss only the aim waits. The other
   birds keep every control.
 - A forced return drops the held direction, aim and stretched dive animation.
-- Check the 13 m ceiling and 9 m/s flight at 30, 60 and 144 frames per second.
+- Check the 13 m ceiling, within 1 cm, and 9 m/s flight at 30, 60 and 144
+  frames per second. Long level flight must not creep above it.
 
 To check it, run `python tools/unity_queue.py test --mode playmode --filter Flight --agent reviewer`,
 then both full suites and a Windows build as in phase 1.

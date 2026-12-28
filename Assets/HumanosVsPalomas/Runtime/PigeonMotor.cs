@@ -254,8 +254,9 @@ namespace HumanosVsPalomas
 
             velocity = Vector3.MoveTowards(velocity, target, acceleration * dt);
             float room = ceiling - transform.position.y;
-            if (velocity.y > 0)
-                velocity.y = Mathf.Min(velocity.y, Mathf.Max(0, room * 3));
+            // CharacterController can gain a fraction of a millimetre per level move.
+            // Above the ceiling this turns into a gentle descent instead of adding up.
+            velocity.y = Mathf.Min(velocity.y, Mathf.Max(-descendSpeed, room * 3));
             var flags = body.Move(velocity * dt);
 
             roll = Mathf.Lerp(roll, Mathf.Clamp(-turned / dt * 0.2f, -30, 30), 1 - Mathf.Exp(-8 * dt));

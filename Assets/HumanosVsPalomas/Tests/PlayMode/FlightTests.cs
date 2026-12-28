@@ -38,7 +38,13 @@ namespace HumanosVsPalomas.PlayTests
 
         static void Hover(PigeonMotor motor, Vector3 point)
         {
+            // An enabled CharacterController leaves its collider behind until the next physics step,
+            // where it can hide a perch from another bird. Recreate it at the new point.
+            var shape = motor.GetComponent<CharacterController>();
+            bool flying = shape.enabled;
+            shape.enabled = false;
             motor.transform.position = point;
+            shape.enabled = flying;
             Physics.SyncTransforms();
         }
 
@@ -79,7 +85,15 @@ namespace HumanosVsPalomas.PlayTests
                     fastest = Mathf.Max(fastest, step.magnitude * rate);
                 }
                 Assert.AreEqual(9, fastest, .05f);
-                Assert.LessOrEqual(highest, 13.001f);
+                // Level circles must not creep upwards either.
+                motor.Move(Vector3.zero, 0, false);
+                for (int i = 0; i < rate * 4; ++i)
+                {
+                    yield return null;
+                    highest = Mathf.Max(highest, motor.transform.position.y);
+                }
+                Assert.LessOrEqual(highest, 13.01f, $"now at {motor.transform.position}");
+                Assert.LessOrEqual(motor.transform.position.y, 13.01f);
                 Assert.AreEqual(PigeonMotor.Mode.Fly, motor.Current);
             }
             finally
@@ -107,7 +121,9 @@ namespace HumanosVsPalomas.PlayTests
                 Hover(birds[1], between);
                 Hover(birds[2], between + slots[0].forward * .6f);
                 Assert.AreEqual(0, roofs.Offer(id, 1));
-                Assert.AreEqual(0, roofs.Offer(id, 2));
+                Assert.AreEqual(0, roofs.Offer(id, 2), $"in reach {birds[2].CanReach(slots[0])}, " +
+                    $"distances {Vector3.Distance(slots[0].position, birds[2].transform.position)} and " +
+                    $"{Vector3.Distance(slots[4].position, birds[2].transform.position)}");
                 Assert.IsNull(roofs.Offer((ushort)(id + 1), 1), "another draw");
                 Assert.IsNull(roofs.Offer(id, 0), "the human");
                 Assert.IsTrue(roofs.Approach(id, 1));
