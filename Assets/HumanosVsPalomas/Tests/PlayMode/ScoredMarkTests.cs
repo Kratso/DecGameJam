@@ -130,7 +130,10 @@ namespace HumanosVsPalomas.PlayTests
                 Assert.IsEmpty(view);
 
                 session.Live = null;
-                session.Street.OpenRound(Crowd, new List<PlazaAvatar> { customer });
+                session.Street.Close();
+                customer.NetworkObject.Despawn();
+                yield return null;
+                StartKioskRound(1);
                 var redraw = new Dictionary<ulong, PigeonMotor>();
                 var fresh = StartPursuit(redraw);
                 try
