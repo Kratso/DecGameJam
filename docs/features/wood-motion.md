@@ -1,6 +1,6 @@
 # Wooden motion studies
 
-[Issue #44](https://github.com/Kratso/DecGameJam/issues/44) · [G2 claim](https://github.com/Kratso/DecGameJam/issues/44#issuecomment-8183940835) · [Contact rules](multiplayer-mvp.md#animation-and-contact-timing)
+[Issue #44](https://github.com/Kratso/DecGameJam/issues/44) · [G2 claim](https://github.com/Kratso/DecGameJam/issues/44#issuecomment-8183940835) · [Animator follow-up](https://github.com/Kratso/DecGameJam/issues/44#issuecomment-8188606913) · [Contact rules](multiplayer-mvp.md#animation-and-contact-timing)
 
 ## Goal
 
@@ -20,11 +20,14 @@ The base project supplies Human01RoundHands and the eight Paloma01 pivots. The [
 
 ## Review in Unity
 
-Use disposable scene instances. For a painted look, bring in G1 separately. No production prefab needs a reference to either review asset.
+Open **Humanos vs Palomas → Motion studies → Preview in Animator**. Choose Alba, Bruno or Paloma. Check both human speeds, pause and drag the frame slider to 5 and 22. The window shows the active review controller, pose number, clip weight and the lowest point on the visible human shoes in millimetres. The horizontal line is the support plane. Use the half-speed toggle to check weight transfer. The preview runs in its own temporary Editor scene and closes without saving. It uses the painted character if installed and labels the original fallback. Tick **Modelo original** to force the original look with the same motion. The longer original boots use WalkPace even at 0.93 m/s. A warning identifies a stale first-pass Walk even when its GUID is unchanged.
 
-| Instance | Animator override | What to check |
+For a separate test in context, use disposable scene instances. For a painted look, bring in G1 separately. No production prefab needs a reference to a review asset.
+
+| Instance | Review controller | What to check |
 | --- | --- | --- |
 | AlbaAnimated and BrunoAnimated | `WalkReview` | Keep Apply Root Motion off. Set `Speed` to 1 in Ground. Translate at 0.93 m/s. Repeat three cycles. Watch the supporting foot and check the seam from behind. |
+| A temporary walking human | `WalkPace` | Compare the walk at 0.93, 1.13, 1.40 and 1.59 m/s with a start and a stop. At 1.40 m/s, `Speed` is 1.24479. This preview contains Ground only. |
 | Paloma01Animated | `TakeOffReview` | Enter from Ground, then separately from Perch. Set `Perched` false and `Airborne` true. Look for two beats, different foot folds, then the existing Fly state. |
 
 `Walk.anim` contains humanoid curves. No object root advances. The 64-frame cycle at 60 Hz covers two 0.496 m steps at the [walk blend point](../../Assets/HumanosVsPalomas/Runtime/Crowds/PedestrianVisual.cs). In Blender frame 64 closes the loop with frame 0, and playback ends on 63. Bruno can start 19 frames ahead in the same cycle to compare weights across outfits.
@@ -38,7 +41,18 @@ Use disposable scene instances. For a painted look, bring in G1 separately. No p
 | TakeOff | 15, 20, 25, 29 | Drive down, hang and fold the feet four frames apart. Keep the head readable against the wings. |
 | TakeOff | 35, 45–48 | Give the second stroke a distinct accent, then pitch into flight. |
 
-Two integration decisions remain. [HumanMotor](../../Assets/HumanosVsPalomas/Runtime/HumanMotor.cs) defaults to 1.4 m/s, where the controller mixes the walk with the current run. [PigeonMotor](../../Assets/HumanosVsPalomas/Runtime/PigeonMotor.cs) begins ascent immediately. The first eight frames of planted feet are relative to the root and the controller blends into the gather while rising. Compare the studio and in-engine beats before deciding on a visual adjustment. Keep input response and network timing intact. Coordinate changes to the live blend with #42, #52 and #53.
+### What to compare in the Animator
+
+The first G2 review used the new clip. With Apply Root Motion off, the Animator discarded the body’s vertical travel, sway and heading. Direct clip sampling bypassed that extraction. In the flat plaza at 0.93 m/s the painted Alba sole was 21.72 mm above the plane at frame 5 and 36.39 mm below it at frame 22. Baking the three root channels into the pose restores the Blender motion and keeps the motor anchor still. The lowest sole stayed within 0.05 mm of the plane over 64 whole frames on this rig. Use the Animator to measure contacts after each bake.
+
+[HumanMotor](../../Assets/HumanosVsPalomas/Runtime/HumanMotor.cs) defaults to 1.4 m/s. At this speed the shipping blend gives the current Run about 24.5% weight even with WalkReview. That override is for testing the original state graph. For an isolated walk at player and crowd speeds use the separate WalkPace preview.
+
+- Use the existing mapping from [PedestrianVisual.Stride](../../Assets/HumanosVsPalomas/Runtime/Crowds/PedestrianVisual.cs). Below 0.93 m/s, Speed is velocity divided by 0.93. Above it, add 1 to the fraction between 0.93 and 2.85 m/s. Smooth the value over 0.08 seconds.
+- The Ground tree plays the same Walk at different rates through 1.60 m/s. For a new walk sample at speed `v`, set its threshold using the mapping above and its time scale to `v / 0.93`. Faster motion blends toward the existing Run. Other states, jumps and network play remain outside this preview.
+- During idle blends the rigid shoes can intersect the plane even when both input poses are supported. The layer’s IK pass lets WalkContact measure both shoe rims in foot space and raise the visual body by the penetration depth. It never writes to the driver or the object root. The painted figures use the LOD group and the original figures use the older boot profile. Check these profiles if the rig, LOD setup or shoes change. This assumes a level surface at the visual anchor.
+- For the bird, inspect `Base Layer.Flight.TakeOff` in isolation from frame 0 to 48. Then compare a real launch from both surfaces.
+
+[PigeonMotor](../../Assets/HumanosVsPalomas/Runtime/PigeonMotor.cs) begins ascent immediately. The first eight frames of planted feet are relative to the root and the controller blends into the gather while rising. Compare the studio and in-engine beats before deciding on a visual adjustment. Keep input response and network timing intact. Coordinate changes to the live blend with #42, #52 and #53.
 
 ## Edit and rebuild
 
@@ -60,6 +74,7 @@ Two integration decisions remain. [HumanMotor](../../Assets/HumanosVsPalomas/Run
 ## Acceptance for this pass
 
 - Only Walk and TakeOff are overridden, one per controller. Check clip bindings, finite curves, frame rate, duration, root stability and matching loop values and tangents.
-- At the walk anchor, the flat part of the support foot should travel less than 2 mm in world space after accounting for translation. Check soles against the ground within 5 mm. Check animated mesh bounds on the base cast and on every painted LOD when present.
+- At the walk anchor, the flat part of the support foot should travel less than 2 mm in world space after accounting for translation. Check soles against the ground within 5 mm during Animator playback, including acceleration and braking in WalkPace. At steady walking speeds check timing and require at least 99.9% Walk weight. Check animated mesh bounds on the base cast and on every painted LOD when present.
+- Compare two instances at each key time, one playing the isolated state and one sampling the authored clip. Keep the checked landmarks within 1 mm and 0.15 degrees. Cover the hips, head, hands and feet plus the pigeon body, head, wings, tail and feet.
 - Test both rigid wings for clearance. Check planted feet through frame 8, lift and transition to Fly from ground or perch at 30 and 60 Hz.
 - Review at speed, in slow motion and from a rear view. Watch the shoulder counter-rotation, the swing of the rigid hands and the delay in the feet. These are provisional art criteria for the next review. Capture feedback with the view and frame number before extrapolating to other clips.

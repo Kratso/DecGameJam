@@ -64,6 +64,12 @@ namespace HumanosVsPalomas.MotionStudies
                 var settings = AnimationUtility.GetAnimationClipSettings(clip);
                 settings.loopTime = !bird;
                 settings.loopBlend = false;
+                // Human body curves include the sway, rise and counter-rotation of the step.
+                // With root motion off, the Animator discards these channels unless baked
+                // into the pose. Sampling the clip directly bypasses that extraction.
+                settings.loopBlendOrientation = !bird;
+                settings.loopBlendPositionY = !bird;
+                settings.loopBlendPositionXZ = !bird;
                 settings.keepOriginalOrientation = true;
                 settings.keepOriginalPositionY = true;
                 settings.keepOriginalPositionXZ = true;

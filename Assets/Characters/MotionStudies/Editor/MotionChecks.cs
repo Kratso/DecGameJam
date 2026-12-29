@@ -42,6 +42,12 @@ namespace HumanosVsPalomas.MotionStudies
             Assert.AreEqual(clip.name, entry.Key.name);
             Assert.AreNotSame(entry.Key, clip);
 
+            if (!bird)
+            {
+                var settings = AnimationUtility.GetAnimationClipSettings(clip);
+                Assert.IsTrue(settings.loopBlendOrientation && settings.loopBlendPositionY &&
+                    settings.loopBlendPositionXZ, "Bake the humanoid root channels into the pose.");
+            }
             var bindings = AnimationUtility.GetCurveBindings(clip);
             Assert.IsNotEmpty(bindings);
             foreach (var binding in bindings)
@@ -91,8 +97,14 @@ namespace HumanosVsPalomas.MotionStudies
                 var animator = obj.GetComponent<Animator>();
                 Assert.IsFalse(animator.applyRootMotion);
                 animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+                animator.runtimeAnimatorController = Controller(bird);
                 animator.Rebind();
-                var clip = Clip(bird);
+                if (bird) animator.SetBool("Airborne", true);
+                else
+                {
+                    animator.SetFloat("Speed", 1f);
+                    animator.Play("Base Layer.Ground", 0, 0f);
+                }
                 var skins = obj.GetComponentsInChildren<SkinnedMeshRenderer>(true);
                 Assert.IsNotEmpty(skins);
                 var positions = new List<Vector3>();
@@ -102,7 +114,9 @@ namespace HumanosVsPalomas.MotionStudies
                 for (int i = 0; i <= (bird ? 96 : 128); ++i)
                 {
                     float f = i * .5f;
-                    clip.SampleAnimation(obj, f / 60);
+                    // Sampling the clip alone would miss root extraction by the Animator.
+                    if (bird) animator.Play("Base Layer.Flight.TakeOff", 0, f / 48f);
+                    animator.Update(bird || i == 0 ? 0f : 1f / 120);
                     Assert.Less(obj.transform.localPosition.sqrMagnitude, 1e-8f);
                     Assert.Less(Quaternion.Angle(obj.transform.localRotation, Quaternion.identity), .01f);
                     if (!bird)
@@ -173,6 +187,127 @@ namespace HumanosVsPalomas.MotionStudies
             }
             finally
             {
+                EditorSceneManager.ClosePreviewScene(scene);
+            }
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void AnimatorKeepsTheAuthoredPose(bool bird)
+        {
+            var scene = EditorSceneManager.NewPreviewScene();
+            try
+            {
+                var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(bird ? Bird : Alba);
+                var actual = (GameObject)PrefabUtility.InstantiatePrefab(prefab, scene);
+                var sample = (GameObject)PrefabUtility.InstantiatePrefab(prefab, scene);
+                var animator = actual.GetComponent<Animator>();
+                var reference = sample.GetComponent<Animator>();
+                animator.runtimeAnimatorController = Controller(bird);
+                animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+                animator.Rebind();
+                reference.Rebind();
+                var clip = Clip(bird);
+                Transform[] Bones(Animator rig) => bird
+                    ? new[] { "Body", "Body/Head", "Body/Tail", "Body/WingLeft", "Body/WingRight",
+                            "Body/LegLeft", "Body/LegRight" }
+                        .Select(p => rig.transform.Find(p)).ToArray()
+                    : new[] { HumanBodyBones.Hips, HumanBodyBones.Head, HumanBodyBones.LeftFoot,
+                            HumanBodyBones.RightFoot, HumanBodyBones.LeftHand, HumanBodyBones.RightHand }
+                        .Select(rig.GetBoneTransform).ToArray();
+                var driven = Bones(animator);
+                var authored = Bones(reference);
+                if (bird) animator.SetBool("Airborne", true);
+                else animator.SetFloat("Speed", 1f);
+                for (int i = 0; i <= (bird ? 48 : 64); ++i)
+                {
+                    // Evaluate the isolated state, outside the entrance and exit blends.
+                    animator.Play(bird ? "Base Layer.Flight.TakeOff" : "Base Layer.Ground",
+                        0, i / (bird ? 48f : 64f));
+                    animator.Update(0f);
+                    Assert.IsTrue(animator.GetCurrentAnimatorClipInfo(0).Any(c => c.clip == clip && c.weight > .99f));
+                    clip.SampleAnimation(sample, i / 60f);
+                    for (int j = 0; j < driven.Length; ++j)
+                    {
+                        string at = $"{driven[j].name} at {i}";
+                        Assert.Less(Vector3.Distance(driven[j].position, authored[j].position), .001f, at);
+                        Assert.Less(Quaternion.Angle(driven[j].rotation, authored[j].rotation), .15f, at);
+                    }
+                }
+            }
+            finally
+            {
+                EditorSceneManager.ClosePreviewScene(scene);
+            }
+        }
+
+        static IEnumerable<string> PaceFigures()
+        {
+            yield return Alba;
+            yield return Lead;
+            if (AssetDatabase.IsValidFolder(Painted))
+            {
+                yield return Painted + "/Alba.prefab";
+                yield return Painted + "/Bruno.prefab";
+            }
+        }
+
+        [TestCaseSource(nameof(PaceFigures))]
+        public void GroundPreviewKeepsContactAcrossWalkSpeeds(string path)
+        {
+            var scene = EditorSceneManager.NewPreviewScene();
+            var mesh = new Mesh();
+            try
+            {
+                var obj = (GameObject)PrefabUtility.InstantiatePrefab(
+                    AssetDatabase.LoadAssetAtPath<GameObject>(path), scene);
+                var animator = obj.GetComponent<Animator>();
+                animator.runtimeAnimatorController =
+                    AssetDatabase.LoadAssetAtPath<RuntimeAnimatorController>(Folder + "WalkPace.controller");
+                animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+                animator.Rebind();
+                var walk = Clip(false);
+                var anchor = new Vector3(-2, .4f, 4);
+                obj.transform.SetPositionAndRotation(anchor, Quaternion.Euler(0, 105, 0));
+                var skins = obj.GetComponentsInChildren<SkinnedMeshRenderer>(true);
+                Assert.IsNotEmpty(skins);
+                var vertices = new List<Vector3>();
+                const float dt = 1f / 60;
+                animator.Play("Base Layer.Ground", 0, 0f);
+                foreach (float speed in new[] { .1f, .3f, .61f, .93f, 1.13f, 1.4f, 1.59f, 1.6f, 0f })
+                {
+                    // Same speed mapping and smoothing as PedestrianVisual.Stride.
+                    float blend = speed < .93f ? speed / .93f : 1 + (speed - .93f) / (2.85f - .93f);
+                    for (int i = 0; i < 120; ++i)
+                    {
+                        animator.SetFloat("Speed", blend, .08f, dt);
+                        animator.Update(dt);
+                        Assert.Less(Vector3.Distance(anchor, obj.transform.position), .00001f);
+                        if (i >= 55 && speed >= .93f)
+                        {
+                            float weight = animator.GetCurrentAnimatorClipInfo(0)
+                                .Where(c => c.clip == walk).Sum(c => c.weight);
+                            Assert.Greater(weight, .999f, $"Unexpected run blend at {speed}");
+                            float seconds = 64f / 60 * .93f / speed;
+                            Assert.AreEqual(seconds, animator.GetCurrentAnimatorStateInfo(0).length, .001f);
+                        }
+                        foreach (var skin in skins)
+                        {
+                            skin.BakeMesh(mesh);
+                            mesh.GetVertices(vertices);
+                            var matrix = skin.transform.localToWorldMatrix;
+                            float low = float.MaxValue;
+                            foreach (var pt in vertices)
+                                low = Mathf.Min(low, matrix.MultiplyPoint3x4(pt).y);
+                            Assert.Less(Mathf.Abs(low - anchor.y), .005f,
+                                $"{skin.name} at {speed} m/s, frame {i}");
+                        }
+                    }
+                }
+            }
+            finally
+            {
+                Object.DestroyImmediate(mesh);
                 EditorSceneManager.ClosePreviewScene(scene);
             }
         }
