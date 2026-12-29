@@ -10,7 +10,7 @@ using Object = UnityEngine.Object;
 
 namespace HumanosVsPalomas.MarketMotion
 {
-    // Review-only conversion. The original controller and the production clips stay untouched.
+    // Writes to the same clips and controllers used by players and the crowd.
     public static class MarketBake
     {
         [Serializable] public sealed class Bone
@@ -29,8 +29,8 @@ namespace HumanosVsPalomas.MarketMotion
             var folder = EditorUtility.OpenFolderPanel("Blender pose samples", "", "");
             if (string.IsNullOrEmpty(folder)) return;
             foreach (var take in Take.All.Where(t => !t.Pilot)) Read(folder, take);
-            if (!EditorUtility.DisplayDialog("Refresh the market library?",
-                "Rebuild 48 performances and relink the two review graphs. Approved pilots stay intact.",
+            if (!EditorUtility.DisplayDialog("Rebuild the live market animations?",
+                "Replace 48 clips used in the game and relink both live controllers. Walk and TakeOff stay intact.",
                 "Bake", "Cancel")) return;
             foreach (var take in Take.All.Where(t => !t.Pilot)) Bake(folder, take);
             Relink(false);

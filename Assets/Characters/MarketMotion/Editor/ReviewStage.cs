@@ -94,21 +94,18 @@ namespace HumanosVsPalomas.MarketMotion
                 case "Seated":
                 case "Feed":
                 case "StandUp":
-                    var bench = AssetDatabase.LoadAssetAtPath<GameObject>(Art + "Woodwork/Models/Bench.fbx");
+                    var bench = AssetDatabase.LoadAssetAtPath<GameObject>(
+                        Art + "Market/Prefabs/Street/M02 Banco.prefab");
                     var seat = (GameObject)PrefabUtility.InstantiatePrefab(bench, scene);
                     pieces.Add(seat);
                     seat.transform.position = new Vector3(0, 0, -.52f);
-                    foreach (var r in seat.GetComponentsInChildren<MeshRenderer>())
-                        r.sharedMaterial = AssetDatabase.LoadAssetAtPath<Material>(Art + "Woodwork/PaintedWood.mat");
                     break;
                 case "WindowShop":
                 case "ChangeOutfit":
                     Block("Teal", new(0, 1.55f, 1.35f), new(6, 3, .54f));
                     break;
                 case "Peck":
-                    crumb = Object.Instantiate(Resources.Load<GameObject>("ErrandProps/Crumb"), actor.model.transform);
-                    crumb.transform.localPosition = new Vector3(0, .0142f, .136f);
-                    crumb.transform.localScale = Vector3.one * .64f;
+                    crumb = SoloGestures.Crumb(actor.model.transform);
                     break;
                 case "Perch":
                 case "Scan":

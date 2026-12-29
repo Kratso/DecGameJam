@@ -9,7 +9,7 @@ import bpy
 from mathutils import Matrix
 
 HERE = Path(__file__).resolve().parent
-sys.path[:0] = [str(HERE), str(HERE.parent / "wood_motion")]
+sys.path[:0] = [str(HERE), str(HERE.parent / "wood_motion"), str(HERE.parent)]
 from author import Pose, as_unity, base, curves, frame_motion
 from timing import CYCLES, LENGTH, MARKERS
 from humans import human
@@ -54,9 +54,13 @@ def sample(scene, rig, key, folder, direct):
     print(key, len(frames), len(names), flush=True)
 
 
-def open_actor(actor, masters):
+def open_actor(actor, masters, direct):
     if masters:
         bpy.ops.wm.open_mainfile(filepath=str(masters / (actor + ".blend")))
+    elif not direct:
+        # Build the same painted master in memory. Preview mode skips FBX and .blend writes.
+        from painted_cast.build import process
+        process(actor, argparse.Namespace(master=True, preview=True, views=None))
     else:
         base(actor == "Paloma")
         if actor == "Paloma":
@@ -170,7 +174,7 @@ def main():
         if args.resample:
             bpy.ops.wm.open_mainfile(filepath=str(path))
         else:
-            source = open_actor(actor, args.masters)
+            source = open_actor(actor, args.masters, args.direct)
             source.name = "Source"
         for key in keys:
             if args.direct:

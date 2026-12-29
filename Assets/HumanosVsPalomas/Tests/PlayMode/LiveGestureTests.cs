@@ -91,6 +91,9 @@ namespace HumanosVsPalomas.PlayTests
             Assert.IsTrue(motor.Gesture(KeyCode.F));
             var crumb = actor.transform.Find("Crumb(Clone)");
             Assert.IsTrue(crumb);
+            var expected = MarketHandProps.In(game.Session.Layout.gameObject.scene).Model("Crumb");
+            Assert.AreSame(expected.GetComponentInChildren<MeshFilter>().sharedMesh,
+                crumb.GetComponentInChildren<MeshFilter>().sharedMesh);
             yield return new WaitForSeconds(.49f);
             PoseIs(actor, "Peck");
             Assert.IsTrue(crumb);

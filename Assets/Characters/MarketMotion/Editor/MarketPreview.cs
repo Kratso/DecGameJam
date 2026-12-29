@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace HumanosVsPalomas.MarketMotion
 {
-    // Review G3 with Unity's Animator. The built-in scene view is never borrowed.
+    // Preview the production clips through the Animator. The built-in scene view is never borrowed.
     public sealed class MarketPreview : EditorWindow
     {
         static readonly string[] Cast =
@@ -164,7 +164,7 @@ namespace HumanosVsPalomas.MarketMotion
             {
                 EditorGUI.BeginChangeCheck();
                 index = EditorGUILayout.Popup(index, Labels, GUILayout.MinWidth(174));
-                original = GUILayout.Toggle(original, "Modelo original", GUILayout.Width(117));
+                original = GUILayout.Toggle(original, "Legacy", GUILayout.Width(117));
                 using (new EditorGUI.DisabledScope(original || Current.Avian))
                     look = EditorGUILayout.Popup(look, Cast, GUILayout.Width(105));
                 if (EditorGUI.EndChangeCheck() || preview == null) ChangeTake();
@@ -200,7 +200,7 @@ namespace HumanosVsPalomas.MarketMotion
             GUI.DrawTexture(area, preview.EndPreview());
             string modelName = stage.actor.model.name;
             bool painted = stage.actor.model.GetComponentInChildren<LODGroup>();
-            string cast = painted ? modelName : "Modelo original";
+            string cast = painted ? modelName : "Legacy";
             string caption = $"{cast}  ·  {Current.id}  ·  {stage.Weight:P0}  ·  F{frame:000}  ·  {frame / 60f:F2} s";
             if (stage.actor.fitting != null)
                 caption += stage.actor.fitting.Changed ? "  ·  Cambio confirmado" :

@@ -18,6 +18,9 @@ namespace HumanosVsPalomas.MarketMotion
         [TearDown]
         public void TearDown() => EditorSceneManager.ClosePreviewScene(stageScene);
 
+        [Test]
+        public void BothBuildsStartInTheFittedSquareWithTheLiveCast() => ProductionMarket.Verify();
+
         [TestCase("HumanosVsPalomas.Editor.CharacterAnimationChecks")]
         [TestCase("HumanosVsPalomas.Editor.MarketNeighbourChecks")]
         public void ReferenceModelsStillPass(string check)

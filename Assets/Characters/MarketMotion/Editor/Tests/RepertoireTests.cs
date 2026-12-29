@@ -10,7 +10,6 @@ using Object = UnityEngine.Object;
 
 namespace HumanosVsPalomas.MarketMotion
 {
-    // Review variants must also work in a checkout without the optional painted models.
     public sealed class RepertoireTests
     {
         Scene stage;
@@ -92,6 +91,53 @@ namespace HumanosVsPalomas.MarketMotion
                 Assert.Less(Vector3.Distance(origin, root.position), .0001f, t.id);
                 Assert.Less(Quaternion.Angle(root.rotation, turn), .05f, t.id);
             }
+        }
+
+        // Raw SampleAnimation omits seat, sole, hair and bag corrections. Sample the live
+        // state through the Animator and include the short landing and fall overshoots.
+        [TestCase("Alba")]
+        [TestCase("Bruno")]
+        [TestCase("Ines")]
+        [TestCase("Lena")]
+        [TestCase("Nico")]
+        [TestCase("Rosa")]
+        [TestCase("Paloma")]
+        public void AnimatedMeshesStayInsideTheirBoundsAndClearTheGround(string look)
+        {
+            bool bird = look == "Paloma";
+            var mesh = new Mesh();
+            var vertices = new List<Vector3>();
+            try
+            {
+                foreach (var t in Take.All.Where(t => t.Avian == bird))
+                {
+                    if (!bird && look != "Alba" && look != "Bruno" &&
+                        t.Name != "Fall" && t.Name != "Down" && t.Name != "GetUp") continue;
+                    using var actor = new Performance(t, stage, look);
+                    var lods = actor.model.GetComponent<LODGroup>().GetLODs();
+                    int steps = bird || t.Name == "Fall" ? t.frames : 8;
+                    for (int step = 0; step <= steps; step++)
+                    {
+                        actor.Seek(t.frames * step / (float)steps);
+                        foreach (var lod in lods)
+                        {
+                            var skin = (SkinnedMeshRenderer)lod.renderers.Single();
+                            skin.BakeMesh(mesh);
+                            mesh.RecalculateBounds();
+                            var bounds = mesh.bounds;
+                            if (!skin.localBounds.Contains(bounds.min) || !skin.localBounds.Contains(bounds.max))
+                                Assert.Fail($"{skin.name} {t.id} at {step}/{steps} extends from " +
+                                    $"{bounds.min:F4} to {bounds.max:F4} outside {skin.localBounds:F4}");
+                            var matrix = skin.localToWorldMatrix;
+                            mesh.GetVertices(vertices);
+                            foreach (var v in vertices)
+                                if (matrix.MultiplyPoint3x4(v).y < -.005f)
+                                    Assert.Fail($"{skin.name} {t.id} at {step}/{steps} below the floor.");
+                        }
+                    }
+                }
+            }
+            finally { Object.DestroyImmediate(mesh); }
         }
 
         [TestCase(.93f)]

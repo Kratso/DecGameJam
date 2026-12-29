@@ -11,7 +11,7 @@ namespace HumanosVsPalomas.Editor
 {
     public static class CharacterAnimationChecks
     {
-        [MenuItem("Humanos vs Palomas/Check character animations")]
+        [MenuItem("Humanos vs Palomas/Legacy/Check character animations")]
         public static void Verify()
         {
             var preview = EditorSceneManager.NewPreviewScene();

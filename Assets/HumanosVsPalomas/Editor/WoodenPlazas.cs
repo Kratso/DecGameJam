@@ -12,7 +12,7 @@ namespace HumanosVsPalomas.Editor
     /// <summary>Fit the scene-owned errands and optional map dressing in one undoable edit.</summary>
     public static class WoodenPlazas
     {
-        const string Menu = "Humanos vs Palomas/Fit wooden models";
+        const string Menu = "Humanos vs Palomas/Legacy/Fit wooden models";
         const string Root = "Assets/HumanosVsPalomas/";
         const string Props = Root + "Prefabs/Props/";
         const string Structures = Root + "Prefabs/Structures/";

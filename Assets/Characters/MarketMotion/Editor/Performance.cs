@@ -22,7 +22,8 @@ namespace HumanosVsPalomas.MarketMotion
             if (!string.IsNullOrEmpty(look))
             {
                 var painted = AssetDatabase.LoadAssetAtPath<GameObject>(Cast + look + ".prefab");
-                if (painted) return painted;
+                if (!painted) throw new InvalidOperationException("Missing painted model " + look);
+                return painted;
             }
             return AssetDatabase.LoadAssetAtPath<GameObject>(take.Avian ? Take.Bird : Take.Alba);
         }

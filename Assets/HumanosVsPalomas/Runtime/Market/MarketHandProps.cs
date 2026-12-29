@@ -20,6 +20,20 @@ namespace HumanosVsPalomas
             return null;
         }
 
+        internal static GameObject Resolve(Scene scene, string key)
+        {
+            var art = In(scene);
+            if (art) return art.Model(key);
+#if UNITY_EDITOR
+            // An isolated Animator preview has no scene layout to supply the four hand props.
+            if (UnityEditor.SceneManagement.EditorSceneManager.IsPreviewScene(scene))
+                return UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>(
+                    "Assets/HumanosVsPalomas/Market/Prefabs/Hands/" + key + ".prefab");
+#endif
+            // The comparison plazas still use the original set.
+            return Resources.Load<GameObject>("ErrandProps/" + key);
+        }
+
         internal GameObject Model(string key) => key switch
         {
             "FoldedPaper" => foldedPaper,

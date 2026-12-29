@@ -42,8 +42,8 @@ namespace HumanosVsPalomas.MarketMotion
             hip = animator.GetBoneTransform(HumanBodyBones.Hips);
             head = animator.GetBoneTransform(HumanBodyBones.Head);
             packDepth = hairDepth = 0;
-            // Only the painted prefabs have a LOD group.
-            var group = animator.GetComponentInChildren<LODGroup>(true);
+            // Held objects have LODs too. Only the group on the animator identifies a painted body.
+            var group = animator.GetComponent<LODGroup>();
             sole = group ? Painted : Original;
             if (!group || !(stateInfo.IsName("Base Layer.Reactions.Down") ||
                             stateInfo.IsName("Base Layer.Reactions.Fall") ||

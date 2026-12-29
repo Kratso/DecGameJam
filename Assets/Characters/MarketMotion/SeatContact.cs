@@ -14,7 +14,7 @@ namespace HumanosVsPalomas.MarketMotion
         {
             hips = animator.GetBoneTransform(HumanBodyBones.Hips);
             offset = 0;
-            var lods = animator.GetComponentInChildren<LODGroup>(true);
+            var lods = animator.GetComponent<LODGroup>();
             if (!lods)
             {
                 // The old costume has a deeper hip. Keep its silhouette off the bevel.

@@ -21,11 +21,14 @@ def ramp(a, b, t):
 
 
 def model(name):
-    asset = WORLD / ("Woodwork/Models" if name == "Bench" else "Runtime/Crowds/Resources/ErrandProps")
+    code = {"Bench": "M02", "FoldedPaper": "R01", "OpenPaper": "R01A",
+            "StampedLetter": "R02", "Crumb": "R03"}[name]
+    asset = WORLD / "Market/Models" / (code + ".fbx")
     before = set(bpy.data.objects)
-    bpy.ops.import_scene.fbx(filepath=str(asset / (name + ".fbx")), use_anim=False)
+    bpy.ops.import_scene.fbx(filepath=str(asset), use_anim=False)
     imported = set(bpy.data.objects) - before
-    obj, = [o for o in imported if o.type == "MESH"]
+    # Blender suffixes repeated imports with .001 etc. Keep just the near mesh.
+    obj, = [o for o in imported if o.type == "MESH" and o.name.split(".")[0] == code + "_D0"]
     world = obj.matrix_world.copy()
     obj.parent = None
     obj.data.transform(world)
@@ -34,7 +37,7 @@ def model(name):
     obj.location = (0, 0, 0)
     obj.scale = (1, 1, 1)
     obj.rotation_mode = "QUATERNION"
-    obj.rotation_quaternion = z(180)
+    obj.rotation_quaternion = Q()
     obj.name = name
     obj["market_prop"] = name
     for other in imported - {obj}:
@@ -43,7 +46,7 @@ def model(name):
 
 
 def block(name, centre, size, colour, bevel=.016):
-    # The current greybox uses solid primitives. Keep the end of reach editable.
+    # Compare reach against the socket heights without importing whole buildings.
     bpy.ops.mesh.primitive_cube_add(size=1, location=pt(*centre))
     o = bpy.context.object
     o.name = name
@@ -88,7 +91,7 @@ def show_reach(scene, rig, side, turns):
 
 
 def place(obj, f, point, turn=None, scale=1):
-    rot = (turn or Q()) @ z(180)
+    rot = (turn or Q()).copy()
     rot.make_compatible(obj.rotation_quaternion)
     obj.location, obj.rotation_quaternion = point, rot
     obj.scale = (scale,) * 3

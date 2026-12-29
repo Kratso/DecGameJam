@@ -43,7 +43,7 @@ namespace HumanosVsPalomas.PaintedCast
                 var figure = (GameObject)PrefabUtility.InstantiatePrefab(asset, scene);
                 var animator = figure.GetComponent<Animator>();
                 Assert.IsTrue(animator && animator.enabled && !animator.applyRootMotion);
-                Assert.AreEqual(Reference(bird).runtimeAnimatorController, animator.runtimeAnimatorController);
+                Assert.AreEqual(Controller(bird), animator.runtimeAnimatorController);
                 Assert.AreEqual(Reference(bird).avatar, animator.avatar);
                 Assert.AreEqual(Vector3.one, figure.transform.localScale);
                 Assert.AreEqual(Vector3.zero, figure.transform.position);
@@ -57,7 +57,9 @@ namespace HumanosVsPalomas.PaintedCast
                 Assert.AreEqual(3, levels.Length);
                 Assert.AreEqual(3, figure.GetComponentsInChildren<SkinnedMeshRenderer>(true).Length);
                 var max = bird ? new[] { 9000, 4000, 2400 } : new[] { 22000, 9000, 5000 };
-                var poses = animator.runtimeAnimatorController.animationClips.Distinct().ToArray();
+                // Keep the original poses as fixed geometry and bind-rig fixtures.
+                // RepertoireTests exercises the live controller with its contact corrections.
+                var poses = Reference(bird).runtimeAnimatorController.animationClips.Distinct().ToArray();
                 Assert.AreEqual(bird ? 24 : 26, poses.Length);
                 float lastScreen = 1;
                 uint lastCount = uint.MaxValue;
@@ -151,7 +153,7 @@ namespace HumanosVsPalomas.PaintedCast
             var positions = new List<Vector3>();
             var start = new List<Vector3>();
             var bounds = skin.localBounds;
-            // Sample the legacy motions strictly as fit fixtures. No new curves.
+            // Sample the fixed fit poses on the actual mesh at this LOD.
             foreach (var clip in clips)
             {
                 if (level != 0 && clip.name != "Idle" && clip.name != "Walk" &&

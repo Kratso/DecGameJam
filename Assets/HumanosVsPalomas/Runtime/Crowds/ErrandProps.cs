@@ -18,7 +18,6 @@ namespace HumanosVsPalomas
         static readonly int Feed = Animator.StringToHash("Feed");
         readonly Transform root, left, right, leftArm, rightArm;
         readonly Animator animator;
-        readonly MarketHandProps art;
         Transform folded, open, letter;
         Transform[] crumbs;
         readonly PaperGrip grip;
@@ -29,7 +28,6 @@ namespace HumanosVsPalomas
         {
             this.animator = animator;
             root = animator.transform;
-            art = MarketHandProps.In(root.gameObject.scene);
             left = animator.GetBoneTransform(HumanBodyBones.LeftHand);
             right = animator.GetBoneTransform(HumanBodyBones.RightHand);
             leftArm = animator.GetBoneTransform(HumanBodyBones.LeftUpperArm);
@@ -39,9 +37,7 @@ namespace HumanosVsPalomas
 
         Transform Create(string name)
         {
-            var model = art ? art.Model(name) : null;
-            if (!model)
-                model = Resources.Load<GameObject>("ErrandProps/" + name);
+            var model = MarketHandProps.Resolve(root.gameObject.scene, name);
             return Object.Instantiate(model, root).transform;
         }
 
@@ -138,8 +134,9 @@ namespace HumanosVsPalomas
             if (crumbs == null)
             {
                 crumbs = new Transform[8];
+                var model = MarketHandProps.Resolve(root.gameObject.scene, "Crumb");
                 for (int i = 0; i < crumbs.Length; ++i)
-                    crumbs[i] = Create("Crumb");
+                    crumbs[i] = Object.Instantiate(model, root).transform;
             }
             int burst = seconds < 2.4f ? 0 : seconds < 3.92f ? 1 : 2;
             if (toss != burst)

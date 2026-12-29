@@ -20,7 +20,7 @@ namespace HumanosVsPalomas
 
         internal static GameObject Crumb(Transform actor)
         {
-            var crumb = Object.Instantiate(Resources.Load<GameObject>("ErrandProps/Crumb"), actor);
+            var crumb = Object.Instantiate(MarketHandProps.Resolve(actor.gameObject.scene, "Crumb"), actor);
             crumb.transform.localPosition = new Vector3(0, .0142f, .136f);
             crumb.transform.localScale = Vector3.one * .64f;
             return crumb;

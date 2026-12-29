@@ -19,6 +19,15 @@ namespace HumanosVsPalomas.PaintedCast
         public static string Model(string name) => $"{Root}/Models/{name}.fbx";
         public static string Prefab(string name) => $"{Root}/Prefabs/{name}.prefab";
         public static Material Wood => AssetDatabase.LoadAssetAtPath<Material>($"{Root}/Surfaces/PaintedWood.mat");
+        public static RuntimeAnimatorController Controller(bool bird)
+        {
+            string path = MarketMotion.Take.Controller(bird);
+            var controller = AssetDatabase.LoadAssetAtPath<RuntimeAnimatorController>(path);
+            if (!controller) throw new FileNotFoundException(path);
+            return controller;
+        }
+
+        // Retain the bind avatar and hinge references independently of the live controllers.
         public static Animator Reference(bool bird)
         {
             string model = bird ? "Paloma01" : "Human01";
@@ -62,7 +71,7 @@ namespace HumanosVsPalomas.PaintedCast
                     if (!animator)
                         animator = root.AddComponent<Animator>();
                     animator.avatar = source.avatar;
-                    animator.runtimeAnimatorController = source.runtimeAnimatorController;
+                    animator.runtimeAnimatorController = Controller(bird);
                     animator.applyRootMotion = false;
                     animator.cullingMode = AnimatorCullingMode.CullUpdateTransforms;
                     var lods = root.AddComponent<LODGroup>();
@@ -80,9 +89,11 @@ namespace HumanosVsPalomas.PaintedCast
                         skin.shadowCastingMode = ShadowCastingMode.On;
                         skin.receiveShadows = true;
                         skin.updateWhenOffscreen = false;
-                        // Bounds include the full reach of the old skeleton and seated poses.
+                        // Blender's local Z is vertical. Leave room for the pigeon celebration
+                        // above the old 0.625 m limit without changing LOD thresholds.
                         var center = skin.transform.InverseTransformPoint(new Vector3(0,bird ? .17f : .89f,0));
-                        skin.localBounds = new Bounds(center, Vector3.one * (bird ? .91f : 2.85f));
+                        var size = bird ? new Vector3(.91f, .91f, 1f) : Vector3.one * 2.85f;
+                        skin.localBounds = new Bounds(center, size);
                         levels[i] = new LOD(thresholds[i], new Renderer[] { skin });
                     }
                     lods.SetLODs(levels);
