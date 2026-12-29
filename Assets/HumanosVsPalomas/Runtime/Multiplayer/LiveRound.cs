@@ -120,7 +120,12 @@ namespace HumanosVsPalomas
                 }
             }
             if (hit.Kind == MatchRound.Contact.Human && session.Avatars.TryGetValue(hit.Target, out var human))
+            {
+                if (human.Body) session.Street.Struck(human.Body.transform);
                 human.EndLife();
+            }
+            else if (hit.Kind == MatchRound.Contact.Neighbour)
+                session.Street.Struck(session.Street.Find((byte)hit.Target, (byte)(hit.Target >> 8)));
         }
 
         // Hold the last moment behind the results. The street stops too, because Step returns false.

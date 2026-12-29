@@ -31,7 +31,7 @@ namespace HumanosVsPalomas
             public Animator Animator;
             public Walker Walker;
             public PlazaAvatar Player;
-            public bool Present;
+            public bool Present, Hit;
             // Feet at the previous and current host tick, for contacts with moving people.
             public Vector3 From;
         }
@@ -298,6 +298,39 @@ namespace HumanosVsPalomas
             body.ClipTime = clip.normalizedTime;
         }
 
+        // Only a resolved hit may leave a visual behind. An ordinary departure,
+        // disconnection, change of street or round reset never calls this.
+        internal void Struck(Transform body)
+        {
+            if (open && body && sources.TryGetValue(body.gameObject, out var source))
+                source.Hit = true;
+        }
+
+        void React(Source source)
+        {
+            var pose = source.Body;
+            if (source.Actor)
+            {
+                pose.Position = source.Actor.transform.position;
+                pose.Yaw = source.Actor.transform.eulerAngles.y;
+            }
+            ImpactMotion.Place(ref pose, crowd);
+            pose.Hold = PublicBody.Pose.None;
+            pose.Gesture = ImpactMotion.Cue;
+            ++pose.Gestures;
+            pose.KioskPlace = 0;
+            pose.Clip = 0;
+            pose.ClipTime = 0;
+            pose.ActionTick = manager.NetworkTickSystem.LocalTime.Tick;
+            ImpactMotion.Play(pose, crowd, group, 0);
+            // Send AFTER the ordinary Hide on the same reliable stream. Clients
+            // that do not recognise the optional gesture already removed the visit.
+            using var writer = Message(Kind.Change, PublicBody.FullBytes);
+            pose.WriteFull(writer);
+            Send(writer, NetworkDelivery.ReliableFragmentedSequenced);
+            Changed?.Invoke(round, pose.ActionTick, Kind.Change, pose);
+        }
+
         /// <summary>Compares the street with the last tick. Announces arrivals, departures and changes of pose.</summary>
         void Collect(bool announce)
         {
@@ -340,6 +373,7 @@ namespace HumanosVsPalomas
                 writer.WriteValueSafe(source.Body.Generation);
                 Send(writer, NetworkDelivery.ReliableFragmentedSequenced);
                 Changed?.Invoke(round, manager.NetworkTickSystem.LocalTime.Tick, Kind.Hide, source.Body);
+                if (source.Hit) React(source);
             }
         }
 
