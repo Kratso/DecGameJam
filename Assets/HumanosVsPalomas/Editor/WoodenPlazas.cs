@@ -29,7 +29,8 @@ namespace HumanosVsPalomas.Editor
 
         [MenuItem(Menu, true)]
         static bool CanFit() => !EditorApplication.isPlayingOrWillChangePlaymode
-            && PrefabStageUtility.GetCurrentPrefabStage() == null;
+            && PrefabStageUtility.GetCurrentPrefabStage() == null
+            && SceneManager.GetActiveScene().path != Root + "Scenes/ElMercado.unity";
 
         [MenuItem(Menu)]
         public static void FitOpenScene()
