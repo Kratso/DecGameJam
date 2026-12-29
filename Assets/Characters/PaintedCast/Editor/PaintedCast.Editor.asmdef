@@ -1,0 +1,5 @@
+{
+    "name": "PaintedCast.Editor",
+    "includePlatforms": ["Editor"],
+    "optionalUnityReferences": ["TestAssemblies"]
+}
