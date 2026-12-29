@@ -107,3 +107,37 @@ on failure. Inspect the printed report directory for load.json and peer logs.
   25 cm, 250 ms and guest 32 up / 160 down targets. Reserve event ordering
   across outfits and kills, full interactions, continuous drift, sustained
   missed ticks, speech, Steam, hardware and soak conclusions for integrated K.
+
+### Clock investigation on Windows
+
+Use a fresh build with the clock trace. Run the 12-player, one-bird case
+with seed 58 clean and at least twice with impairment. The runner saves
+one CSV per process (`clock-0` is the host) next to `load.json`. These local
+files cover both draws and the intervening lobby. Each LateUpdate records
+Windows QueryPerformanceCounter time, Mono Stopwatch time, NGO ServerTime,
+the received RoundState.Until, draw, phase, host match tick and target tick,
+and unscaled frame duration. Times are integer microseconds. The host target
+is the start tick during countdown and the deadline tick during play.
+Use only these phases for deadline comparisons. Flush happens after play.
+
+Read `clocks` in draw order. All spreads and components are milliseconds.
+
+- `sample` compares each process at its original six-second checkpoint.
+  A predicted deadline on the shared counter equals wall time plus Until
+  minus ServerTime. For the latest minus earliest peer, the signed Until
+  and clock lag components sum to the spread. Peer zero is the host.
+  `legacy_ms` repeats the calculation with Stopwatch. `origin_span_ms`
+  tests whether its origin is comparable across processes. Check
+  `sample_window_ms` for differences in when peers took their samples.
+- `countdown` and `playing` align the nearest frame from every guest within
+  30 ms of each host frame in that draw and phase. Compare aligned counts
+  with host frames. The peak and last aligned spreads exclude the deliberate
+  host pause and skip by cutting off at the host checkpoint. The host tick
+  deadline uses wall time plus remaining ticks at 30 Hz, independently of
+  the published Until. Allow for tick quantization and frame scheduling.
+- `progression` lists processes in launch order, from join or the previous
+  checkpoint through this one. Compare the largest signed change in NGO
+  ServerTime beyond unscaled frame duration against frame and wall gaps.
+  This includes the intermission. The trace marks paused host frames and
+  the manual skip so a staged change need not be mistaken for drift.
+  Frame samples cannot establish the exact packet responsible for a correction.

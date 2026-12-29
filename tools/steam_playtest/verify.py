@@ -22,6 +22,7 @@ import baseline
 import disguises
 import kiosk
 import kiosk_dive
+import load_clocks
 import speech
 import marks
 import matches
@@ -277,7 +278,13 @@ def exercise(args):
                 if failed or (args.impaired and not (dropped and reordered)):
                     raise ValueError("Check process exits and impairment evidence")
                 report["draws"] = scored_load.compare(logs, shown, args.players, args.load)
-            except ValueError as error:
+                traces = [load_clocks.read_trace(directory / f"clock-{i}") for i in range(args.players)]
+                report["clocks"] = [load_clocks.analyze(traces, draw) for draw in (1, 2)]
+                for draw, clocks in zip(report["draws"], report["clocks"]):
+                    if abs(draw["clock_ms"] - clocks["sample"]["spread_ms"]) > 1:
+                        raise ValueError("Clock checkpoint disagrees with trace")
+                    print(f"Draw {draw['draw']} clock checkpoint", clocks["sample"])
+            except (OSError, ValueError) as error:
                 report["error"] = str(error)
                 raise SystemExit(f"Scored load failed: {error}") from error
             finally:
