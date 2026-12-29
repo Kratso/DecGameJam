@@ -32,11 +32,11 @@ namespace HumanosVsPalomas
         internal static readonly Shot[] Shots =
         {
             new("H.ReadPaper", 38, new(-1.41f, 1.53f, 2.77f), new(-0.001f, 0.924f, 0.037f), 38.8f),
-            new("H.BuyPaper", 56, new(-2.81f, 2.32f, 0.528f), new(0.005f, 0.978f, 0.34f), 37f),
+            new("H.BuyPaper", 56, new(-2.78f, 1.65f, -1.08f), new(0.005f, 1.01f, 0.33f), 39f),
             new("H.PostLetter", 43, new(-3.02f, 2.19f, -0.92f), new(-0.016f, 0.931f, 0.313f), 36f),
             new("H.Wait", 190, new(-1.54f, 1.34f, 2.84f), new(-0.004f, 0.887f, 0.008f), 37f),
-            new("H.WindowShop", 132, new(3.11f, 1.52f, 0.72f), new(0.011f, 0.9f, 0.202f), 36.7f),
-            new("H.ChangeOutfit", 88, new(-3.05f, 1.52f, 0.72f), new(-0.007f, 0.922f, 0.201f), 38.4f),
+            new("H.WindowShop", 132, new(2.61f, 1.65f, -1.82f), new(0.011f, 1f, 0.35f), 37.5f),
+            new("H.ChangeOutfit", 88, new(-2.99f, 1.58f, -1.24f), new(0f, .97f, .38f), 39f),
             new("H.SitDown", 34, new(2.94f, 1.33f, 1.63f), new(-0.003f, 0.975f, -0.152f), 39.8f),
             new("H.Seated", 110, new(-1.51f, 1.33f, 2.51f), new(0.002f, 0.973f, -0.223f), 36.8f),
             new("H.Feed", 76, new(2.48f, 1.39f, 2.24f), new(0f, 0.936f, 0.32f), 37.6f),
@@ -87,11 +87,16 @@ namespace HumanosVsPalomas
         // follow an example path so that the local action can be judged in motion.
         Pose Blocking(Take motion, float frame)
         {
+            if (motion.id == "H.ChangeOutfit")
+            {
+                var fitting = crowd.Fittings[0];
+                return new Pose(PedestrianVisual.Ground(fitting.position), fitting.rotation);
+            }
             var stop = motion.Name switch
             {
                 "BuyPaper" => Errand.Paper, "PostLetter" => Errand.Post,
                 "SitDown" or "Seated" or "Feed" or "StandUp" => Errand.Bench,
-                "WindowShop" or "ChangeOutfit" => Errand.Window,
+                "WindowShop" => Errand.Window,
                 _ => Errand.Stroll
             };
             if (stop != Errand.Stroll)
@@ -149,6 +154,19 @@ namespace HumanosVsPalomas
             lens.transform.SetPositionAndRotation(actor.TransformPoint(eye),
                 Quaternion.LookRotation(actor.TransformDirection(target - eye)));
             lens.fieldOfView = Current.Fov * 1.07f * Mathf.Max(1f, 1.25f / lens.aspect);
+
+            // Match the soft reflector of the approval shots. L switches it off
+            // to inspect the exact sunlight on the face, hands and wings.
+            float size = Current.Motion.Avian ? .53f : 1.75f;
+            float strength = Current.Motion.Name switch
+            {
+                "Feed" or "Seated" or "SitDown" or "StandUp" => .66f,
+                "BuyPaper" or "WindowShop" or "ChangeOutfit" => .58f,
+                _ => Current.Motion.Avian ? .55f : .36f
+            };
+            fill.transform.position = actor.TransformPoint(target + ray * size + Vector3.up * (size * .38f));
+            fill.range = size * 2.35f;
+            fill.intensity = size * size * strength;
         }
     }
 }

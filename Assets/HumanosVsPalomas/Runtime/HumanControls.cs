@@ -29,7 +29,13 @@ namespace HumanosVsPalomas
         void Update()
         {
             var direction = View.ToWorld(Input.GetAxisRaw("Horizontal"), Input.GetAxisRaw("Vertical"));
-            if (Solo && Solo.Handle(direction.sqrMagnitude > .01f, Input.GetKeyDown(KeyCode.E)))
+            bool moving = direction.sqrMagnitude > .01f;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            if (Solo && Solo.Gesture(SoloGestures.Pressed(), moving)) return;
+#endif
+            if (Solo && !moving && Input.GetKeyDown(KeyCode.C) && Solo.TryFitting())
+                return;
+            if (Solo && Solo.Handle(moving, Input.GetKeyDown(KeyCode.E)))
                 return;
             bool run = Input.GetKey(KeyCode.LeftShift);
             if (online)

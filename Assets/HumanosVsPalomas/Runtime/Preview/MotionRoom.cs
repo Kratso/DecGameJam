@@ -15,6 +15,7 @@ namespace HumanosVsPalomas
         readonly PigeonMotor pigeon;
         readonly ThirdPersonCamera orbit;
         readonly Camera lens;
+        readonly Light fill;
         readonly Pose oldPose;
         readonly Rect viewport;
         readonly bool orthographic, audioPaused;
@@ -55,6 +56,10 @@ namespace HumanosVsPalomas
             orbit.enabled = false;
             lens.orthographic = false;
             lens.nearClipPlane = .025f;
+            fill = new GameObject("Review reflector").AddComponent<Light>();
+            fill.type = LightType.Point;
+            fill.shadows = LightShadows.None;
+            fill.color = new Color(1f, .905f, .784f);
             foreach (var walker in crowd.People) Hide(walker.Actor);
             Hide(game.Player);
         }
@@ -98,11 +103,7 @@ namespace HumanosVsPalomas
             Actor = model.GetComponent<Animator>();
             sample = new MotionSample(Actor, motion);
             if (motion.id == "P.Peck")
-            {
-                crumb = Object.Instantiate(Resources.Load<GameObject>("ErrandProps/Crumb"), model.transform);
-                crumb.transform.localPosition = new Vector3(0, .0142f, .136f);
-                crumb.transform.localScale = Vector3.one * .64f;
-            }
+                crumb = SoloGestures.Crumb(model.transform);
             ResetCamera();
             RevealRow();
             Seek(0);
@@ -159,6 +160,7 @@ namespace HumanosVsPalomas
             if (Input.GetKeyDown(KeyCode.Period)) Step(1);
             if (Input.GetKeyDown(KeyCode.H)) clean = !clean;
             if (Input.GetKeyDown(KeyCode.R)) ResetCamera();
+            if (Input.GetKeyDown(KeyCode.L)) fill.enabled = !fill.enabled;
             if (Input.GetMouseButton(1))
             {
                 yaw -= Input.GetAxisRaw("Mouse X") * 4;
@@ -175,6 +177,11 @@ namespace HumanosVsPalomas
         {
             Time.timeScale = clock;
             AudioListener.pause = audioPaused;
+            if (fill)
+            {
+                fill.enabled = false;
+                Object.Destroy(fill.gameObject);
+            }
             ClearActor();
             foreach (var r in hidden)
                 if (r) r.forceRenderingOff = false;

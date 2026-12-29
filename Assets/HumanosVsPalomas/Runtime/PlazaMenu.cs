@@ -296,6 +296,22 @@ namespace HumanosVsPalomas
             float width = Screen.width / scale;
             Fill(20, 20, 322, 44, Shade);
             Text(35, 20, 300, 44, $"{(bird ? "Pigeon" : "Human")}     /     Tab   Menu", 17, Cream, true);
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            if (!session.Online)
+            {
+                Fill(width - 405, 20, 385, 44, Shade);
+                Text(width - 405, 20, 385, 44, "F6   Animaciones      /      G   Gestos", 16, Gold, true,
+                    TextAnchor.MiddleCenter);
+                if (Input.GetKey(KeyCode.G))
+                {
+                    Fill(width - 405, 68, 385, 113, Shade);
+                    Text(width - 386, 72, 350, 104, bird
+                        ? "Q   Señalar desde el suelo o en vuelo\nEn tierra     F   Picotear     R   Dar cuerda\nZ   Sacudirse     X   Saltar     T   Celebrar"
+                        : "Q   Saludar     R   Señalar     T   Celebrar\nZ / X   Esquivar     F   Caer o levantarse\nC   Cambiarse junto al perchero",
+                        16, Cream);
+                }
+            }
+#endif
             if (session.Online)
             {
                 var voice = session.Voice;

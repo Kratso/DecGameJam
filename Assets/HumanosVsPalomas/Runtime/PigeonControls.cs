@@ -79,7 +79,13 @@ namespace HumanosVsPalomas
             }
             holdingAim = aim;
             if (online) online.Drive(direction, climb, run, aim, target);
-            else motor.Move(direction, climb, run);
+            else
+            {
+                motor.Move(direction, climb, run);
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+                motor.Gesture(SoloGestures.Pressed());
+#endif
+            }
             ImpactMarker.gameObject.SetActive(hit);
         }
 

@@ -151,7 +151,8 @@ namespace HumanosVsPalomas
                 $"F {Mathf.RoundToInt(Frame):000} / {Current.Motion.frames:000}      {Frame / 60:0.00} s",
                 17, Gold, true, TextAnchor.MiddleRight);
             Text(new Rect(26, y + 84, width - 48, 34),
-                "Arrastra con el botón derecho para girar      Rueda   Zoom      R   Centrar      H   Ocultar panel",
+                "Botón derecho   Girar      Rueda   Zoom      R   Centrar      H   Ocultar      L   " +
+                (fill.enabled ? "Luz de apoyo" : "Luz de partida"),
                 15, Mint);
             GUI.EndGroup();
             GUI.matrix = previous;
