@@ -1,0 +1,5 @@
+{
+    "name": "MotionStudies.Editor",
+    "includePlatforms": ["Editor"],
+    "optionalUnityReferences": ["TestAssemblies"]
+}

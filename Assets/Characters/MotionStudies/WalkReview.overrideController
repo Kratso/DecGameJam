@@ -1,0 +1,13 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!221 &22100000
+AnimatorOverrideController:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: WalkReview
+  m_Controller: {fileID: 9100000, guid: b13ad9e634821294d9fd314c2777fcce, type: 2}
+  m_Clips:
+  - m_OriginalClip: {fileID: 7400000, guid: 70e5a4f1fcd192045a83e01f6ba58e03, type: 2}
+    m_OverrideClip: {fileID: 7400000, guid: c45cdd7c7d3af04448e5d0b3f80bae5c, type: 2}
