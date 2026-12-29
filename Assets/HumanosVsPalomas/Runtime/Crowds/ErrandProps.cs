@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using HumanosVsPalomas.MarketMotion;
 
 namespace HumanosVsPalomas
@@ -18,15 +19,23 @@ namespace HumanosVsPalomas
         static readonly int Feed = Animator.StringToHash("Feed");
         readonly Transform root, left, right, leftArm, rightArm;
         readonly Animator animator;
+        readonly Scene plaza;
         Transform folded, open, letter;
         Transform[] crumbs;
         readonly PaperGrip grip;
         int toss = -1;
         Vector3 launch;
 
-        public ErrandProps(Animator animator)
+        public ErrandProps(Animator animator) : this(animator, animator.gameObject.scene) { }
+
+        /// <summary>
+        /// Name the plaza for a body kept outside its scene. The host's players live under the network session,
+        /// and other props than the neighbours' would give them away.
+        /// </summary>
+        public ErrandProps(Animator animator, Scene plaza)
         {
             this.animator = animator;
+            this.plaza = plaza;
             root = animator.transform;
             left = animator.GetBoneTransform(HumanBodyBones.LeftHand);
             right = animator.GetBoneTransform(HumanBodyBones.RightHand);
@@ -37,7 +46,7 @@ namespace HumanosVsPalomas
 
         Transform Create(string name)
         {
-            var model = MarketHandProps.Resolve(root.gameObject.scene, name);
+            var model = MarketHandProps.Resolve(plaza, name);
             return Object.Instantiate(model, root).transform;
         }
 
@@ -134,7 +143,7 @@ namespace HumanosVsPalomas
             if (crumbs == null)
             {
                 crumbs = new Transform[8];
-                var model = MarketHandProps.Resolve(root.gameObject.scene, "Crumb");
+                var model = MarketHandProps.Resolve(plaza, "Crumb");
                 for (int i = 0; i < crumbs.Length; ++i)
                     crumbs[i] = Object.Instantiate(model, root).transform;
             }

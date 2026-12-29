@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Collections.Generic;
+using System.Linq;
 using NUnit.Framework;
 using Unity.Netcode;
 using Unity.Netcode.Transports.UTP;
@@ -253,6 +254,38 @@ namespace HumanosVsPalomas.PlayTests
             {
                 Object.Destroy(left.gameObject);
                 Object.Destroy(right.gameObject);
+            }
+        }
+
+        static Mesh[] PropMeshes(Transform prop) =>
+            prop.GetComponentsInChildren<MeshFilter>(true).Select(filter => filter.sharedMesh).ToArray();
+
+        [UnityTest]
+        public IEnumerator AHostedShopperHoldsTheSamePropsAsTheNeighbours()
+        {
+            yield return OpenKiosk(1);
+            var art = MarketHandProps.In(game.Session.Layout.gameObject.scene);
+            var neighbour = kiosk.At(0).Actor.transform;
+            yield return Until(() => neighbour.Find("FoldedPaper(Clone)"), 15);
+            CollectionAssert.AreEqual(PropMeshes(art.Model("FoldedPaper").transform),
+                PropMeshes(neighbour.Find("FoldedPaper(Clone)")), "neighbour");
+
+            // Hold each errand's pose on the player's real body. The crumbs appear with the first throw.
+            var actor = customer.Body.GetComponent<Animator>();
+            actor.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+            foreach (var (state, moment, prop) in new[]
+            {
+                ("Base Layer.Market.BuyPaper", .5f, "FoldedPaper"), ("Base Layer.Market.ReadPaper", .5f, "OpenPaper"),
+                ("Base Layer.Market.PostLetter", .5f, "StampedLetter"), ("Base Layer.Bench.Feed", .24f, "Crumb")
+            })
+            {
+                actor.Play(state, 0, moment);
+                yield return Until(() => actor.transform.Find(prop + "(Clone)"), 1);
+                var expected = PropMeshes(art.Model(prop).transform);
+                Assert.IsNotEmpty(expected, prop);
+                CollectionAssert.AreNotEqual(expected,
+                    PropMeshes(Resources.Load<GameObject>("ErrandProps/" + prop).transform), "legacy " + prop);
+                CollectionAssert.AreEqual(expected, PropMeshes(actor.transform.Find(prop + "(Clone)")), prop);
             }
         }
 
