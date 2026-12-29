@@ -23,6 +23,7 @@ import disguises
 import kiosk
 import kiosk_dive
 import load_clocks
+import load_sync
 import speech
 import marks
 import matches
@@ -126,7 +127,8 @@ def udp(address):
     return handle
 
 
-def relay(peers, host, routes, directory, seed, partition=False, timeout=400, *, impaired=True, rates=None):
+def relay(peers, host, routes, directory, seed, partition=False, timeout=400, *, impaired=True, rates=None,
+          loss=.05):
     """Run the same two-way impairment and timeout for both detached checks."""
     randomizer = random.Random(seed)
     traffic = Counter()
@@ -164,7 +166,7 @@ def relay(peers, host, routes, directory, seed, partition=False, timeout=400, *,
                 if source != host:
                     routes[proxy] = source
                 target = routes[proxy] if source == host else host
-                if target is None or (impaired and randomizer.random() < .05):
+                if target is None or (impaired and randomizer.random() < loss):
                     dropped += 1
                     continue
                 due = time.monotonic() + (randomizer.uniform(.035, .085) if impaired else 0)
@@ -247,7 +249,8 @@ def exercise(args):
 
         rates = {} if args.load else None
         dropped, reordered, cut = relay(peers, host, routes, directory, args.seed, args.partition,
-                                        impaired=args.impaired or args.partition, rates=rates)
+                                        impaired=args.impaired or args.partition or args.delay_only, rates=rates,
+                                        loss=0 if args.delay_only else .05)
         # A partial report is useful after a timeout. Never read a live peer's trace.
         if args.baseline or args.load:
             for peer in peers:
@@ -280,12 +283,17 @@ def exercise(args):
         print(f"Connection retries {retries}")
         if args.load:
             report = dict(metadata, players=args.players, birds=args.load, impaired=args.impaired,
-                          relay_seed=args.seed, dropped=dropped, reordered=reordered, retries=retries, udp=rates)
+                          delay_only=args.delay_only, relay_seed=args.seed, dropped=dropped, reordered=reordered,
+                          retries=retries, udp=rates)
             try:
                 if failed or (args.impaired and not (dropped and reordered)):
                     raise ValueError("Check process exits and impairment evidence")
+                if args.delay_only and (dropped or not reordered):
+                    raise ValueError("Delay control needs reordering and zero loss")
                 report["draws"] = scored_load.compare(logs, shown, args.players, args.load)
                 traces = [load_clocks.read_trace(directory / f"clock-{i}") for i in range(args.players)]
+                report["sync"] = load_sync.report(directory, traces)
+                print("Sync trace", report["sync"])
                 report["clocks"] = [load_clocks.analyze(traces, draw) for draw in (1, 2)]
                 for draw, clocks in zip(report["draws"], report["clocks"]):
                     if abs(draw["clock_ms"] - clocks["sample"]["spread_ms"]) > 1:
@@ -531,6 +539,7 @@ if __name__ == "__main__":
     run.add_argument("--players", type=int, choices=range(2, 13), help="Default 3, or 2 for --baseline.")
     run.add_argument("--address", default="127.0.0.1")
     run.add_argument("--impaired", action="store_true")
+    run.add_argument("--delay-only", action="store_true", help="Load control with delay and reordering but no loss.")
     run.add_argument("--street", action="store_true", help="T6 with eight neighbours and two impaired loopback peers.")
     counter = run.add_mutually_exclusive_group()
     counter.add_argument("--mixed", action="store_true", help="Swap owners at all four mixed queues.")
@@ -563,6 +572,8 @@ if __name__ == "__main__":
     if options.action == exercise and options.pictures and not options.match:
         cli.error("--pictures requires --match")
     if options.action == exercise:
+        if options.delay_only and (not options.load or options.impaired):
+            cli.error("--delay-only requires --load without --impaired")
         if options.load is not None and (
                 (options.players, options.load) not in scored_load.SPLITS or options.street or
                 options.baseline or options.partition or options.address != "127.0.0.1"):

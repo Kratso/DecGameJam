@@ -84,8 +84,10 @@ the top of the human band's range. Public body IDs and cosmetics can vary.
 
 Each process must join, ready, play through countdown, see two results,
 clear the lobby between draws and return to solo. Players stay at their
-starts as the crowd walks. The host injects a paper credit at the scoring
-boundary for one guest on draw one and checks that a duplicate fails.
+starts as the crowd walks. With #84 merged the host gives humans a fixed
+paper, bench and window card. After the clock sample on draw one it stages
+all three observations at the scoring boundary for one guest in the skipped
+interval and checks that duplicate completions fail.
 Draw two awards nothing. Both skip to the last second of the 180-second
 clock. Expect LivingFinisher then Draw, zero mistakes and matching private
 recaps for each owner. Guests check human object visibility and remote bird
@@ -185,3 +187,65 @@ excursions. They also occurred on draw one. The earlier untraced runs cannot
 be decomposed retrospectively. To identify the trigger, correlate time-sync
 message ticks and arrival times with these guest corrections in a separate
 diagnostic. No shipping clock or networking settings changed.
+
+### Time-sync packet trace
+
+The detached build copies SyncTrace under Assets. Its assembly reference
+compiles a passive message observer into the diagnostic NGO assembly.
+Only scored loads register the observer. The package cache, project settings
+and regular player stay untouched. Run these commands on the same queued
+executable, repeating the impaired case to sample different loss patterns.
+
+    python tools/steam_playtest/verify.py run "<exe>" --players 12 --load 1 --seed 58 --impaired
+    python tools/steam_playtest/verify.py run "<exe>" --players 12 --load 1 --seed 58 --delay-only
+    python tools/steam_playtest/verify.py run "<exe>" --players 12 --load 1 --seed 58
+
+The middle case retains 35–85 ms one-way jitter and reordering with zero
+injected drops. In each temporary directory read `load.json` → `sync` and
+filter `sync.csv` on negative `change_ms`. The latter pairs each host enqueue
+with the guest's NGO handler by connection and sync tick. Enqueue and arrival
+are shared Windows counter microseconds. Age includes transport, scheduling
+and dispatch. The raw `sync-N` files give the next zero-based clock row.
+When several syncs arrive in one frame only the last sets the target used by
+Advance. Superseded arrivals and receipts outside the paired window count
+separately. Check for unmatched backward frames and residuals before drawing
+conclusions.
+
+NGO 2.14.0 sends TimeSyncMessage every 30 ticks here. The hook observed
+ReliableFragmentedSequenced delivery. In NetworkTimeSystem.Sync the server
+target is tick time minus the 50 ms server buffer. The local target adds
+half the measured RTT and the local buffer to tick time. The trace compares
+each target with its respective pre-advance clock. When either absolute
+error exceeds 200 ms, Advance applies the **entire signed server error**
+alongside the normal frame delta. Thus a sufficiently old tick can move
+ServerTime backward. The trigger is the target error, not packet age alone.
+
+#### Queue 448 on Windows x64
+
+Same local split, seed and headless settings as above. Results cover the
+whole observation window including lobbies and diagnostic pauses.
+
+| Relay | Dropped / reordered UDP | Paired syncs | Median / max age ms | Resets | Backward frames |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Impaired A | 543 / 1107 | 308 | 81 / 586 | 29 | 15 |
+| Impaired B | 551 / 1126 | 319 | 82 / 627 | 47 | 24 |
+| Impaired C | 531 / 1083 | 297 | 79 / 458 | 26 | 13 |
+| Delay only | 0 / 1148 | 286 | 78 / 116 | 0 | 0 |
+| Clean | 0 / 0 | 275 | 15 / 23 | 0 | 0 |
+
+All 52 backward frames followed in-order syncs aged 263–627 ms. All
+crossed the server threshold and 51 also crossed the local threshold.
+The predicted correction matched the observed change minus the frame
+delta to microsecond precision. Three early tick-60 receipts in A lacked
+host enqueue records. No backward frame was unmatched.
+
+In C on redraw, guest 3 handled tick 720 after 458.313 ms. The server
+error was −351.082 ms, so the 16.667 ms frame moved its clock backward
+334.415 ms. At the checkpoint 522 ms later the guest lagged by 491.573 ms
+with an identical published deadline. Tick 750 arrived after 400.746 ms
+but the guest was already behind, leaving only +56.983 ms server error.
+Tick 780 arrived after 83.967 ms and triggered a +366.753 ms correction.
+
+The controls implicate loss-related delays in reliable delivery. The probes
+cannot distinguish a retransmission of the sync itself from waiting behind
+an earlier missing reliable packet. No transport or clock fix was applied.
