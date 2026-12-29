@@ -4,7 +4,7 @@ namespace HumanosVsPalomas
 {
     /// <summary>Walks, flies, perches and dives a paloma. A dive hits nothing yet, so each one counts as a miss.</summary>
     [DisallowMultipleComponent, RequireComponent(typeof(CharacterController), typeof(Animator))]
-    public sealed class PigeonMotor : MonoBehaviour
+    public sealed partial class PigeonMotor : MonoBehaviour
     {
         public enum Mode { Ground, Fly, Approach, Perch, Dive }
 
@@ -64,6 +64,7 @@ namespace HumanosVsPalomas
         {
             body = GetComponent<CharacterController>();
             animator = GetComponent<Animator>();
+            networkAnimator = GetComponent<Unity.Netcode.Components.NetworkAnimator>();
             yaw = transform.eulerAngles.y;
         }
 
@@ -117,6 +118,7 @@ namespace HumanosVsPalomas
             if (!CanReach(target))
                 return false;
             StopAiming();
+            Interrupt(Flying);
             perch = target;
             Current = Mode.Approach;
             body.enabled = false;
@@ -139,6 +141,7 @@ namespace HumanosVsPalomas
                 return false;
             }
 
+            if (!aiming) Interrupt(Current == Mode.Perch ? Watching : Sighted);
             aiming = true;
             animator.SetBool(Aiming, true);
             // From a perch, the straight line starts past the edge of the roof.
@@ -205,8 +208,6 @@ namespace HumanosVsPalomas
             PullUp(recovery);
         }
 
-        internal void Recover(float seconds) => recoverUntil = Time.time + seconds;
-
         public void StopAiming()
         {
             if (!aiming)
@@ -228,6 +229,7 @@ namespace HumanosVsPalomas
                 case Mode.Perch: if (aiming) TurnTo(diveDirection, dt); break;
                 case Mode.Dive: Dive(dt); break;
             }
+            FinishAccents(dt);
             transform.rotation = Quaternion.Euler(0, yaw, roll);
         }
 
@@ -235,6 +237,7 @@ namespace HumanosVsPalomas
         {
             roll = 0;
             velocity.y = body.isGrounded ? -1 : velocity.y + Physics.gravity.y * dt;
+            if (direction.sqrMagnitude > .001f && accent != 0) Interrupt(Floor);
             var planar = direction * (running ? runSpeed : walkSpeed);
             velocity = new Vector3(planar.x, velocity.y, planar.z);
             body.Move(velocity * dt);
@@ -289,6 +292,7 @@ namespace HumanosVsPalomas
             var flags = body.Move(velocity * dt);
 
             roll = Mathf.Lerp(roll, Mathf.Clamp(-turned / dt * 0.2f, -30, 30), 1 - Mathf.Exp(-8 * dt));
+            Bank(steering, turned, dt);
             // 0 flaps, 1 glides and 2 hovers.
             float wings = steering ? (climb < 0 ? 1 : 0) : climb > 0 ? 2 : 1;
             animator.SetFloat(FlightMode, wings, 0.15f, dt);
@@ -345,6 +349,7 @@ namespace HumanosVsPalomas
 
         void EnterFlight()
         {
+            Interrupt(TakingOff);
             Current = Mode.Fly;
             body.enabled = true;
             animator.SetFloat(FlightMode, 0);
@@ -355,6 +360,7 @@ namespace HumanosVsPalomas
 
         void Land()
         {
+            Interrupt(Landing);
             Current = Mode.Ground;
             velocity = Vector3.zero;
             animator.SetBool(Airborne, false);
@@ -362,6 +368,7 @@ namespace HumanosVsPalomas
 
         void Settle()
         {
+            Interrupt(Watching);
             Current = Mode.Perch;
             velocity = Vector3.zero;
             roll = 0;
