@@ -120,3 +120,41 @@ No shared Unity assets, protocol, input, camera or presentation changes.
    Compare the two players' street events and positions through removal,
    flight, refill and redraw. Repeat with the traffic branch applied to use
    the #49 removal callback in the same detached street fixture.
+
+## Phase 4 — Share marks on the scored market street
+
+Kratso with Codex owns `feature/51-4-scored-marks`. Add a host adapter and
+Play Mode tests only. Use LiveRound after contact resolution, PlazaStreet
+visits, the two pigeon head meshes and MarkSight against El Mercado.
+Leave the detached transport check synthetic. No shared Unity assets.
+Live input, zoom and rendering stay with the camera handoff.
+
+- Mark the host human from two pigeon bodies. Move one above a canvas,
+  then both. Check both private views and the empty human view. Move the
+  human behind cover for 90 ticks. Compare reacquisition on ticks 89 and
+  90 and require a new selection after expiry.
+- Check neighbour and human deaths, generation reuse and a clean redraw.
+  Do not consume the dive sampler's previous positions.
+- Repeat the repository and Python checks in phase 1. Queue Play Mode
+  filtered to ScoredMark for the fixture or run both full suites and the
+  Windows build. Inspect both bird views at the visibility boundaries.
+
+### Phase 4 extension — Three Windows players
+
+Kratso with Codex continues on the same branch and draft #88. Extend the
+opt-in `--marks` diagnostic after the synthetic regression. Install the same
+ScoredMarks adapter only in the detached build. No shared Unity assets,
+shipped input, zoom or presentation changes.
+
+- Rotate three clients through the two perches and the human seat over three
+  scored draws. Use the actual ready gate, countdown, canvas, pigeon heads,
+  street and scored contacts. Stage the host poses and control the host
+  steps for repeatable 89/90 tick boundaries and a copied generation change.
+- Compare each private trace to the staged geometry, including the empty
+  human view, hidden movement, expiry, fresh selection, deaths and redraw.
+  Fail on missing evidence or a wrong recipient even if both birds agree.
+- Run the phase 1 repository and offline checks, then build with
+  `python tools/steam_playtest/verify.py build Builds/MarkNetworkReview`.
+  Collect the queue result and run the phase 1 `--marks` commands on that
+  executable with seeds 51 and 5101. Inspect marks.json and all three logs
+  for role rotation, scored outcomes, packet drops and reordering.

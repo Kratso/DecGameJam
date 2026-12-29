@@ -59,6 +59,10 @@ def build(args):
         for name in (check, check + ".meta"):
             shutil.copyfile(checkout / "tools" / "steam_playtest" / name, checkout / RUNTIME / name)
     if not args.steam:
+        # Use the Play Mode adapter in the detached player only. Move the
+        # source and its GUID together so there is only one definition.
+        for name in ("ScoredMarks.cs", "ScoredMarks.cs.meta"):
+            (checkout / RUNTIME.parent / "Tests/PlayMode" / name).rename(checkout / RUNTIME / name)
         speech.install(checkout, RUNTIME)
     command = [sys.executable, "tools/unity_queue.py", "build", "--agent", args.agent, "--timeout", "1500"]
     if args.steam:
@@ -287,6 +291,7 @@ def exercise(args):
             if failed or not dropped or not reordered:
                 raise SystemExit("Marks need three successful processes, packet loss and reordering.")
             metrics = marks.compare(logs)
+            metrics["scored"] = marks.compare_scored(logs, metrics["roles"])
             metrics.update(seed=args.seed, dropped=dropped, reordered=reordered)
             (directory / "marks.json").write_text(json.dumps(metrics, indent=2) + "\n", encoding="utf-8")
             print("Shared marks passed", metrics)
@@ -497,7 +502,7 @@ if __name__ == "__main__":
     counter.add_argument("--mixed", action="store_true", help="Swap owners at all four mixed queues.")
     counter.add_argument("--match", action="store_true", help="Play two scored matches and cancel a third.")
     run.add_argument("--pictures", action="store_true", help="With --match, open windows and save each screen.")
-    counter.add_argument("--marks", action="store_true", help="Compare two pigeons and one human over three draws.")
+    counter.add_argument("--marks", action="store_true", help="Compare three synthetic and three scored pursuit draws.")
     counter.add_argument("--reactions", action="store_true", help="Watch a neighbour hit and recovery from both roles.")
     counter.add_argument("--kiosk", action="store_true", help="T3 with NPC-only service and both owner assignments.")
     counter.add_argument("--speech", action="store_true", help="Check three voice seats and startup without Opus.")
