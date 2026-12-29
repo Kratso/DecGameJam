@@ -84,7 +84,10 @@ def phase(traces, draw, stage, cutoff):
     if not points or any(f.tick < 0 or f.end_tick < f.tick for f in host):
         raise ValueError(f"Missing aligned clocks or host ticks for {draw} {stage}")
     # Reconstruct the tick-derived deadline independently of RoundState.Until.
+    settled = [p["spread_ms"] for p in points if p["at_ms"] >= 1000]
     return dict(aligned=len(points), host_frames=len(host),
+                settled=dict(aligned=len(settled), peak_ms=max(settled, default=None),
+                             over_250=sum(v > 250 for v in settled)),
                 peak=max(points, key=lambda p: p["spread_ms"]), last=points[-1],
                 over_250=sum(p["spread_ms"] > 250 for p in points),
                 host_until_span_ms=span_ms(f.until_us for f in host),

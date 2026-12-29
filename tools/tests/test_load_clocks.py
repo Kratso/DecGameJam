@@ -34,6 +34,8 @@ class ClockTests(unittest.TestCase):
         self.assertEqual(clocks["sample"]["spread_ms"], 380)
         self.assertEqual(clocks["sample"]["until_component_ms"], 0)
         self.assertEqual(clocks["playing"]["over_250"], 2)
+        self.assertEqual(clocks["playing"]["settled"], dict(aligned=1, peak_ms=380, over_250=1))
+        self.assertEqual(clocks["countdown"]["settled"], dict(aligned=0, peak_ms=None, over_250=0))
         self.assertEqual(clocks["playing"]["host_tick_deadline_span_ms"], 0)
 
     def test_stale_wire_value_and_opposing_lag(self):

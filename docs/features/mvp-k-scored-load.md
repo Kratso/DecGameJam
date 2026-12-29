@@ -329,3 +329,91 @@ confirmed earlier loss. One small backward step (11.273 ms) followed
 direct delivery in 83.882 ms. Only the local error crossed the reset
 threshold in that case. These short simulated runs do not establish Steam
 transport behavior or change the shipping delivery policy.
+
+## Live guest clock and movement trial
+
+Build the detached diagnostic above. Use the same executable for each
+case, one at a time. Without `--drive-clock` the stationary load is unchanged.
+
+    python tools/steam_playtest/verify.py run "<exe>" --players 12 --load 1 --seed 58 --drive-clock raw --impaired
+    python tools/steam_playtest/verify.py run "<exe>" --players 12 --load 1 --seed 58 --drive-clock smooth --impaired
+    python tools/steam_playtest/verify.py run "<exe>" --players 12 --load 1 --seed 58 --drive-clock smooth --delay-only
+    python tools/steam_playtest/verify.py run "<exe>" --players 12 --load 1 --seed 58 --drive-clock smooth
+
+Each guest starts its estimate from NGO server time at the joined marker.
+At each sample or movement send it advances toward the current NGO clock by
+99–110% of its own elapsed Stopwatch time. It keeps that estimate through
+both draws. Both modes collect both estimates. Only the selected timestamp
+goes on the wire. The host clock, score, action requests, NGO synchronization
+and shipping HUD are unchanged.
+
+All eleven guests alternate forward and back every half second for six
+seconds per draw via the normal Drive rate limiter. The detached builder
+instruments both DriveRpc send sites and the host's actual Accept and
+ValidInput result before the received sequence changes. It fails on source
+drift at those sites. Host checks include a signed sequence advance and a
+tick age from −6 to 15 inclusive. If two gates fail, sequence comes before
+age. No probe sends extra acknowledgements or changes the host limits.
+
+- In `load.json`, compare `clocks` with `drive.smooth` on identical frames.
+  `smooth-N` holds one live server estimate in microseconds per clock row.
+  `settled` starts one second after the first host frame of each phase.
+- `drive.movement` lists both draws in order. Match `drive-N` sends to
+  `drive-0` decisions by NGO client, draw and sequence. A send without a
+  handler observation is `unobserved`, never a rejection. Absent reason
+  counts are zero. `raw_over_15` and `smooth_over_15` compare both stored
+  timestamps to the same handler tick, including sequence failures. These
+  are age comparisons only. Use `stale` for actual age rejections.
+
+### Queue 449 on Windows x64
+
+Unity 6000.6.7f1, source 00476873b9985d1e30df62c875dae8649a598bd8
+plus detached fixtures, snapshot 951688086b9359309bec51db4c024e0566473883.
+Headless loopback with 11 humans, one bird, 74 neighbours and no speech.
+All six sessions completed both results, privacy and cleanup checks with
+zero connection retries. Loss and reordering depend on process scheduling
+even with the same relay seed. Runs are separate trials.
+
+| Timestamp and run | Drops / reorders | Handled / sent | Accepted | Stale by draw | Sequence | Unobserved | Max age ticks |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Raw A 1293d6623971 | 712 / 1609 | 3578 / 3785 | 3372 | 15 / 0 | 191 | 207 | 28 |
+| Smooth A 3358896cf5f3 | 721 / 1658 | 3672 / 3846 | 3464 | 0 / 0 | 208 | 174 | 8 |
+| Raw B 019a3b95ff05 | 721 / 1592 | 3629 / 3806 | 3427 | 0 / 16 | 186 | 177 | 20 |
+| Smooth B 0aac18f34f3a | 736 / 1710 | 3643 / 3827 | 3430 | 0 / 0 | 213 | 184 | 7 |
+| Smooth delay e94e28f28dd0 | 0 / 1654 | 3830 / 3830 | 3599 | 0 / 0 | 231 | 0 | 7 |
+| Smooth clean 2b1a2f79bb70 | 0 / 0 | 3835 / 3835 | 3835 | 0 / 0 | 0 | 0 | 3 |
+
+Across impaired runs the host rejected 31 of 7,207 handled raw inputs for
+age and zero of 7,315 handled smoothed inputs for age. Sequence rejections
+persisted. Two raw inputs failed both sequence and age. In the smooth runs
+65 raw timestamps would have exceeded 15 ticks at the observed handler time.
+The host accepted 62 of those inputs with their actual smoothed timestamps.
+The other three failed sequence.
+
+- Raw A, draw 1, peer 6, client 11. Sync tick 210 arrived after 782.714 ms
+  and the guest clock went back 663.683 ms. Sequence 33 carried tick 208.
+  After 99.6 ms the host handled it at tick 236 and rejected it at age 28.
+  The simultaneous smooth estimate was 229.
+- Smooth B, redraw, peer 6, client 9. Sync tick 630 arrived after 489.540 ms
+  and the guest clock went back 378.786 ms. Sequence 37 carried tick 641
+  instead of raw tick 629. The host accepted it at tick 647, age 6.
+
+Peak aligned predicted deadline spread in ms, countdown / play per draw.
+
+| Run | Raw draw 1 | Smooth draw 1 | Raw redraw | Smooth redraw |
+|---|---:|---:|---:|---:|
+| Raw A | 610 / 825 | 157 / 146 | 440 / 386 | 124 / 136 |
+| Smooth A | 544 / 467 | 207 / 177 | 597 / 475 | 135 / 141 |
+| Raw B | 457 / 396 | 322 / 138 | 624 / 569 | 133 / 145 |
+| Smooth B | 380 / 385 | 177 / 154 | 431 / 572 | 142 / 137 |
+| Delay | 173 / 138 | 201 / 137 | 143 / 143 | 143 / 140 |
+| Clean | 144 / 112 | 142 / 111 | 64 / 83 | 60 / 60 |
+
+Across 4,004 aligned impaired observations, raw exceeded 250 ms on 1,621
+and smooth on 45. After one second the counts were 1,373 and 17 of 3,304.
+All smooth misses came from peer 6 during Raw B's first countdown. It
+started about 398 ms behind. NGO caught up before countdown but the 10%
+catch-up cap left the estimate over target through 1.287 s. No smoothed
+play or redraw observation exceeded target. Test initial synchronization
+and reconnect separately before adopting a clock. The short, staged runs
+do not establish sustained movement quality, Steam behavior or K acceptance.
