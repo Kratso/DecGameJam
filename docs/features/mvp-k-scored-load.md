@@ -40,6 +40,11 @@ diagnostic entry points in verify.py and PlazaCheck.cs on feature/58-1-scored-lo
   transport sequences, record original drops and retransmissions, and
   compare guest acknowledgement gaps with NGO handling time. Repeat the
   impaired split and controls. Retain metadata only.
+- Trial a live guest clock from join through redraw. Compare raw and
+  smoothed deadline spread on the same frames. In separate opt-in runs
+  stamp real movement with each clock, trace actual host decisions, and
+  separate age, sequence, other rejections and missing receipts. Repeat
+  impaired 12/1 and controls without changing the host rules or shipping code.
 
 ## Phase 2 — Integrated candidate
 

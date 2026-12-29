@@ -24,6 +24,7 @@ import kiosk
 import kiosk_dive
 import load_clocks
 import load_delivery
+import load_drive
 import load_sync
 import speech
 import marks
@@ -64,6 +65,7 @@ def build(args):
             shutil.copyfile(checkout / "tools" / "steam_playtest" / name, checkout / RUNTIME / name)
     if not args.steam:
         probes = checkout / "tools" / "steam_playtest"
+        load_drive.install(checkout / RUNTIME / "Multiplayer" / "PlazaAvatar.cs")
         shutil.copytree(probes / "SyncTrace", checkout / "Assets/SyncTrace")
         shutil.copyfile(probes / "SyncTrace.meta", checkout / "Assets/SyncTrace.meta")
         # Use the Play Mode adapter in the detached player only. Move the
@@ -241,6 +243,8 @@ def exercise(args):
                 cmd.append("-match")
             if args.load:
                 cmd.extend(["-scoredLoad", str(args.load)])
+                if args.drive_clock:
+                    cmd.extend(["-driveClock", args.drive_clock])
             if args.kiosk or args.kiosk_dive:
                 cmd.append("-kioskDive" if args.kiosk_dive else "-kiosk")
             if args.speech:
@@ -551,6 +555,7 @@ if __name__ == "__main__":
     run.add_argument("--impaired", action="store_true")
     run.add_argument("--delay-only", action="store_true", help="Load control with delay and reordering but no loss.")
     run.add_argument("--trace-delivery", action="store_true", help="Trace reliable sequences for local scored loads.")
+    run.add_argument("--drive-clock", choices=("raw", "smooth"), help="Exercise guest movement in a scored load.")
     run.add_argument("--street", action="store_true", help="T6 with eight neighbours and two impaired loopback peers.")
     counter = run.add_mutually_exclusive_group()
     counter.add_argument("--mixed", action="store_true", help="Swap owners at all four mixed queues.")
@@ -585,6 +590,8 @@ if __name__ == "__main__":
     if options.action == exercise:
         if options.trace_delivery and not options.load:
             cli.error("--trace-delivery requires --load")
+        if options.drive_clock and not options.load:
+            cli.error("--drive-clock requires --load")
         if options.delay_only and (not options.load or options.impaired):
             cli.error("--delay-only requires --load without --impaired")
         if options.load is not None and (

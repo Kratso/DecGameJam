@@ -11,8 +11,64 @@ using SyncProbe = Unity.Netcode.SyncProbe;
 
 namespace HumanosVsPalomas
 {
+    // Both call sites and the host decision hook exist only in the detached build.
+    internal sealed partial class PlazaAvatar
+    {
+        int DriveStamp(ushort sequence)
+        {
+            int raw = NetworkManager.ServerTime.Tick;
+            var trial = PlazaCheck.DriveTrial;
+            if (!trial) return raw;
+            int smooth = (int)Math.Floor(trial.SmoothNow() * PlazaSession.TickRate);
+            int tick = trial.UseSmooth ? smooth : raw;
+            trial.RecordDrive(Player, session.Street.Round, sequence, tick, raw, smooth, "send");
+            return tick;
+        }
+
+        void ObserveDrive(ushort round, ushort sequence, int tick, bool accepted)
+        {
+            var trial = PlazaCheck.DriveTrial;
+            if (!trial) return;
+            int now = NetworkManager.ServerTime.Tick;
+            // Same precedence as Accept and Fresh, before received advances.
+            string result = accepted ? "accepted" :
+                !IsSpawned || !IsServer || !Playing || OwnerClientId != Player ? "inactive" :
+                session.Street.Round != round ? "round" :
+                unchecked((short)(sequence - received)) <= 0 ? "sequence" :
+                now - tick < -6 ? "future" : now - tick > 15 ? "stale" : "invalid";
+            trial.RecordDrive(Player, round, sequence, tick, now, received, result);
+        }
+    }
+
     internal sealed partial class PlazaCheck
     {
+        internal static PlazaCheck DriveTrial;
+        internal bool UseSmooth;
+        readonly List<(long stamp, ulong player, ushort round, ushort seq, int tick,
+            int raw, int detail, string result)> drives = new();
+        readonly List<long> smoothFrames = new();
+        long lastStamp;
+        double estimate;
+
+        // Use the guest's own monotonic elapsed time. Only the audit uses shared QPC.
+        // Keep the estimate alive through countdown, pause, lobby and redraw.
+        internal double SmoothNow()
+        {
+            long stamp = Watch.GetTimestamp();
+            double dt = (stamp - lastStamp) / (double)Watch.Frequency;
+            double raw = session.Manager.ServerTime.Time;
+            estimate = lastStamp == 0 ? raw :
+                Math.Max(estimate + .99 * dt, Math.Min(estimate + 1.10 * dt, raw));
+            lastStamp = stamp;
+            return estimate;
+        }
+
+        internal void RecordDrive(ulong player, ushort round, ushort seq, int tick, int raw, int detail, string result)
+        {
+            QueryPerformanceCounter(out long stamp);
+            drives.Add((Micros((double)stamp / counterHz), player, round, seq, tick, raw, detail, result));
+        }
+
         // Windows performance counter values share an epoch across these local players.
         // Keep Mono's Stopwatch alongside it to audit the original six-second check.
         [DllImport("kernel32.dll")]
@@ -50,6 +106,7 @@ namespace HumanosVsPalomas
                 Marker = marker
             };
             clockFrames.Add(row);
+            if (DriveTrial && !Host) smoothFrames.Add(Micros(SmoothNow()));
             return row;
         }
 
@@ -63,6 +120,13 @@ namespace HumanosVsPalomas
         {
             Require(QueryPerformanceFrequency(out counterHz) && counterHz > 0, "counter frequency");
             clockFrames = new List<ClockFrame>(2400);
+            var args = Environment.GetCommandLineArgs();
+            int drive = Array.IndexOf(args, "-driveClock");
+            if (drive >= 0)
+            {
+                UseSmooth = args[drive + 1] == "smooth";
+                DriveTrial = this;
+            }
             var packets = new List<(long wall, int next, SyncProbe.Observation sync)>(512);
             RecordClock("joined");
             using (SyncProbe.Listen(session.Manager, sync =>
@@ -77,6 +141,17 @@ namespace HumanosVsPalomas
             }
             RecordClock("closed");
             // Defer all trace I/O until the second lobby.
+            if (DriveTrial)
+            {
+                DriveTrial = null;
+                if (!Host)
+                    File.WriteAllLines(FileFor("smooth", index), smoothFrames.Select(t => t.ToString()));
+                using var output = new StreamWriter(FileFor("drive", index));
+                output.WriteLine(Host ? "wall_us,client,draw,seq,tick,host,previous,result" :
+                    "wall_us,client,draw,seq,tick,raw,smooth,result");
+                foreach (var d in drives)
+                    output.WriteLine($"{d.stamp},{d.player},{d.round},{d.seq},{d.tick},{d.raw},{d.detail},{d.result}");
+            }
             using (var output = new StreamWriter(FileFor("sync", index)))
             {
                 output.WriteLine("wall_us,next_row,client,tick,delivery,server_error_us,local_error_us,threshold_us,rtt_us,buffer_us");
@@ -188,6 +263,12 @@ namespace HumanosVsPalomas
             while (Time.realtimeSinceStartupAsDouble - start < 6)
             {
                 CheckLoadPrivacy(birds);
+                if (DriveTrial && !Host)
+                {
+                    // Exercise the real rate limiter and unreliable movement channel.
+                    int half = (int)((Time.realtimeSinceStartupAsDouble - start) * 2);
+                    Mine.Drive(half % 2 == 0 ? Vector3.forward : Vector3.back, 0, false);
+                }
                 yield return null;
             }
             double seconds = Time.realtimeSinceStartupAsDouble - start;
