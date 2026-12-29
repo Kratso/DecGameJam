@@ -244,6 +244,15 @@ presses **Start match**. Tab opens the menu, where the host can cancel.
 
 ## Phase 6 — Verify the playable rematch
 
+Kratso with Codex owns automated preparation on `feature/47-6-scored-recovery`.
+Use two local sessions in El mercado through #83's scored room. Drop a guest during play,
+lose the host and withhold the guest's loading acknowledgement through the timeout.
+Check the reason and absence of a winner, inspect actors, tickets and voice after cleanup,
+and try old input and events on a fresh draw. Only new Play Mode tests and this plan change.
+Run the repository check, offline tests and queued Play Mode tests (filter `ScoredRecovery`).
+
+### Pending two-PC trial
+
 Play complete matches between two PCs over Steam with real input and microphones. Exchange
 roles, check that lobby mutes survive and that no body, task or ticket carries over. Review the
 kiosk dive on both screens with Team 2 and record playtest feedback before expanding the rules.
