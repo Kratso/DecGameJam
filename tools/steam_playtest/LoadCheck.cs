@@ -7,6 +7,7 @@ using System.Runtime.InteropServices;
 using UnityEngine;
 using static HumanosVsPalomas.MatchRound;
 using Watch = System.Diagnostics.Stopwatch;
+using SyncProbe = Unity.Netcode.SyncProbe;
 
 namespace HumanosVsPalomas
 {
@@ -62,11 +63,31 @@ namespace HumanosVsPalomas
         {
             Require(QueryPerformanceFrequency(out counterHz) && counterHz > 0, "counter frequency");
             clockFrames = new List<ClockFrame>(2400);
+            var packets = new List<(long wall, int next, SyncProbe.Observation sync)>(512);
             RecordClock("joined");
-            for (int draw = 1; draw <= 2; ++draw)
-                yield return LoadDraw(draw, birds);
+            using (SyncProbe.Listen(session.Manager, sync =>
+            {
+                QueryPerformanceCounter(out long stamp);
+                packets.Add((Micros((double)stamp / counterHz), clockFrames.Count, sync));
+            }))
+            {
+                yield return Barrier("sync-listeners");
+                for (int draw = 1; draw <= 2; ++draw)
+                    yield return LoadDraw(draw, birds);
+            }
             RecordClock("closed");
             // Defer all trace I/O until the second lobby.
+            using (var output = new StreamWriter(FileFor("sync", index)))
+            {
+                output.WriteLine("wall_us,next_row,client,tick,delivery,server_error_us,local_error_us,threshold_us,rtt_us,buffer_us");
+                foreach (var (wall, next, s) in packets)
+                {
+                    string detail = Host ? $"{s.Delivery},0,0,0,0,0" :
+                        $"receive,{Micros(s.ServerError)},{Micros(s.LocalError)},{Micros(s.Threshold)}," +
+                        $"{Micros(s.Rtt)},{Micros(s.Buffer)}";
+                    output.WriteLine($"{wall},{next},{s.Client},{s.Tick},{detail}");
+                }
+            }
             using (var output = new StreamWriter(FileFor("clock", index)))
             {
                 output.WriteLine("wall_us,mono_us,server_us,until_us,draw,stage,tick,end_tick,delta_us,marker");
@@ -77,6 +98,31 @@ namespace HumanosVsPalomas
             clockFrames = null;
             yield return Barrier("clocks-saved");
             yield return CloseSession("load-offline");
+        }
+
+        const Errands LoadCard = Errands.Paper | Errands.Bench | Errands.Window;
+
+        void CompleteLoadCard(MatchRound match, ulong buyer)
+        {
+            // Stage the three station observations in the skipped interval, after sampling.
+            match.SetMenu(match.Id, buyer, false);
+            uint action = 0;
+            foreach (var stop in new[] { Errands.Paper, Errands.Bench, Errands.Window })
+            {
+                match.Step(match.Id, match.Now + 1);
+                Require(match.ObserveErrand(match.Id, match.Now, buyer, ++action, stop, ErrandCard.Signal.Begin)
+                    == ErrandCard.Visit.Active, "load visit");
+                int duration = ErrandCard.Duration(stop);
+                for (int i = 1; i <= duration; ++i)
+                {
+                    match.Step(match.Id, match.Now + 1);
+                    var result = match.ObserveErrand(match.Id, match.Now, buyer, action, stop, ErrandCard.Signal.Aligned);
+                    Require(result == (i == duration ? ErrandCard.Visit.Finished : ErrandCard.Visit.Active),
+                        "load service");
+                }
+                Require(match.ObserveErrand(match.Id, match.Now, buyer, action, stop, ErrandCard.Signal.Aligned)
+                    == ErrandCard.Visit.Ignored, "load duplicate");
+            }
         }
 
         void CheckLoadPrivacy(int birds)
@@ -123,6 +169,7 @@ namespace HumanosVsPalomas
             if (Host)
             {
                 room.Shuffle = new System.Random(draw == 2 ? 58 : clients == 3 ? 61 : 59);
+                room.Cards = new StationDraw(1);
                 ticks.Tick += Begin;
                 Require(room.StartMatch(), "load start");
                 ticks.Tick += End;
@@ -130,8 +177,10 @@ namespace HumanosVsPalomas
             yield return Until(() => session.Street.Ready && game.Player && Mine.Shown &&
                 room.State.Active && room.State.Stage == Phase.Countdown, "load countdown");
             game.PauseControls();
+            var assigned = Mine.IsPigeon ? Errands.None : LoadCard;
+            yield return Until(() => Mine.Own.Equals(new Score { Assigned = assigned }), "load private card");
             Require(room.State.Draw == draw && session.Street.Round == draw &&
-                Mine.Own.Equals(default) && session.Street.Count == 30 + 5 * (clients - birds), "load opening");
+                session.Street.Count == 30 + 5 * (clients - birds), "load opening");
             CheckLoadPrivacy(birds);
             yield return Until(() => room.Running, "load play");
             double start = Time.realtimeSinceStartupAsDouble;
@@ -158,8 +207,8 @@ namespace HumanosVsPalomas
                 if (draw == 1)
                 {
                     ulong buyer = session.Avatars.Values.Where(a => !a.IsPigeon).Max(a => a.Player);
-                    Require(buyer != Me && match.TryCreditPaper(match.Id, match.Now, buyer) &&
-                        !match.TryCreditPaper(match.Id, match.Now, buyer), "single guest credit");
+                    Require(buyer != Me, "guest finisher");
+                    CompleteLoadCard(match, buyer);
                 }
                 RecordClock("skip");
                 match.Step(match.Id, match.Deadline - Hz);
@@ -169,7 +218,8 @@ namespace HumanosVsPalomas
             CheckLoadPrivacy(birds);
             var state = room.State;
             Require(!room.Running && state.Draw == draw && state.Limit == clients - birds &&
-                Mine.Alive && Mine.Own.Equals(new Score { Paper = Mine.Own.Paper }), "load recap");
+                Mine.Alive && Mine.Own.Equals(new Score { Assigned = assigned,
+                    Done = Mine.Own.Paper ? LoadCard : Errands.None }), "load recap");
             if (Host)
                 foreach (var a in session.Avatars.Values)
                     Debug.Log($"LOAD seat {draw} {a.Player} {a.IsPigeon} {a.Own.Paper}");

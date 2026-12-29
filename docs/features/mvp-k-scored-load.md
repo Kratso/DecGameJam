@@ -32,6 +32,10 @@ diagnostic entry points in verify.py and PlazaCheck.cs on feature/58-1-scored-lo
   deadline, host match progression, guest clock estimate and process clock
   origin on a shared Windows counter. Repeat impaired 12/1 against a clean
   control. Keep the trace and analysis diagnostic-only.
+- Pair NGO time-sync ticks at host enqueue and guest receipt with the
+  same frame's clock adjustment. Check both reset thresholds and separate
+  loss from jitter with a delay-only control. Use the current three-errand
+  scorecard after #84. Keep all probes in the detached build.
 
 ## Phase 2 — Integrated candidate
 

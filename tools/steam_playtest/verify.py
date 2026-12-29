@@ -61,6 +61,9 @@ def build(args):
         for name in (check, check + ".meta"):
             shutil.copyfile(checkout / "tools" / "steam_playtest" / name, checkout / RUNTIME / name)
     if not args.steam:
+        probes = checkout / "tools" / "steam_playtest"
+        shutil.copytree(probes / "SyncTrace", checkout / "Assets/SyncTrace")
+        shutil.copyfile(probes / "SyncTrace.meta", checkout / "Assets/SyncTrace.meta")
         # Use the Play Mode adapter in the detached player only. Move the
         # source and its GUID together so there is only one definition.
         for name in ("ScoredMarks.cs", "ScoredMarks.cs.meta"):
