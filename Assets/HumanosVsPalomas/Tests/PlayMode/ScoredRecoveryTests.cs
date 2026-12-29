@@ -204,7 +204,10 @@ namespace HumanosVsPalomas.PlayTests
             var human = host.Avatars[guest.Manager.LocalClientId];
             Assert.Zero(human.AtStop.Ticket);
             Assert.IsFalse(human.Carrying);
-            Assert.AreEqual(default(Score), human.Own);
+            // The new human already owns a fresh card. Every progress field must be reset.
+            var assigned = next.ForOwner(guest.Manager.LocalClientId).Assigned;
+            Assert.AreNotEqual(Errands.None, assigned);
+            Assert.AreEqual(new Score { Assigned = assigned }, human.Own);
             // Force a reliable hide event and prove only the new listener receives it.
             bool hidden = false;
             host.Street.Changed += (id, _, kind, _) =>
