@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace HumanosVsPalomas.MarketMotion
 {
-    // Review graph only. The G1 shorts are about 49 mm deeper than a turned wooden thigh.
+    // The painted shorts are about 49 mm deeper than a turned wooden thigh.
     // Always use the actual leg mesh, which stays with the wearer when a hat changes.
     public sealed class SeatContact : StateMachineBehaviour
     {

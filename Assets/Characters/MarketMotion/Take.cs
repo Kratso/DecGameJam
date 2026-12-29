@@ -1,6 +1,9 @@
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
 using System.Collections.Generic;
 using System.Linq;
+#if UNITY_EDITOR
 using UnityEditor;
+#endif
 using UnityEngine;
 
 namespace HumanosVsPalomas.MarketMotion
@@ -8,20 +11,24 @@ namespace HumanosVsPalomas.MarketMotion
     // One id per authored performance, even when several share a blend tree.
     public sealed class Take
     {
+#if UNITY_EDITOR
         public const string Folder = "Assets/Characters/MarketMotion/";
         public const string Alba = "Assets/Characters/Neighbours/AlbaAnimated.prefab";
         public const string Bird = "Assets/Characters/Paloma01/Paloma01Animated.prefab";
+#endif
         public readonly string id, state, label;
         public readonly int frames;
         public readonly bool cycle;
         public string Name => id.Substring(2);
         public bool Avian => id[0] == 'P';
         public bool Pilot => id == "H.Walk" || id == "P.TakeOff";
+#if UNITY_EDITOR
         public string ClipPath => (Pilot ? "Assets/Characters/MotionStudies/" :
             Folder + (Avian ? "Pigeon/" : "Humans/")) + Name + ".anim";
         public string ControllerPath => Controller(Avian);
         public static string Controller(bool bird) => Folder + (bird ? "Pigeon" : "Humans") + ".controller";
         public AnimationClip Clip => AssetDatabase.LoadAssetAtPath<AnimationClip>(ClipPath);
+#endif
 
         Take(string id, int frames, bool cycle, string state, string label)
         {
@@ -96,3 +103,4 @@ namespace HumanosVsPalomas.MarketMotion
         }
     }
 }
+#endif

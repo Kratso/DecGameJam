@@ -2,7 +2,7 @@ using UnityEngine;
 
 namespace HumanosVsPalomas.MarketMotion
 {
-    // Market review graph. Blending idle and walk interpolates rotations, so
+    // Blending idle and walk interpolates rotations, so
     // even two supported poses can put the edge of a shoe below the pavement.
     public sealed class SoleContact : StateMachineBehaviour
     {
@@ -42,7 +42,7 @@ namespace HumanosVsPalomas.MarketMotion
             hip = animator.GetBoneTransform(HumanBodyBones.Hips);
             head = animator.GetBoneTransform(HumanBodyBones.Head);
             packDepth = hairDepth = 0;
-            // Only the painted review prefabs have a LOD group.
+            // Only the painted prefabs have a LOD group.
             var group = animator.GetComponentInChildren<LODGroup>(true);
             sole = group ? Painted : Original;
             if (!group || !(stateInfo.IsName("Base Layer.Reactions.Down") ||

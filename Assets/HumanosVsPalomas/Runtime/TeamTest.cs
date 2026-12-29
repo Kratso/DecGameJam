@@ -53,10 +53,41 @@ namespace HumanosVsPalomas
             Session.Setup(this, layout);
             menu = new PlazaMenu(this, Session);
             ShowMenu(true);
+#if DEVELOPMENT_BUILD && !UNITY_EDITOR
+            if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-motion-check") >= 0)
+                StartCoroutine(MotionCheck.Run(this));
+#endif
         }
+
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        internal MotionRoom Preview { get; private set; }
+
+        internal void TogglePreview()
+        {
+            if (Preview != null)
+            {
+                bool wasOpen = Preview.WasOpen;
+                Preview.Dispose();
+                Preview = null;
+                ShowMenu(wasOpen);
+            }
+            else if (!Session.Online && Session.Crowd && Session.Crowd.Running)
+            {
+                Preview = new MotionRoom(this, view, pigeon);
+                Preview.Select(Current == Team.Paloma
+                    ? System.Array.FindIndex(MotionRoom.Shots, s => s.Motion.id == "P.TakeOff") : 0);
+            }
+        }
+
+        void LateUpdate() => Preview?.Present();
+#endif
 
         void OnDestroy()
         {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            Preview?.Dispose();
+            Preview = null;
+#endif
             if (Session)
                 Destroy(Session.gameObject);
             Cursor.lockState = CursorLockMode.None;
@@ -65,6 +96,21 @@ namespace HumanosVsPalomas
 
         void Update()
         {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            if (Preview != null)
+            {
+                if (Session.Online || Preview.Exit || Input.GetKeyDown(KeyCode.F6) || Input.GetKeyDown(KeyCode.Escape))
+                    TogglePreview();
+                else
+                    Preview.Tick();
+                return;
+            }
+            if (!Session.Online && Input.GetKeyDown(KeyCode.F6))
+            {
+                TogglePreview();
+                return;
+            }
+#endif
             if (Input.GetKeyDown(KeyCode.Tab) || Input.GetKeyDown(KeyCode.Escape))
                 ShowMenu(!MenuOpen);
             if (!Session.Online && !menu.Editing)
@@ -115,6 +161,11 @@ namespace HumanosVsPalomas
             if (team == Team.Human)
             {
                 var input = player.AddComponent<HumanControls>();
+                if (!Session.Online && Session.Crowd)
+                {
+                    input.Solo = player.AddComponent<SoloErrands>();
+                    input.Solo.Crowd = Session.Crowd;
+                }
                 input.View = view;
                 controls = input;
                 view.Follow(player.transform, 1.5f, 3.5f);
@@ -133,6 +184,9 @@ namespace HumanosVsPalomas
 
         internal void EndLocalPlay()
         {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            if (Preview != null) TogglePreview();
+#endif
             ShowMenu(true);
             if (player && !player.TryGetComponent<PlazaAvatar>(out _))
             {
@@ -165,6 +219,13 @@ namespace HumanosVsPalomas
 
         void OnGUI()
         {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            if (Preview != null)
+            {
+                Preview.Draw();
+                return;
+            }
+#endif
             menu?.Draw(controls as PigeonControls);
         }
 

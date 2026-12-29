@@ -270,14 +270,28 @@ namespace HumanosVsPalomas.PlayTests
             Assert.AreSame(original.runtimeAnimatorController, animator.runtimeAnimatorController);
             Assert.IsTrue(animator.GetBoneTransform(HumanBodyBones.LeftHand));
             Assert.IsTrue(animator.GetBoneTransform(HumanBodyBones.RightHand));
-            var skin = shown.GetComponentInChildren<SkinnedMeshRenderer>();
-            var model = prefab.GetComponentInChildren<SkinnedMeshRenderer>();
-            Assert.AreEqual(1, shown.GetComponentsInChildren<Renderer>().Length);
-            Assert.IsTrue(skin.enabled);
-            Assert.AreSame(model.sharedMesh, skin.sharedMesh);
-            Assert.AreSame(model.sharedMaterial, skin.sharedMaterial);
-            Assert.AreEqual(model.shadowCastingMode, skin.shadowCastingMode);
-            Assert.AreEqual(model.receiveShadows, skin.receiveShadows);
+            // The painted cast uses exactly one skinned renderer at each distance.
+            // A second renderer outside the LOD group could reveal the controlled shopper.
+            var expected = prefab.GetComponent<LODGroup>().GetLODs();
+            var group = shown.GetComponent<LODGroup>();
+            Assert.AreEqual(LODFadeMode.None, group.fadeMode);
+            var levels = group.GetLODs();
+            Assert.AreEqual(3, levels.Length);
+            Assert.AreEqual(expected.Length, levels.Length);
+            Assert.AreEqual(levels.Length, shown.GetComponentsInChildren<Renderer>(true).Length);
+            var distinct = new HashSet<Renderer>();
+            for (int i = 0; i < levels.Length; ++i)
+            {
+                Assert.AreEqual(1, levels[i].renderers.Length);
+                Assert.AreEqual(expected[i].screenRelativeTransitionHeight, levels[i].screenRelativeTransitionHeight);
+                var skin = (SkinnedMeshRenderer)levels[i].renderers[0];
+                var model = (SkinnedMeshRenderer)expected[i].renderers[0];
+                Assert.IsTrue(distinct.Add(skin) && skin.enabled && skin.gameObject.activeInHierarchy);
+                Assert.AreSame(model.sharedMesh, skin.sharedMesh);
+                Assert.AreSame(model.sharedMaterial, skin.sharedMaterial);
+                Assert.AreEqual(model.shadowCastingMode, skin.shadowCastingMode);
+                Assert.AreEqual(model.receiveShadows, skin.receiveShadows);
+            }
         }
 
         [UnityTest]

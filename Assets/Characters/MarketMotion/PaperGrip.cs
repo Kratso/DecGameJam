@@ -3,7 +3,7 @@ using UnityEngine;
 namespace HumanosVsPalomas.MarketMotion
 {
     /// <summary>
-    /// Optional visual pass for the review rig. Call immediately after ErrandProps.Pose.
+    /// Final visual pass on the same objects as the live prop driver.
     /// Uses the live paper and envelope, with the original driver owning visibility, time and awards.
     /// </summary>
     public sealed class PaperGrip
@@ -15,7 +15,6 @@ namespace HumanosVsPalomas.MarketMotion
         const float Radius = .073f; // Five millimetres of purchase on a 78 mm ball.
         readonly Animator animator;
         readonly Transform root, left, right, foreL, foreR;
-        Transform open, folded, letter;
 
         public PaperGrip(Animator actor)
         {
@@ -65,14 +64,13 @@ namespace HumanosVsPalomas.MarketMotion
             sheet.SetPositionAndRotation(position, rotation);
         }
 
-        public void Fit(bool carry)
+        public void Fit(bool carry, Transform folded, Transform open, Transform letter)
         {
             var state = animator.GetCurrentAnimatorStateInfo(0);
             int hash = state.shortNameHash;
             float t = state.normalizedTime;
             if (hash == Read)
             {
-                if (!open) open = root.Find("OpenPaper(Clone)");
                 if (!open || !open.gameObject.activeSelf) return;
                 float amount = animator.IsInTransition(0) ?
                     1 - animator.GetAnimatorTransitionInfo(0).normalizedTime : 1;
@@ -81,7 +79,6 @@ namespace HumanosVsPalomas.MarketMotion
             }
             if (hash == Purchase || carry)
             {
-                if (!folded) folded = root.Find("FoldedPaper(Clone)");
                 if (folded && folded.gameObject.activeSelf)
                 {
                     if (LiftingToRead)
@@ -89,12 +86,11 @@ namespace HumanosVsPalomas.MarketMotion
                     else
                     {
                         folded.localScale = Vector3.one;
-                        Collect(hash == Purchase ? t : 1);
+                        Collect(folded, hash == Purchase ? t : 1);
                     }
                 }
             }
             if (hash != Post) return;
-            if (!letter) letter = root.Find("StampedLetter(Clone)");
             if (!letter || !letter.gameObject.activeSelf) return;
             var hand = Centre(right, foreR);
             float guide = Ease(.29f, .56f, t);
@@ -109,7 +105,7 @@ namespace HumanosVsPalomas.MarketMotion
             letter.position = Vector3.Lerp(held, slot, Ease(.56f, .75f, t));
         }
 
-        void Collect(float t)
+        void Collect(Transform folded, float t)
         {
             // Slide along the near edge, round the corner, then hold the long edge for carrying.
             float turn = Ease(.53f, .92f, t);

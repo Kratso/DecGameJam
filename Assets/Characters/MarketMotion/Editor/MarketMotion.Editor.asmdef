@@ -2,7 +2,8 @@
     "name": "MarketMotion.Editor",
     "rootNamespace": "HumanosVsPalomas.MarketMotion",
     "references": [
-        "MarketMotion"
+        "MarketMotion",
+        "HumanosVsPalomas"
     ],
     "includePlatforms": [
         "Editor"

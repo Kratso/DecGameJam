@@ -1,0 +1,95 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1001 &1333643038698727748
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: 2756475065429287905, guid: 88abf05e683785c4c879d1cd01d52862, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2756475065429287905, guid: 88abf05e683785c4c879d1cd01d52862, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2756475065429287905, guid: 88abf05e683785c4c879d1cd01d52862, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2756475065429287905, guid: 88abf05e683785c4c879d1cd01d52862, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 2756475065429287905, guid: 88abf05e683785c4c879d1cd01d52862, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2756475065429287905, guid: 88abf05e683785c4c879d1cd01d52862, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2756475065429287905, guid: 88abf05e683785c4c879d1cd01d52862, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2756475065429287905, guid: 88abf05e683785c4c879d1cd01d52862, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2756475065429287905, guid: 88abf05e683785c4c879d1cd01d52862, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2756475065429287905, guid: 88abf05e683785c4c879d1cd01d52862, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3245731778699344219, guid: 88abf05e683785c4c879d1cd01d52862, type: 3}
+      propertyPath: m_Name
+      value: Ines
+      objectReference: {fileID: 0}
+    - target: {fileID: 4433170932677785650, guid: 88abf05e683785c4c879d1cd01d52862, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0.0000357037
+      objectReference: {fileID: 0}
+    - target: {fileID: 4433170932677785650, guid: 88abf05e683785c4c879d1cd01d52862, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0.010870348
+      objectReference: {fileID: 0}
+    - target: {fileID: 8115728022560029083, guid: 88abf05e683785c4c879d1cd01d52862, type: 3}
+      propertyPath: m_Controller
+      value:
+      objectReference: {fileID: 9100000, guid: 185a64b360deb9444859914184752d75, type: 2}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 3245731778699344219, guid: 88abf05e683785c4c879d1cd01d52862, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 8853614217409166181}
+  m_SourcePrefab: {fileID: 100100000, guid: 88abf05e683785c4c879d1cd01d52862, type: 3}
+--- !u!1 &4578237346563837983 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 3245731778699344219, guid: 88abf05e683785c4c879d1cd01d52862, type: 3}
+  m_PrefabInstance: {fileID: 1333643038698727748}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &8853614217409166181
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4578237346563837983}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 75f6ed3ce21bc40ed152a86c14ff3700, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: MarketMotion::HumanosVsPalomas.MarketMotion.MarketOutfit
+  alternate:
+  - {fileID: 6512492945458907248, guid: 857a83c350735077ad1567d30927d18c, type: 3}
+  - {fileID: -8350708906146665869, guid: 857a83c350735077ad1567d30927d18c, type: 3}
+  - {fileID: 4791898396655945551, guid: 857a83c350735077ad1567d30927d18c, type: 3}

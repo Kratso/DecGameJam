@@ -9,6 +9,7 @@ namespace HumanosVsPalomas
         public const string Help = "WASD  walk\nShift  run\nSpace  jump\nMouse  look around";
 
         public ThirdPersonCamera View { get; set; }
+        internal SoloErrands Solo { get; set; }
         HumanMotor motor;
 
         PlazaAvatar online;
@@ -28,6 +29,8 @@ namespace HumanosVsPalomas
         void Update()
         {
             var direction = View.ToWorld(Input.GetAxisRaw("Horizontal"), Input.GetAxisRaw("Vertical"));
+            if (Solo && Solo.Handle(direction.sqrMagnitude > .01f, Input.GetKeyDown(KeyCode.E)))
+                return;
             bool run = Input.GetKey(KeyCode.LeftShift);
             if (online)
                 online.Drive(direction, 0, run);

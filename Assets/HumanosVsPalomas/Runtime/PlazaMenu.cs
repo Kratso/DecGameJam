@@ -160,17 +160,21 @@ namespace HumanosVsPalomas
             Text(472, 161, 350, 28, "Switch characters at any time", 17, Teal, true);
             if (Button(472, 207, 350, 52, "1    Human", Red))
                 game.Choose(TeamTest.Team.Human);
-            Text(472, 266, 350, 45, "WASD to walk, Shift to run, Space to jump.", 16, Ink);
+            Text(472, 266, 350, 45, "WASD   Walk    Shift   Run    Space   Jump\nE   Join a line or read your paper", 16, Ink);
             if (Button(472, 322, 350, 52, "2    Pigeon", Teal))
                 game.Choose(TeamTest.Team.Paloma);
             Text(472, 380, 350, 87, "WASD to steer, Space to climb, Ctrl to land.\nE to perch. Hold left click to aim,\nthen release to dive.", 16, Ink);
             if (game.Player && Button(32, 532, 196, 44, "Tab   Resume", Teal))
                 game.ShowMenu(false);
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            if (session.Crowd && Button(457, 532, 235, 44, "F6    Animaciones", Teal))
+                game.TogglePreview();
+#endif
             if (Button(711, 532, 137, 44, "Quit", Red))
                 Application.Quit();
             Text(32, 492, 816, 37, session.Message, 16, Gold, true);
             if (!game.Player)
-                Text(32, 532, 640, 44, "Mouse   Look around      /      Tab or Esc   Menu", 16, Cream);
+                Text(32, 532, 415, 44, "Mouse   Look around      /      Tab or Esc   Menu", 16, Cream);
         }
 
         void Connecting()
@@ -309,6 +313,8 @@ namespace HumanosVsPalomas
             {
                 if (session.Online && game.Player && game.Player.TryGetComponent<PlazaAvatar>(out var avatar))
                     ErrandList(avatar, round.Active, width, Screen.height / scale);
+                else if (!session.Online && game.Player && game.Player.TryGetComponent<SoloErrands>(out var solo))
+                    Prompt(solo.Prompt, 470, width, Screen.height / scale);
                 return;
             }
             var motor = bird.GetComponent<PigeonMotor>();
