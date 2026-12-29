@@ -24,6 +24,7 @@ def peer(lag=0, wire=0, origin=0):
             row(2, "Countdown", 15000000, 18000000, "frame"),
             row(2, "Playing", 18000000, 198000000, "frame"),
             row(2, "Playing", 24000000, 198000000, "sample"),
+            row(2, "Playing", 25000000, 199000000, "paused"),
             row(0, "Lobby", 26000000, 0, "closed")]
 
 
@@ -53,6 +54,14 @@ class ClockTests(unittest.TestCase):
         host[3] = replace(host[3], tick=291)
         self.assertEqual(analyze([host, peer()], 1)["playing"]["host_tick_deadline_span_ms"], 300)
 
+    def test_guest_sample_after_host_pause(self):
+        guest = peer()
+        guest[9] = replace(guest[9], wall_us=25200000, server_us=25200000, until_us=199000000)
+        guest.pop(10)
+        sample = analyze([peer(), guest], 2)["sample"]
+        self.assertEqual(sample["pause_margin_ms"], -200)
+        self.assertEqual(sample["until_component_ms"], 1000)
+
     def test_long_frame_is_not_a_sync_correction(self):
         first = peer()[2]
         stall = replace(first, wall_us=4500000, server_us=4500000, delta_us=500000)
@@ -60,6 +69,7 @@ class ClockTests(unittest.TestCase):
         result = progression([first, stall, sync], 0, peer()[3])
         self.assertEqual(result["max_frame_ms"], 500)
         self.assertEqual(result["max_correction_ms"], -300)
+        self.assertEqual([j["correction_ms"] for j in result["jumps"]], [-300])
 
     def test_missing_duplicate_and_unaligned(self):
         guest = peer()

@@ -284,6 +284,8 @@ def exercise(args):
                     if abs(draw["clock_ms"] - clocks["sample"]["spread_ms"]) > 1:
                         raise ValueError("Clock checkpoint disagrees with trace")
                     print(f"Draw {draw['draw']} clock checkpoint", clocks["sample"])
+                    if clocks["sample"]["pause_margin_ms"] < 0:
+                        raise ValueError("Host paused before all clock checkpoints")
             except (OSError, ValueError) as error:
                 report["error"] = str(error)
                 raise SystemExit(f"Scored load failed: {error}") from error

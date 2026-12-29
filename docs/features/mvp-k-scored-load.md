@@ -129,6 +129,9 @@ Read `clocks` in draw order. All spreads and components are milliseconds.
   `legacy_ms` repeats the calculation with Stopwatch. `origin_span_ms`
   tests whether its origin is comparable across processes. Check
   `sample_window_ms` for differences in when peers took their samples.
+  The lobby uses a distinct barrier from the pre-pause wait. A negative
+  `pause_margin_ms` means the first paused host frame preceded the last
+  checkpoint and invalidates the run.
 - `countdown` and `playing` align the nearest frame from every guest within
   30 ms of each host frame in that draw and phase. Compare aligned counts
   with host frames. The peak and last aligned spreads exclude the deliberate
@@ -138,6 +141,43 @@ Read `clocks` in draw order. All spreads and components are milliseconds.
 - `progression` lists processes in launch order, from join or the previous
   checkpoint through this one. Compare the largest signed change in NGO
   ServerTime beyond unscaled frame duration against frame and wall gaps.
-  This includes the intermission. The trace marks paused host frames and
+  This includes the intermission. `jumps` lists individual corrections of
+  at least 100 ms in either direction with their frame and wall durations.
+  The trace marks paused host frames and
   the manual skip so a staged change need not be mistaken for drift.
   Frame samples cannot establish the exact packet responsible for a correction.
+
+### What the 12-player traces showed
+
+Queue build 440 (96df542) reproduced a 590.876 ms second-draw spread.
+The lobby and street comparison reused the same readiness files. The host
+could pause while guests were still sampling. During that pause the match
+tick stood still while NGO time advanced. A late guest received an Until
+233.326 ms later than the host's checkpoint. Its estimated server clock
+accounted for the remaining 357.550 ms. Also, the original Stopwatch
+origins differed across processes by up to 240 ms in the clean control.
+Treat the earlier single-point numbers as historical observations only.
+
+Queue build 444 (8997ef3) separated the two barriers. Same machine, seed 58,
+11 humans, 74 neighbours and one bird. All six checkpoints below preceded
+the pause. Each cell gives draw one / draw two in milliseconds.
+
+| Relay | Checkpoint spread | Peak aligned countdown | Peak aligned play | Host tick deadline span during play |
+| --- | ---: | ---: | ---: | ---: |
+| Impaired A | 133 / 237 | 394 / 596 | 653 / 440 | 33 / 34 |
+| Impaired B | 134 / 364 | 372 / 506 | 421 / 429 | 37 / 34 |
+| Clean | 67 / 65 | 164 / 70 | 131 / 68 | 31 / 37 |
+
+In each phase the published deadline was identical across all traces before
+the host checkpoint. Host cadence was 29.93–30.00 Hz. In B, 333 ms before
+guest 7's second checkpoint, its NGO clock advanced 252.935 ms less than
+the 16.667 ms frame delta (16.648 ms between samples). Its lag went from
+113 to 366 ms. The second checkpoint spread of 364.377 ms came entirely
+from the estimated server clocks. At the same time the host tick-derived
+deadline varied by about one tick over the six seconds.
+
+This isolates guest time synchronization as the source of the remaining
+excursions. They also occurred on draw one. The earlier untraced runs cannot
+be decomposed retrospectively. To identify the trigger, correlate time-sync
+message ticks and arrival times with these guest corrections in a separate
+diagnostic. No shipping clock or networking settings changed.

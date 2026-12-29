@@ -101,9 +101,16 @@ def progression(frames, previous, sample):
     rows = [f for f in frames if previous <= f.wall_us <= sample.wall_us and f.marker in ("frame", "paused")]
     if len(rows) < 2:
         raise ValueError("Missing frame history before checkpoint")
-    corrections = [(b.server_us - a.server_us - b.delta_us, b) for a, b in zip(rows, rows[1:])]
-    jump, at = max(corrections, key=lambda pair: abs(pair[0]))
+    corrections = [(b.server_us - a.server_us - b.delta_us, a, b) for a, b in zip(rows, rows[1:])]
+    jump, _, at = max(corrections, key=lambda item: abs(item[0]))
+    # Keep individual large corrections. A countdown correction can otherwise
+    # hide a smaller one just before a divergent playing checkpoint.
+    jumps = [dict(draw=b.draw, stage=b.stage, before_sample_ms=(sample.wall_us - b.wall_us) / 1000,
+                  correction_ms=value / 1000, frame_ms=b.delta_us / 1000,
+                  wall_gap_ms=(b.wall_us - a.wall_us) / 1000)
+             for value, a, b in corrections if abs(value) >= 100000]
     return dict(max_correction_ms=jump / 1000, stage=at.stage, draw=at.draw,
+                jumps=jumps,
                 before_sample_ms=(sample.wall_us - at.wall_us) / 1000,
                 max_frame_ms=max(f.delta_us for f in rows) / 1000,
                 max_wall_gap_ms=max(b.wall_us - a.wall_us for a, b in zip(rows, rows[1:])) / 1000)
@@ -120,7 +127,11 @@ def analyze(traces, draw):
         previous = next((f.wall_us for f in frames if f.marker == "sample" and f.draw == draw - 1), 0)
         history.append(progression(frames, previous, check[0]))
     cutoff = samples[0].wall_us
+    pause = next((f.wall_us for f in traces[0] if f.draw == draw and f.marker == "paused"), None)
+    if pause is None:
+        raise ValueError(f"No diagnostic pause recorded for draw {draw}")
     return dict(sample=dict(**spread(samples),
+                            pause_margin_ms=(pause - max(f.wall_us for f in samples)) / 1000,
                             legacy_ms=span_ms(f.mono_us + f.until_us - f.server_us for f in samples),
                             origin_span_ms=span_ms(f.mono_us - f.wall_us for f in samples),
                             sample_window_ms=span_ms(f.wall_us for f in samples)),
