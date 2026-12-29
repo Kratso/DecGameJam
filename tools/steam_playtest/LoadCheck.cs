@@ -19,8 +19,10 @@ namespace HumanosVsPalomas
             int raw = NetworkManager.ServerTime.Tick;
             var trial = PlazaCheck.DriveTrial;
             if (!trial) return raw;
-            int smooth = (int)Math.Floor(trial.SmoothNow() * PlazaSession.TickRate);
-            int tick = trial.UseSmooth ? smooth : raw;
+            trial.UpdateEstimates();
+            int smooth = (int)Math.Floor(trial.Smooth * PlazaSession.TickRate);
+            int tick = trial.DriveMode == "fast" ? (int)Math.Floor(trial.Fast * PlazaSession.TickRate) :
+                trial.DriveMode == "smooth" ? smooth : raw;
             trial.RecordDrive(Player, session.Street.Round, sequence, tick, raw, smooth, "send");
             return tick;
         }
@@ -43,30 +45,39 @@ namespace HumanosVsPalomas
     internal sealed partial class PlazaCheck
     {
         internal static PlazaCheck DriveTrial;
-        internal bool UseSmooth;
+        internal string DriveMode;
         readonly List<(long stamp, ulong player, ushort round, ushort seq, int tick,
-            int raw, int detail, string result)> drives = new();
+            int raw, int detail, long fast, string result)> drives = new();
         readonly List<long> smoothFrames = new();
-        long lastStamp;
-        double estimate;
+        readonly List<(long stamp, long server, bool acquiring)> fastFrames = new();
+        long lastStamp, fastUntil;
+        double initialLag;
+        internal double Smooth, Fast;
 
         // Use the guest's own monotonic elapsed time. Only the audit uses shared QPC.
         // Keep the estimate alive through countdown, pause, lobby and redraw.
-        internal double SmoothNow()
+        internal void UpdateEstimates()
         {
             long stamp = Watch.GetTimestamp();
-            double dt = (stamp - lastStamp) / (double)Watch.Frequency;
             double raw = session.Manager.ServerTime.Time;
-            estimate = lastStamp == 0 ? raw :
-                Math.Max(estimate + .99 * dt, Math.Min(estimate + 1.10 * dt, raw));
+            if (lastStamp == 0)
+                Smooth = Fast = raw - initialLag;
+            else
+            {
+                double dt = (stamp - lastStamp) / (double)Watch.Frequency;
+                Smooth = Math.Max(Smooth + .99 * dt, Math.Min(Smooth + 1.10 * dt, raw));
+                // Only the forward cap changes. Split the frame crossing the one-time cutoff.
+                double early = fastUntil == 0 ? dt :
+                    Math.Max(0, Math.Min(stamp, fastUntil) - lastStamp) / (double)Watch.Frequency;
+                Fast = Math.Max(Fast + .99 * dt, Math.Min(Fast + 1.10 * dt + .90 * early, raw));
+            }
             lastStamp = stamp;
-            return estimate;
         }
 
         internal void RecordDrive(ulong player, ushort round, ushort seq, int tick, int raw, int detail, string result)
         {
             QueryPerformanceCounter(out long stamp);
-            drives.Add((Micros((double)stamp / counterHz), player, round, seq, tick, raw, detail, result));
+            drives.Add((Micros((double)stamp / counterHz), player, round, seq, tick, raw, detail, Micros(Fast), result));
         }
 
         // Windows performance counter values share an epoch across these local players.
@@ -106,7 +117,18 @@ namespace HumanosVsPalomas
                 Marker = marker
             };
             clockFrames.Add(row);
-            if (DriveTrial && !Host) smoothFrames.Add(Micros(SmoothNow()));
+            if (DriveTrial && !Host)
+            {
+                UpdateEstimates();
+                smoothFrames.Add(Micros(Smooth));
+                if (DriveMode == "fast")
+                {
+                    if (fastUntil == 0 && row.Draw == 1 && state.Stage == Phase.Countdown)
+                        fastUntil = lastStamp + Watch.Frequency;
+                    fastFrames.Add((Micros((double)lastStamp / Watch.Frequency), Micros(Fast),
+                        fastUntil == 0 || lastStamp < fastUntil));
+                }
+            }
             return row;
         }
 
@@ -124,7 +146,8 @@ namespace HumanosVsPalomas
             int drive = Array.IndexOf(args, "-driveClock");
             if (drive >= 0)
             {
-                UseSmooth = args[drive + 1] == "smooth";
+                DriveMode = args[drive + 1];
+                if (index == 1 && args.Contains("-lateStart")) initialLag = .350;
                 DriveTrial = this;
             }
             var packets = new List<(long wall, int next, SyncProbe.Observation sync)>(512);
@@ -146,11 +169,21 @@ namespace HumanosVsPalomas
                 DriveTrial = null;
                 if (!Host)
                     File.WriteAllLines(FileFor("smooth", index), smoothFrames.Select(t => t.ToString()));
+                if (!Host && DriveMode == "fast")
+                {
+                    using var fast = new StreamWriter(FileFor("fast", index));
+                    fast.WriteLine("mono_us,server_us,acquiring");
+                    foreach (var f in fastFrames)
+                        fast.WriteLine($"{f.stamp},{f.server},{(f.acquiring ? 1 : 0)}");
+                }
                 using var output = new StreamWriter(FileFor("drive", index));
                 output.WriteLine(Host ? "wall_us,client,draw,seq,tick,host,previous,result" :
-                    "wall_us,client,draw,seq,tick,raw,smooth,result");
+                    "wall_us,client,draw,seq,tick,raw,smooth," + (DriveMode == "fast" ? "fast_us," : "") + "result");
                 foreach (var d in drives)
-                    output.WriteLine($"{d.stamp},{d.player},{d.round},{d.seq},{d.tick},{d.raw},{d.detail},{d.result}");
+                {
+                    string fastTick = !Host && DriveMode == "fast" ? $"{d.fast}," : "";
+                    output.WriteLine($"{d.stamp},{d.player},{d.round},{d.seq},{d.tick},{d.raw},{d.detail},{fastTick}{d.result}");
+                }
             }
             using (var output = new StreamWriter(FileFor("sync", index)))
             {

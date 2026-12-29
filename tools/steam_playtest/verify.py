@@ -245,6 +245,8 @@ def exercise(args):
                 cmd.extend(["-scoredLoad", str(args.load)])
                 if args.drive_clock:
                     cmd.extend(["-driveClock", args.drive_clock])
+                    if args.late_start:
+                        cmd.append("-lateStart")
             if args.kiosk or args.kiosk_dive:
                 cmd.append("-kioskDive" if args.kiosk_dive else "-kiosk")
             if args.speech:
@@ -558,7 +560,8 @@ if __name__ == "__main__":
     run.add_argument("--impaired", action="store_true")
     run.add_argument("--delay-only", action="store_true", help="Load control with delay and reordering but no loss.")
     run.add_argument("--trace-delivery", action="store_true", help="Trace reliable sequences for local scored loads.")
-    run.add_argument("--drive-clock", choices=("raw", "smooth"), help="Exercise guest movement in a scored load.")
+    run.add_argument("--drive-clock", choices=("raw", "smooth", "fast"), help="Exercise guest movement in a scored load.")
+    run.add_argument("--late-start", action="store_true", help="Seed both guest 1 estimates 350 ms late with --drive-clock fast.")
     run.add_argument("--street", action="store_true", help="T6 with eight neighbours and two impaired loopback peers.")
     counter = run.add_mutually_exclusive_group()
     counter.add_argument("--mixed", action="store_true", help="Swap owners at all four mixed queues.")
@@ -595,6 +598,8 @@ if __name__ == "__main__":
             cli.error("--trace-delivery requires --load")
         if options.drive_clock and not options.load:
             cli.error("--drive-clock requires --load")
+        if options.late_start and options.drive_clock != "fast":
+            cli.error("--late-start requires --drive-clock fast")
         if options.delay_only and (not options.load or options.impaired):
             cli.error("--delay-only requires --load without --impaired")
         if options.load is not None and (

@@ -45,6 +45,11 @@ diagnostic entry points in verify.py and PlazaCheck.cs on feature/58-1-scored-lo
   stamp real movement with each clock, trace actual host decisions, and
   separate age, sequence, other rejections and missing receipts. Repeat
   impaired 12/1 and controls without changing the host rules or shipping code.
+- Compare faster initial forward correction against continuous smoothing
+  on the same live frames. End acceleration once during the first countdown.
+  Check 250 ms from one second onward, verify normal smoothing on redraw
+  and trace real movement decisions. Separate natural impaired 12/1 runs
+  from a deliberately late guest start.
 
 ## Phase 2 — Integrated candidate
 
