@@ -1,0 +1,10 @@
+{
+    "name": "MarketMotion.Editor",
+    "rootNamespace": "HumanosVsPalomas.MarketMotion",
+    "references": [
+        "MarketMotion"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ]
+}
