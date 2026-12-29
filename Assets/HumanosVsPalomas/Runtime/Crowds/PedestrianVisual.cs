@@ -13,6 +13,8 @@ namespace HumanosVsPalomas
             var actor = Object.Instantiate(look, Ground(position), rotation, parent);
             actor.layer = 2; // The camera passes through every pedestrian.
             var animator = actor.GetComponent<Animator>();
+            if (MarketAudio.Instance)
+                actor.AddComponent<MarketStride>();
             animator.cullingMode = AnimatorCullingMode.CullUpdateTransforms;
             return animator;
         }

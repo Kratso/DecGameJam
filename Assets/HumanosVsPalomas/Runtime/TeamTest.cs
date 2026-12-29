@@ -51,6 +51,8 @@ namespace HumanosVsPalomas
             BuildWall("South", new Vector3(0, 0, -HalfDepth - 0.5f), new Vector3(HalfWidth * 2, WallHeight, 1));
             Session = new GameObject("Plaza session").AddComponent<PlazaSession>();
             Session.Setup(this, layout);
+            if (layout && layout.gameObject.scene.name == "ElMercado")
+                gameObject.AddComponent<MarketAudio>();
             menu = new PlazaMenu(this, Session);
             ShowMenu(true);
 #if DEBUG && !UNITY_EDITOR
@@ -105,6 +107,9 @@ namespace HumanosVsPalomas
                     Preview.Tick();
                 return;
             }
+#endif
+            if (MarketAudio.Instance && MarketAudio.Instance.AudioKeys()) return;
+#if UNITY_EDITOR || DEBUG
             if (!Session.Online && Input.GetKeyDown(KeyCode.F6))
             {
                 TogglePreview();
@@ -160,6 +165,8 @@ namespace HumanosVsPalomas
             Current = team;
             if (team == Team.Human)
             {
+                if (!Session.Online && GetComponent<MarketAudio>())
+                    player.AddComponent<MarketStride>();
                 var input = player.AddComponent<HumanControls>();
                 if (!Session.Online && Session.Crowd)
                 {
