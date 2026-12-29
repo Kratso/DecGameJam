@@ -82,7 +82,7 @@ namespace HumanosVsPalomas
             else
             {
                 motor.Move(direction, climb, run);
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if UNITY_EDITOR || DEBUG
                 motor.Gesture(SoloGestures.Pressed());
 #endif
             }

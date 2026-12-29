@@ -30,7 +30,7 @@ namespace HumanosVsPalomas
         {
             var direction = View.ToWorld(Input.GetAxisRaw("Horizontal"), Input.GetAxisRaw("Vertical"));
             bool moving = direction.sqrMagnitude > .01f;
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if UNITY_EDITOR || DEBUG
             if (Solo && Solo.Gesture(SoloGestures.Pressed(), moving)) return;
 #endif
             if (Solo && !moving && Input.GetKeyDown(KeyCode.C) && Solo.TryFitting())

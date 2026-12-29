@@ -1,4 +1,4 @@
-#if DEVELOPMENT_BUILD && !UNITY_EDITOR
+#if DEBUG && !UNITY_EDITOR
 using System.Collections;
 using System.IO;
 using System.Linq;

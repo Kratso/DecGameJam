@@ -53,13 +53,13 @@ namespace HumanosVsPalomas
             Session.Setup(this, layout);
             menu = new PlazaMenu(this, Session);
             ShowMenu(true);
-#if DEVELOPMENT_BUILD && !UNITY_EDITOR
+#if DEBUG && !UNITY_EDITOR
             if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-motion-check") >= 0)
                 StartCoroutine(MotionCheck.Run(this));
 #endif
         }
 
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if UNITY_EDITOR || DEBUG
         internal MotionRoom Preview { get; private set; }
 
         internal void TogglePreview()
@@ -84,7 +84,7 @@ namespace HumanosVsPalomas
 
         void OnDestroy()
         {
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if UNITY_EDITOR || DEBUG
             Preview?.Dispose();
             Preview = null;
 #endif
@@ -96,7 +96,7 @@ namespace HumanosVsPalomas
 
         void Update()
         {
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if UNITY_EDITOR || DEBUG
             if (Preview != null)
             {
                 if (Session.Online || Preview.Exit || Input.GetKeyDown(KeyCode.F6) || Input.GetKeyDown(KeyCode.Escape))
@@ -184,7 +184,7 @@ namespace HumanosVsPalomas
 
         internal void EndLocalPlay()
         {
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if UNITY_EDITOR || DEBUG
             if (Preview != null) TogglePreview();
 #endif
             ShowMenu(true);
@@ -219,7 +219,7 @@ namespace HumanosVsPalomas
 
         void OnGUI()
         {
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if UNITY_EDITOR || DEBUG
             if (Preview != null)
             {
                 Preview.Draw();

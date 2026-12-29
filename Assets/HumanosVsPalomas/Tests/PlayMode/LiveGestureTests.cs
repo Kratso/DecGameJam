@@ -1,4 +1,4 @@
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if UNITY_EDITOR || DEBUG
 using System.Collections;
 using HumanosVsPalomas.MarketMotion;
 using NUnit.Framework;
@@ -49,7 +49,10 @@ namespace HumanosVsPalomas.PlayTests
                 yield return new WaitForSeconds(.25f);
                 PoseIs(actor, clip);
                 Assert.IsFalse(shopper.Gesture(KeyCode.None, true));
-                yield return new WaitForSeconds(.22f);
+                // The crossfade starts when the animator next evaluates, which can be a
+                // frame later than the input on a busy scene. Wait for its actual end.
+                yield return Until(() => !actor.IsInTransition(0) &&
+                    actor.GetCurrentAnimatorStateInfo(0).fullPathHash == Walker.GroundPath, .65f);
                 PoseIs(actor, "Ground");
             }
             Assert.IsTrue(shopper.Gesture(KeyCode.F, false));

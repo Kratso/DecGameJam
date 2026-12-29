@@ -166,7 +166,7 @@ namespace HumanosVsPalomas
             Text(472, 380, 350, 87, "WASD to steer, Space to climb, Ctrl to land.\nE to perch. Hold left click to aim,\nthen release to dive.", 16, Ink);
             if (game.Player && Button(32, 532, 196, 44, "Tab   Resume", Teal))
                 game.ShowMenu(false);
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if UNITY_EDITOR || DEBUG
             if (session.Crowd && Button(457, 532, 235, 44, "F6    Animaciones", Teal))
                 game.TogglePreview();
 #endif
@@ -296,7 +296,7 @@ namespace HumanosVsPalomas
             float width = Screen.width / scale;
             Fill(20, 20, 322, 44, Shade);
             Text(35, 20, 300, 44, $"{(bird ? "Pigeon" : "Human")}     /     Tab   Menu", 17, Cream, true);
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if UNITY_EDITOR || DEBUG
             if (!session.Online)
             {
                 Fill(width - 405, 20, 385, 44, Shade);
