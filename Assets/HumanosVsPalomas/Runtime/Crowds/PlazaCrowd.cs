@@ -253,11 +253,20 @@ namespace HumanosVsPalomas
             return walker;
         }
 
-        /// <summary>The live E prompt still offers just the kiosk until the station handoff.</summary>
-        internal ErrandLine LineAt(Vector3 point)
+        /// <summary>The line E would join here. Draws without errand cards only serve players at the kiosk.</summary>
+        internal ErrandLine LineAt(Vector3 point, bool everyStop = false)
         {
-            var kiosk = Lines[(int)Errand.Paper];
-            return kiosk.Distance(point, true) <= Reach ? kiosk : null;
+            ErrandLine best = null;
+            float nearest = Reach;
+            foreach (var line in Lines)
+            {
+                float distance = line.Distance(point, true);
+                if (distance > nearest || !everyStop && line.Kind != Errand.Paper)
+                    continue;
+                best = line;
+                nearest = distance;
+            }
+            return best;
         }
 
         /// <summary>

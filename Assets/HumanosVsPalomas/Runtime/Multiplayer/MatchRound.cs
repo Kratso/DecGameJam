@@ -112,7 +112,7 @@ namespace HumanosVsPalomas
         internal bool HasCard(ulong client) =>
             seats.TryGetValue(client, out var seat) && seat.Card != null;
 
-        // Opt in once, before anyone acknowledges the draw. D keeps its single paper objective.
+        // Once, before anyone acknowledges the draw. Without a card a human only needs the paper.
         internal bool DealErrands(Random privateRandom)
         {
             if (privateRandom == null || Stage != Phase.Loading || waiting != seats.Count || dealt)

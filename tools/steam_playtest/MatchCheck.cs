@@ -74,14 +74,18 @@ namespace HumanosVsPalomas
                 int seed = 1;
                 while (new System.Random(seed).Next(2) == 1 != hostIsBird) ++seed;
                 room.Shuffle = new System.Random(seed);
+                // Newspaper, bench and shop window. A letter is a decoy.
+                room.Cards = new StationDraw(1);
                 Require(room.StartMatch(), "start match");
             }
             yield return Until(() => session.Street.Ready && game.Player && Mine.Shown &&
                 room.State.Active && room.State.Stage >= Phase.Countdown, "scored draw");
             game.PauseControls();
             Require(room.State.Stage == Phase.Countdown && !room.Running && room.State.Draw == draw &&
-                session.Street.Round == draw && Mine.IsPigeon == (Host == hostIsBird) && Mine.Own.Equals(default),
+                session.Street.Round == draw && Mine.IsPigeon == (Host == hostIsBird),
                 $"countdown {room.State.Stage} draw {room.State.Draw} {Role}");
+            var list = Mine.IsPigeon ? Errands.None : Errands.Paper | Errands.Bench | Errands.Window;
+            yield return Until(() => Mine.Own.Equals(new Score { Assigned = list }), "private list");
             Debug.Log($"MATCH countdown {draw} {Role} {room.State.Limit}");
             if (draw == 1) yield return Picture("2-countdown");
         }
@@ -125,7 +129,7 @@ namespace HumanosVsPalomas
             yield return new WaitForSecondsRealtime(.3f);
             Require(session.Crowd.HostSteps == steps, "street ran behind the result");
             Debug.Log($"MATCH result {draw} {state.Outcome} {state.Mistakes} {state.Elapsed}");
-            Debug.Log($"MATCH own {draw} {Role} {own.Paper} {own.Hits} {own.Mistakes} {own.Misses} {Mine.Alive}");
+            Debug.Log($"MATCH own {draw} {Role} {(int)own.Assigned} {(int)own.Done} {own.Hits} {own.Mistakes} {own.Misses} {Mine.Alive}");
             yield return Picture($"{4 + draw}-result", true);
             yield return Barrier($"match-{draw}-result");
         }
@@ -172,21 +176,8 @@ namespace HumanosVsPalomas
             yield return Picture("3-penalty");
             yield return Barrier("match-1-penalty");
 
-            if (Host)
-            {
-                ThinLine(0);
-                StandAt(Kiosk.Slot(0));
-            }
-            yield return Barrier("match-1-counter");
-            if (!Host)
-            {
-                yield return Until(() => Mine.Available == PlazaAvatar.Offer.Line, "newspaper offer");
-                Mine.ActRpc(PlazaAvatar.Action.Interact, default);
-                yield return Until(() => Mine.Own.Paper, "paper credit");
-            }
-            yield return Barrier("match-1-paper");
-            Debug.Log($"MATCH paper 1 {Role} {Mine.Own.Paper}");
-            yield return Picture("4-paper");
+            foreach (var stop in new[] { Errand.Paper, Errand.Post, Errand.Bench, Errand.Window })
+                yield return VisitStop(stop);
             if (Host)
             {
                 var match = session.Live.Match;
@@ -194,6 +185,38 @@ namespace HumanosVsPalomas
             }
             yield return ShowResult(1, Result.LivingFinisher);
             yield return BackToLobby(1, Stop.None);
+        }
+
+        // The guest presses E for real. The host only clears the line and saves them the walk.
+        IEnumerator VisitStop(Errand stop)
+        {
+            var line = session.Crowd.Lines[(int)stop];
+            if (Host)
+            {
+                while (line.Count > 0)
+                {
+                    var npc = line.At(line.Count - 1);
+                    Require(!npc.Guided, "fixture tried to release the player's ticket");
+                    npc.Release();
+                    session.Crowd.People.Remove(npc);
+                    npc.Actor.SetActive(false);
+                    Destroy(npc.Actor);
+                }
+                StandAt(line.Tail);
+            }
+            yield return Barrier($"match-1-{stop}-counter");
+            if (!Mine.IsPigeon)
+            {
+                yield return Until(() => Mine.Available == PlazaAvatar.OfferAt(stop), $"{stop} offer");
+                Mine.ActRpc(PlazaAvatar.Action.Interact, default);
+                yield return Until(() => Mine.AtStop.Step == PlazaAvatar.Step.Buying && Mine.AtStop.Stop == stop,
+                    $"{stop} service");
+                if (stop == Errand.Bench) yield return Picture("4-bench");
+                yield return Until(() => Mine.AtStop.Step == PlazaAvatar.Step.None, $"{stop} finished");
+                yield return new WaitForSecondsRealtime(.5f);
+            }
+            yield return Barrier($"match-1-{stop}-done");
+            Debug.Log($"MATCH stop 1 {stop} {Role} {(int)Mine.Own.Done}");
         }
 
         IEnumerator LastHumanDown()

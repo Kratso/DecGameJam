@@ -15,8 +15,8 @@ and [current design](multiplayer-mvp.md#human-movement-and-errands) give five
 choices, including the street trip. This supersedes the original four-choice
 checklist. There are ten possible lists.
 
-Live work waits for #47 and #48. [D](mvp-d-round.md) keeps its paper-only
-rule. No shared Unity assets reserved. The scene, station geometry, network
+Phases 1 to 3 run in isolation. Phase 4 connects them to the live match from
+[D](mvp-d-round.md). No shared Unity assets reserved. The scene, station geometry, network
 messages, controls, animation and UI stay unchanged. Team 2 owns the contact
 poses and private prompts. Coordinate the shared crowd code with #51 before
 integrating stations or replacing pedestrians.
@@ -136,3 +136,36 @@ controls or wire changes. Hand off the removal path to #51 after verification.
    cancelled draws and return to solo under packet loss.
 3. Keep the two-screen review of camera coverage, clothing compatibility
    with the final wardrobe and live station recovery open for integration.
+
+## Phase 4 — Play the full list in live matches
+
+Kratso with Claude owns `feature/49-4-live-errands`. Connect phases 1 to 3 to the
+scored match with placeholder prompts, ahead of #48 and #50. This phase changes
+the room, avatar, live round and menu scripts and one lookup in `PlazaCrowd`.
+No scene, prefab, package, setting, clip or art changes. Protocol 7 cannot join 6.
+
+- `PlazaRoom.StartMatch` deals each human three of the five errands with its
+  own random source. The list and progress travel only in the owner's `Score`.
+- In a scored match E works at the kiosk, postbox, bench and shop window, on the
+  list or not. The host checks the stop named in the request, the place in line
+  and the reach. Progress uses the phase 2 contact times.
+- A street trip starts to count once the player is out of sight and is earned
+  back inside. A watched exit earns nothing.
+- Moving during a visit gives it up without credit. Finished errands stay done,
+  also after being caught. Only a living finisher wins at the deadline.
+- The menu shows the list on the role card and during play, a prompt for each
+  stop and the number done in the result. Team 2 replaces these.
+- Draws without a score, used by the diagnostics, keep the kiosk and street only.
+
+The +42 postbox contact and the seated and browsing poses still need #50's
+confirmation, and the wardrobe and camera cover a two-screen review.
+
+### Reproduce the live list
+
+1. Run `python tools/check_repository.py` and `python -m unittest discover -s tools/tests`.
+2. Queue `python tools/unity_queue.py test --mode playmode --filter Live --agent reviewer`,
+   then both full test modes and the standard build.
+3. Queue `python tools/steam_playtest/verify.py build Builds/ErrandMatch` and wait. Run
+   `python tools/steam_playtest/verify.py run "<queued exe>" --match`. In the first match
+   the guest visits all four stops. The `MATCH stop` lines show progress on the guest only,
+   and none for the letter, which is not on the list.

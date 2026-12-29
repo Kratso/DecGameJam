@@ -81,11 +81,19 @@ namespace HumanosVsPalomas
             bool human = game.Current == TeamTest.Team.Human;
             Text(0, y, width, 70, human ? "You are a human" : "You are a pigeon", 48, Gold, true, TextAnchor.MiddleCenter);
             Text(0, y + 84, width, 70, human
-                ? "Buy a newspaper and stay alive until time runs out.\nBlend in with the neighbours."
+                ? "Do your errands and stay alive until time runs out.\nBlend in with the neighbours."
                 : "Find every human before time runs out.\nHitting neighbours costs your team.", 22, Cream, false, TextAnchor.MiddleCenter);
             string count = round.Stage == MatchRound.Phase.Countdown
                 ? Mathf.Max(1, Mathf.CeilToInt(Remaining(round))).ToString() : "Waiting for everybody";
-            Text(0, y + 190, width, 100, count, round.Stage == MatchRound.Phase.Countdown ? 78 : 26, Cream, true,
+            // The list arrives with the countdown. It belongs to this player alone.
+            if (human && session.Avatars.TryGetValue(session.Manager.LocalClientId, out var mine))
+            {
+                string list = "";
+                foreach (var (errand, text) in ErrandNames)
+                    if ((mine.Own.Assigned & errand) != 0) list += (list.Length > 0 ? "     /     " : "") + text;
+                Text(0, y + 168, width, 40, list, 21, Gold, true, TextAnchor.MiddleCenter);
+            }
+            Text(0, y + 210, width, 100, count, round.Stage == MatchRound.Phase.Countdown ? 78 : 26, Cream, true,
                 TextAnchor.MiddleCenter);
         }
 
@@ -101,8 +109,8 @@ namespace HumanosVsPalomas
             {
                 MatchRound.Result.LastHumanDown => ("Pigeons win", "They found every human."),
                 MatchRound.Result.MistakeLimit => ("Humans win", "The pigeons hit too many neighbours."),
-                MatchRound.Result.LivingFinisher => ("Humans win", "Somebody did their errand and survived."),
-                _ => ("Draw", "Humans survived, but nobody alive did their errand.")
+                MatchRound.Result.LivingFinisher => ("Humans win", "Somebody finished their errands and survived."),
+                _ => ("Draw", "Humans survived, but nobody alive finished their errands.")
             };
             Text(34, 110, 812, 70, winner, 48, Gold, true, TextAnchor.MiddleCenter);
             Text(34, 184, 812, 36, reason, 21, Cream, false, TextAnchor.MiddleCenter);
@@ -113,7 +121,7 @@ namespace HumanosVsPalomas
                 var own = mine.Own;
                 Text(34, 306, 812, 34, mine.IsPigeon
                     ? $"You hit {own.Hits} human{(own.Hits == 1 ? "" : "s")} and {own.Mistakes} neighbour{(own.Mistakes == 1 ? "" : "s")}, and missed {own.Misses}."
-                    : $"You {(own.Paper ? "bought" : "did not buy")} your newspaper and {(mine.Alive ? "survived" : "were caught")}.",
+                    : $"You did {Count(own.Assigned & own.Done)} of {Count(own.Assigned)} errands and {(mine.Alive ? "survived" : "were caught")}.",
                     19, Gold, true, TextAnchor.MiddleCenter);
             }
             if (!room.IsServer)
@@ -300,7 +308,7 @@ namespace HumanosVsPalomas
             if (!bird)
             {
                 if (session.Online && game.Player && game.Player.TryGetComponent<PlazaAvatar>(out var avatar))
-                    Errands(avatar, round.Active, width, Screen.height / scale);
+                    ErrandList(avatar, round.Active, width, Screen.height / scale);
                 return;
             }
             var motor = bird.GetComponent<PigeonMotor>();
@@ -313,7 +321,7 @@ namespace HumanosVsPalomas
         }
 
         // Only this player has the list. Nothing in the plaza shows whose errand it is.
-        void Errands(PlazaAvatar avatar, bool scored, float width, float height)
+        void ErrandList(PlazaAvatar avatar, bool scored, float width, float height)
         {
             if (!avatar.Alive)
             {
@@ -322,12 +330,20 @@ namespace HumanosVsPalomas
             }
             if (scored)
             {
-                // Only the newspaper counts until #49. The streets still offer a way out.
-                bool paper = avatar.Own.Paper;
-                Fill(20, 72, 322, 69, Shade);
-                Text(35, 76, 300, 28, "Your errand", 15, Gold, true);
-                Text(35, 104, 300, 28, paper ? "Done   Stay alive until time runs out" : "To do   Buy a newspaper", 16,
-                    paper ? Gold : Cream);
+                var own = avatar.Own;
+                int total = Count(own.Assigned), finished = Count(own.Assigned & own.Done);
+                Fill(20, 72, 322, 69 + total * 29, Shade);
+                Text(35, 76, 300, 28, $"Your errands     {finished} / {total}", 15, Gold, true);
+                float row = 104;
+                foreach (var (errand, text) in ErrandNames)
+                {
+                    if ((own.Assigned & errand) == 0) continue;
+                    bool ticked = (own.Done & errand) != 0;
+                    Text(35, row, 300, 28, (ticked ? "Done   " : "To do   ") + text, 16, ticked ? Gold : Cream);
+                    row += 29;
+                }
+                Text(35, row, 300, 28, finished == total ? "Stay alive until time runs out" : "Any order. Other stops are cover.",
+                    15, Gold);
                 Prompt(Situation(avatar), 420, width, height);
                 return;
             }
@@ -353,6 +369,20 @@ namespace HumanosVsPalomas
             (PlazaAvatar.Tasks.Paper, "Buy a newspaper"), (PlazaAvatar.Tasks.Street, "Leave and come back")
         };
 
+        static readonly (Errands, string)[] ErrandNames =
+        {
+            (Errands.Paper, "Buy a newspaper"), (Errands.Post, "Post a letter"), (Errands.Bench, "Feed the pigeons"),
+            (Errands.Window, "Look in the shop window"), (Errands.Street, "Leave and come back")
+        };
+
+        static int Count(Errands list)
+        {
+            int count = 0;
+            foreach (var (errand, _) in ErrandNames)
+                if ((list & errand) != 0) ++count;
+            return count;
+        }
+
         static string Situation(PlazaAvatar avatar)
         {
             var trip = avatar.Outing;
@@ -370,7 +400,14 @@ namespace HumanosVsPalomas
             {
                 case PlazaAvatar.Step.InLine:
                     return (stop.Place == 1 ? "Your turn" : $"Number {stop.Place} in line") + "     Move to leave";
-                case PlazaAvatar.Step.Buying: return "Buying a newspaper";
+                case PlazaAvatar.Step.Buying:
+                    return stop.Stop switch
+                    {
+                        Errand.Post => "Posting a letter     Move to stop",
+                        Errand.Bench => "Feeding the pigeons     Move to stop",
+                        Errand.Window => "Looking in the window     Move to stop",
+                        _ => "Buying a newspaper"
+                    };
                 case PlazaAvatar.Step.SteppingAside: return "Stepping aside";
                 case PlazaAvatar.Step.Reading: return "Reading     Move to stop";
                 case PlazaAvatar.Step.Stopping: return null;
@@ -379,13 +416,16 @@ namespace HumanosVsPalomas
             {
                 case PlazaAvatar.Refusal.LineFull: return "Line full";
                 case PlazaAvatar.Refusal.GoToBack: return "Move to the back of the line";
-                case PlazaAvatar.Refusal.GoToCounter: return "Step up to the counter";
+                case PlazaAvatar.Refusal.GoToCounter: return "Step closer to the front";
                 case PlazaAvatar.Refusal.Blocked: return "Somebody or something is in the way";
                 case PlazaAvatar.Refusal.NoRoomToRead: return "Find a clear spot to read";
             }
             switch (avatar.Available)
             {
                 case PlazaAvatar.Offer.Line: return "E   Join the newspaper line";
+                case PlazaAvatar.Offer.Post: return "E   Join the postbox line";
+                case PlazaAvatar.Offer.Bench: return "E   Wait for the bench";
+                case PlazaAvatar.Offer.Window: return "E   Join the shop window line";
                 case PlazaAvatar.Offer.Read: return "E   Read the paper";
                 case PlazaAvatar.Offer.Street:
                     return trip.Note == PlazaAvatar.Note.Blocked ? "E   Leave from the middle of the street" : "E   Leave by this street";

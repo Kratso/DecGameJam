@@ -54,6 +54,8 @@ namespace HumanosVsPalomas
         }
         /// <summary>The diagnostics choose the roles.</summary>
         internal System.Random Shuffle { get; set; }
+        /// <summary>The diagnostics choose the errands.</summary>
+        internal System.Random Cards { get; set; }
         public static bool ValidTeams(int players, int birds) =>
             players <= PlazaSession.Capacity && birds >= 1 && birds < players;
 
@@ -170,6 +172,7 @@ namespace HumanosVsPalomas
             }
             ShowReady();
             var match = lobby.Current;
+            match.DealErrands(Cards ?? new System.Random());
             // The round already gave each bird a perch. The order of the humans means nothing.
             var order = new ulong[Count];
             int next = Pigeons;

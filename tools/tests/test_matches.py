@@ -25,7 +25,7 @@ class MatchTraceTests(unittest.TestCase):
     def test_wrong_on_both_screens(self):
         for old, new in (("LivingFinisher", "Draw"), ("LastHumanDown 0", "LastHumanDown 1"), (" 180", " 179"),
                          ("lobby 3 Cancelled", "lobby 3 None"), ("countdown 2", "countdown 1"),
-                         ("paper 1 human True", "paper 1 human False")):
+                         ("stop 1 Post human 2", "stop 1 Post human 6")):
             with self.subTest(old=old), self.assertRaises(ValueError):
                 matches.compare([log.replace(old, new) for log in self.logs])
 
@@ -34,7 +34,7 @@ class MatchTraceTests(unittest.TestCase):
         for bad in ([host], [guest, host], [host, guest + "MATCH lobby 3 Cancelled\n"],
                     [host, guest.replace("LastHumanDown 0 4", "LastHumanDown 0 5")],
                     [host, guest.replace("neighbour 1 human 0 None", "neighbour 1 human 1 Neighbour")],
-                    [host.replace("paper 1 bird False", "paper 1 bird True"), guest]):
+                    [host.replace("stop 1 Paper bird 0", "stop 1 Paper bird 2"), guest]):
             with self.assertRaises(ValueError):
                 matches.compare(bad)
 
