@@ -1,10 +1,10 @@
-# El Mercado audio · #56 phase 2
+# El Mercado audio · #56
 
 [Plan](multiplayer-mvp.md#voice-and-mixing) · [J2 scope](https://github.com/Kratso/DecGameJam/issues/56#issuecomment-8199920250)
 
 ## Phase 2 · Clarity and placement
 
-Build on #90 at 761b23d. Keep the 13 original sources and their identifiers. Check loudness, transients, tails and stereo before adjusting levels. Give music a clear place, locate the world and ambience around the listener, keep close movement legible and leave space for speech and dives. Route existing audio to separate buses, exercise the controls, listen to the result and measure the built player. Verify settings, role changes, source limits and menu state through the Unity queue. Check the combined local market and movement player separately. Unwritten effects, captions and two-PC sign-off remain on #56.
+Build on #90 at 761b23d. Keep the 13 original sources and their identifiers. Check loudness, transients, tails and stereo before adjusting levels. Give music a clear place, locate the world and ambience around the listener, keep close movement legible and leave space for speech and dives. Route existing audio to separate buses, exercise the controls, listen to the result and measure the built player. Verify settings, role changes, source limits and menu state through the Unity queue. The [production market](market-integration.md) includes the J2 mix. The [full SFX pass](#j3-complete-action-sfx) remains open.
 
 ## Listening controls
 
@@ -72,3 +72,13 @@ menu return. Adjust, mute and restore each family, restart the player and
 verify the saved settings. On two PCs check simultaneous voices, mute, a close
 dive and disconnect before sign-off. Keep #56 open for further cues, accessible
 equivalents and the two-computer listening pass.
+
+## J3 Complete action SFX
+
+**Deferred** · [#56](https://github.com/Kratso/DecGameJam/issues/56) stays open. J2 supplies the current mix. Claim this pass separately with the audio and gameplay owners when production starts. Keep the approved score and spatial balance as the reference.
+
+1. **Audit the library.** Map each of the [48 planned files](multiplayer-mvp.md#sound-asset-list) to an existing master, a new take or an explicit replacement. Document the event ID, action, contact time, emitter, audience, channel, priority, variations, cancellation and visible equivalent. The 13 J2 sources include music and ambience. Count only verified matches towards the 48.
+2. **Finish world actions.** Cover market zones, steps and scuffs, purchase, unfolding and page turns, letter and slot, sitting, feeding, browsing, wardrobe and the four stall sounds. Use the same contacts for players, neighbours and decoys. Trigger the fabric warning five seconds before the switch. Check both sides of each [hand and seat contact](market-motion.md#contact-rules).
+3. **Finish flight and danger.** Cover wing variants, glide, wind-up, launch, perch, landing, both committed dive rushes, pull-up, body, hard surface and canvas hits. Place sounds in 3D and give threats priority over distant repetition. A miss cannot play a hit. Identical victim sounds protect hidden roles.
+4. **Finish private and round feedback.** Cover focus, accept, cancel, rejection, private task credit, bird-only marks, penalty, countdown, start, final warning and the three non-musical results. Bind feedback to the same event IDs as the HUD. Stop loops on interruption, role changes and teardown. Suppress duplicate events after network repair.
+5. **Deliver and verify.** Supply original or cleared 48 kHz masters, mono positional effects, seamless loops, import settings and the source and credit ledger. Run event and reset tests via the Unity queue. On two PCs compare a real visit with a decoy, cancel on either side of contact, hear one paper fold remotely and keep the task tick private. Test several talkers, a crowded dive, a covered impact and a rematch on headphones and speakers. Verify time-critical cues with the volume at zero and captions enabled. Record the results and any outstanding cues on #56 before sign-off.

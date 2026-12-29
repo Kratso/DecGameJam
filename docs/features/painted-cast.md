@@ -1,5 +1,7 @@
 # Painted cast for El mercado
 
+> Use [Live](../../Assets/Characters/Live/) for game actors and [PaintedCast](../../Assets/Characters/PaintedCast/) to edit their source models. Both use the production controllers. See the [market guide](market-integration.md).
+
 [Issue #44](https://github.com/Kratso/DecGameJam/issues/44) · [G1 claim](https://github.com/Kratso/DecGameJam/issues/44#issuecomment-8181333349) · [MVP handoff](multiplayer-mvp.md#character-modelling-and-rigging)
 
 ## Goal
@@ -24,7 +26,7 @@ Drag a [prefab](../../Assets/Characters/PaintedCast/Prefabs/) into an empty scen
 
 - The human rig uses the 78 bone bindings from the existing Alba export. The common unadorned head reaches 1.75 m in the reference pose. Hair and hats add height. Body, speed, controller, root and the gameplay capsule stay independent of the outfit.
 - The pigeon uses a 0.35 m reference height and the eight existing Paloma01 pivots. A hidden Key transform preserves the animation path. The ten bindings also include `Body/Head/BeakLower` and `Body/Head/BeakSocket`. At rest both beak halves meet. Rotate the lower joint by +27° around local X to test clearance. The socket belongs to the head and points forward along +Z. Keep it empty until the gameplay team assigns an upgrade.
-- The Animator references the existing [human and pigeon controllers](character-animations.md), with root motion off. For a bench test use its existing local seating marker at (0, 0, 0.52). Inspect the clips as fit references. This library defines no motion, equipment or network behaviour.
+- The Animator references the [market controllers](market-motion.md), with root motion off. For a bench test use its existing local seating marker at (0, 0, 0.52). Inspect the clips as fit references. This library defines no motion, equipment or network behaviour.
 - The human prefabs are FBX variants. The bird prefab references the FBX meshes directly, with the extra FBX conversion node removed to keep the original paths. If a skeleton changes, use **Humanos vs Palomas → Painted cast → Rebuild library variants** after import and inspect the resulting prefab diffs. The rebuild owns the fourteen generated prefab definitions.
 - One active skinned renderer, one submesh and one material per figure. Screen-height thresholds are 20%, 7.5% and 0.2% before the project's LOD bias. All three meshes live in one FBX and share the same rig. LODs reduce visible triangles. They do not stream mesh memory.
 
@@ -94,4 +96,4 @@ The existing project supplies the original rig, contact conventions and clips. T
 
 ## Later phases — Animation and gameplay
 
-New motion, timings, live changes and cancellations, network decisions, camera checks and match integration remain separate. Keep #44 open on model delivery.
+See [live motion](live-motion.md) for the integrated timings, outfit changes, interruptions and multiplayer checks.

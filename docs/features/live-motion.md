@@ -8,7 +8,7 @@ Use the approved performances during ordinary solo and multiplayer gameplay. A p
 
 ## Dependencies and shared assets
 
-The base is origin/main at 6b9f163. Carry the [painted cast](painted-cast.md) from #91 and the complete [motion library](market-motion.md) from #93, including the approved G2 clips, without changing their identities. Coordinate visual hooks with #42, #46, #50 and #53. Leave the #58 clock, scene ownership, transport, scoring, inventory decisions, contact queries, project settings and package list alone. Verify the #85 market and #90 sound together in an isolated playtest.
+The base is origin/main at 6b9f163. Carry the [painted cast](painted-cast.md) from #91 and the complete [motion library](market-motion.md) from #93, including the approved G2 clips, without changing their identities. Coordinate visual hooks with #42, #46, #50 and #53. Leave the #58 clock, scene ownership, transport, scoring, inventory decisions, contact queries, project settings and package list alone. See [G5](market-integration.md) for the combined scene and sound baseline.
 
 ## Phase G4 — Live motion and Windows development player
 
@@ -42,6 +42,7 @@ Use the shared queue in [the Unity workflow](../workflows/unity-queue.md) with U
 python tools/check_repository.py
 python tools/unity_queue.py test --mode editmode --agent codex
 python tools/unity_queue.py test --mode playmode --agent codex
+python tools/unity_queue.py build --agent codex
 python tools/unity_queue.py build --profile "Assets/HumanosVsPalomas/Editor/Market Development.asset" --agent codex
 ```
 
@@ -49,6 +50,6 @@ Look for the live binding checks, the 30 and 120 Hz flight, local gestures, solo
 
 Launch the resulting Windows player normally to play. For a rendered check, give the development player `-motion-check -logFile "<new writable directory>/player.log"` in windowed mode. It starts both roles, samples all 50 actions on their actual controllers, checks the active state and clip weight, restores play and exits. The 54 camera images in the sibling `MotionChecks` directory are local evidence. Keep them out of source control.
 
-### Local art playtest
+### Production market
 
-The branch carries only the approved cast and motions plus this integration. The separate Windows review player also layers the assets from the unmerged market at #85 (`f323bb1`) and audio at #90 (`761b23d`) in a detached local worktree. This avoids overwriting the scene on the integration branch or changing either team's source branch. Check the draft PR for the tested revisions, results and any remaining limitations.
+The [production checkout](market-integration.md) includes the fitted square, the painted cast, the live motions and the J2 mix. F6 and F8 are mutually exclusive. The active viewer handles input first, followed by the sound controls and then the shortcut to enter the viewer. Both Windows profiles use the global scene list.

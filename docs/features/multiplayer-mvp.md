@@ -2,9 +2,9 @@
 
 **Build one complete three-minute match in El mercado.** A human buys a newspaper, posts a letter and feeds the birds while a wind-up pigeon tries to pick them out of a crowd. The test of the game is whether the pigeon attacks because of a choice the human made.
 
-![A pigeon watches the crossing between the two rows of market stalls as Bruno walks past two shoppers](market-neighbours-crossing.jpg)
+![The main crossing in the fitted square](mercado/sol/market.jpg)
 
-*Staged character review in the wooden market. The pigeon on the awning and the shoppers illustrate the sightlines. The networked encounter is still to be built.*
+*The [production market](market-integration.md) uses Sol de azulejo, the painted cast and the live motion library. The earlier market illustrations below document the planning stage.*
 
 **Build first.** Put one friend in the newsstand queue among neighbours. The other watches from a perch and dives into the line. Resolve the first contact once, show the result and draw again. Only the human should know whether buying the paper counted.
 
@@ -264,7 +264,7 @@ Use the [twelve existing designs](market-neighbours.md) as the common cast. A pl
 
 ## Animation and contact timing
 
-Use the [50 existing clips](character-animations.md) as the motion library. Keep root motion off. The host decides whether an action completed. Animators display that decision at a shared action time, even if a model was off camera or a packet arrived late.
+Use the [50 live market clips](market-motion.md) and [production controllers](live-motion.md). Keep root motion off. The host decides whether an action completed. Animators display that decision at a shared action time, even if a model was off camera or a packet arrived late.
 
 | State group | Reuse and connect | Inspect or author |
 | --- | --- | --- |
@@ -477,6 +477,8 @@ The remaining work makes the match understandable without a developer beside the
 **Review.** Start cold at 720p. Read three tasks and find the mailbox without labels over people. Turn audio off and detect a dive from behind. Test zoom through a roof edge, long names, reduced motion and a role change. Confirm the settings remain and the task list clears.
 
 ### J Complete audio and voice
+
+**[J3 · Complete action SFX](market-audio.md#j3-complete-action-sfx) is deferred.** The current market includes the J2 spatial mix. Keep [#56](https://github.com/Kratso/DecGameJam/issues/56) open for full action coverage, event timing, private feedback, accessible warnings and two-PC listening tests.
 
 **UI leads, 3 to 5 days, after D.** Own cue exports, positional emitters and mixer settings. Gameplay implements the voice lifecycle and mute rules. Bind feedback to the same event IDs used by the HUD. Verify import settings, masters and source credits.
 

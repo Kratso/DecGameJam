@@ -1,7 +1,11 @@
 # Humanos vs. Palomas
 
-See the [multiplayer MVP plan](docs/features/multiplayer-mvp.md) for the first
-playable round, remaining art and gameplay work, production estimates and release tests.
+**El mercado · Sol de azulejo** is the main scene. Start new work with the
+[production assets and Blender sources](docs/features/market-integration.md).
+The [multiplayer MVP plan](docs/features/multiplayer-mvp.md) tracks remaining
+gameplay, sound and release work.
+
+![Sol de azulejo](docs/features/mercado/sol/market.jpg)
 
 Install the exact Unity Editor version in ProjectSettings/ProjectVersion.txt via Unity Hub. Clone with your own GitHub account and add the checkout to Unity Hub. Start Codex, Claude Code or Antigravity from the checkout root. The team's rules live in [AGENTS.md](AGENTS.md).
 
@@ -9,15 +13,16 @@ Install the exact Unity Editor version in ProjectSettings/ProjectVersion.txt via
 
 1. Open the repository root with Unity **6000.6.7f1**. Open
    [ElMercado.unity](Assets/HumanosVsPalomas/Scenes/ElMercado.unity) and press Play.
-   Choose **Explore solo** to [move around](docs/features/player-movement.md)
-   or try the [Steam playtest](docs/features/steam-multiplayer.md) with friends.
-   Errands, combat and NPCs are outside this movement playtest.
-2. Select **El mercado** in the Hierarchy and inspect **Market Layout**.
-   Run **Humanos vs Palomas → Check map layout** to check references,
-   ground support and clearance. Look for the result in the Console.
-3. In **File → Build Profiles**, select Windows x64, keep ElMercado first
-   and enabled, and build to `Builds/`. Launch the player and compare the
-   view. Install the Windows build module if needed.
+   Choose **Explore solo**. Try **1** for a human or **2** for the pigeon.
+   Press **E** at a queue or Space to take flight. **F8** opens the
+   [sound controls](docs/features/market-audio.md). See the
+   [interaction guide](docs/features/live-motion.md#what-a-player-can-try).
+2. Run **Humanos vs Palomas → Check production market** to verify the saved
+   scene and actor bindings. Use **Check map layout** in the open market
+   to check references, ground support and clearance. See the Console.
+3. In **File → Build Profiles**, use Windows x64 with ElMercado first on
+   the global list and build to `Builds/`. The **Market Development** profile
+   uses the same scene and adds offline **F6** animation review.
 
 ### Play with friends on Windows x64
 
@@ -32,10 +37,13 @@ voices. Use the menu to mute a single player. Solo play works offline.
 
 ### Develop against the scene
 
-Use the [game design](docs/features/palomas.md) and [market plan](docs/features/planos/plaza-2.png).
+See the [game design](docs/features/palomas.md) and [fitted plan](docs/features/mercado/sol/layout.jpg).
 The 100 × 70 m plaza is centered on the world origin. North is +Z, east is
 +X and one unit is one meter. The crossing is open between two rows of
-three instances of `CoveredStalls`. Edit the prefab to change all six.
+three groups of stalls. Use **Humanos vs Palomas → Edit market stall**.
+The [stall kit](Assets/HumanosVsPalomas/Market/Prefabs/Stalls/) shares one frame
+across the trades. Use [Live](Assets/Characters/Live/) for the current cast.
+The earlier wooden environment and character models are legacy references.
 
 Under `Assets/HumanosVsPalomas/`, keep game scripts in `Runtime/` and
 editor tools in `Editor/`. Reference the scene's [MarketLayout](Assets/HumanosVsPalomas/Runtime/MarketLayout.cs)
