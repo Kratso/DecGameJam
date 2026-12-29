@@ -30,6 +30,10 @@ namespace HumanosVsPalomas
         public string Message { get; set; } = "";
         public bool Online => State != Phase.Offline;
         public bool InRound => Room && Room.Playing;
+        internal GuestClock Clock { get; private set; }
+        internal double MatchTime => Clock?.Time ?? Manager.ServerTime.Time;
+        internal int MovementTick => Clock != null && Room && Room.State.Active
+            ? Clock.Tick : Manager.ServerTime.Tick;
 
         TeamTest game;
         GameObject roomPrefab;
@@ -252,8 +256,13 @@ namespace HumanosVsPalomas
             if (State == Phase.Connecting && Room && Manager.IsConnectedClient)
             {
                 State = Phase.Connected;
+                if (!Manager.IsServer)
+                    Clock = new GuestClock(Time.realtimeSinceStartupAsDouble, Manager.ServerTime.Time);
                 Message = "";
             }
+            // Track the initial offset in the lobby too, before any HUD or avatar exists.
+            if (Clock != null)
+                Clock.Advance(Time.realtimeSinceStartupAsDouble, Manager.ServerTime.Time, Room ? Room.State : default);
             if ((State == Phase.Opening || State == Phase.Connecting) && Time.unscaledTime >= deadline)
                 Leave("Connection timed out. Ask the host for a new invite.");
             if (State == Phase.Leaving && (!Manager || !Manager.ShutdownInProgress && !Manager.IsListening))
@@ -324,6 +333,7 @@ namespace HumanosVsPalomas
             if (!Online)
                 return;
             State = Phase.Leaving;
+            Clock = null;
             Voice.End();
             Street.End();
             if (game)

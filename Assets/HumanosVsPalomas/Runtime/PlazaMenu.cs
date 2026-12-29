@@ -66,7 +66,7 @@ namespace HumanosVsPalomas
         // The screens of a scored round are placeholders. #48 and #54 own the final ones.
         // A guest's estimate of the server clock runs slightly behind. Never show more than the full stage.
         float Remaining(RoundState round) =>
-            Mathf.Clamp((float)(round.Until - session.Manager.ServerTime.Time), 0,
+            Mathf.Clamp((float)(round.Until - session.MatchTime), 0,
                 (round.Stage == MatchRound.Phase.Countdown ? MatchRound.CountdownTicks : MatchRound.PlayTicks) /
                 (float)MatchRound.Hz);
 

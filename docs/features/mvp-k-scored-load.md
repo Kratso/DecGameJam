@@ -11,7 +11,7 @@ route before integrated acceptance.
 ## Dependencies and shared assets
 
 Use the scored lifecycle merged in #83 and the detached NGO diagnostic build.
-No shared Unity assets, production code, mark, recovery or #84 fixture edits.
+No shared Unity assets, mark, recovery or #84 fixture edits.
 Integrated K waits for #52, #53, #54, #55, #56 and #57 and a common candidate with #59.
 
 ## Phase 1 — Local scored load
@@ -50,6 +50,22 @@ diagnostic entry points in verify.py and PlazaCheck.cs on feature/58-1-scored-lo
   Check 250 ms from one second onward, verify normal smoothing on redraw
   and trace real movement decisions. Separate natural impaired 12/1 runs
   from a deliberately late guest start.
+
+## Phase 1B — Guest clock
+
+Kratso with Codex owns the production clock follow-up on #89. Keep the
+clock per guest connection in PlazaSession, use it for the PlazaMenu round
+timer and scored PlazaAvatar movement and stop timestamps. Retain the host
+clock and freshness gates. Leave NGO, transport, scoring and actions alone.
+
+- Seed from synchronized time on connection, catch up at up to 2× through
+  the first countdown's first second and preserve 99–110% smoothing across
+  redraws. Reset on disconnect. Test stalls, backwards samples, reconnect
+  and redraw with queued Edit Mode and Play Mode checks.
+- Build the regular Windows player and verify the actual shipping clock
+  and movement timestamps in the detached impaired 12/1 load. Compare
+  deadline spread after one second and actual rejection reasons. Record
+  sampling gaps, controls and remaining live checks for review.
 
 ## Phase 2 — Integrated candidate
 

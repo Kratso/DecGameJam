@@ -604,7 +604,7 @@ namespace HumanosVsPalomas
             else if (Time.unscaledTime >= nextSend)
             {
                 nextSend = Time.unscaledTime + 1f / PlazaSession.TickRate;
-                DriveRpc(session.Street.Round, ++sent, NetworkManager.ServerTime.Tick, direction, climb, run, aim, target);
+                DriveRpc(session.Street.Round, ++sent, session.MovementTick, direction, climb, run, aim, target);
             }
         }
 
@@ -619,7 +619,7 @@ namespace HumanosVsPalomas
             {
                 // A reliable stop can queue behind a retransmission. Also
                 // clear input on the ordinary movement channel immediately.
-                DriveRpc(session.Street.Round, ++sent, NetworkManager.ServerTime.Tick, Vector3.zero, 0, false, false, default);
+                DriveRpc(session.Street.Round, ++sent, session.MovementTick, Vector3.zero, 0, false, false, default);
                 StopRpc(session.Street.Round, sent);
             }
         }
