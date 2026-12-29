@@ -67,6 +67,19 @@ clock and freshness gates. Leave NGO, transport, scoring and actions alone.
   deadline spread after one second and actual rejection reasons. Record
   sampling gaps, controls and remaining live checks for review.
 
+The estimate belongs to a connection. PlazaSession seeds it from NGO when
+the room connects and advances it with local monotonic time every Update,
+including in the lobby. A guest that reconnects gets a fresh estimate even
+when its first draw number is greater than one. The first observed countdown
+ends accelerated catch-up one second later. The session keeps the clock
+through subsequent lobbies and redraws and discards it on leaving.
+
+The round HUD subtracts this estimate from the published deadline. Scored
+movement and its immediate stop packet use the same estimate, floored to
+30 Hz ticks. Hosts keep NGO time. Unscored movement, reliable actions,
+trip and flight timers, sequence checks and the host's age limits are
+unchanged. This does not change NGO's own clock or its delivery channel.
+
 ## Phase 2 — Integrated candidate
 
 Gameplay and UI agree on a candidate and machines after prerequisites land.
@@ -514,5 +527,75 @@ sent with fast timestamps, 77 were accepted and three failed sequence.
 No observed original smoothed timestamp exceeded 15 ticks in these runs.
 There is no demonstrated incremental movement benefit over ordinary smoothing.
 
-These are short headless diagnostics. Keep the join gaps open and test
-clock recovery after reconnect separately before proposing a shipping change.
+These are short headless diagnostics from before the production change.
+
+## Production clock verification
+
+Run the Edit Mode suite, Play Mode reconnect and lifecycle checks, and
+regular player build from the committed checkout through the queue.
+
+    python tools/unity_queue.py test --mode editmode --agent codex58
+    python tools/unity_queue.py test --mode playmode --agent codex58 --filter "GuestClockSurvivesRedrawAndRestartsOnReconnect;RoundLifecycle"
+    python tools/unity_queue.py build --agent codex58
+
+Use the detached build procedure under phase 1 for the following checks.
+Run the impaired case repeatedly, then repeat without impairment.
+
+    python tools/steam_playtest/verify.py run "<exe>" --players 12 --load 1 --seed 58 --drive-clock production --impaired
+
+In this mode the observer passes through the game's actual movement tick.
+It reads the session clock used by PlazaMenu, including its sample time and
+acquisition state. In `load.json`, `drive.fast` is this production trace.
+The earlier `clocks` and `draws[].clock_ms` remain the raw NGO comparison.
+The diagnostic `fast` mode uses a separate instance of the same GuestClock
+starting at the all-peer check so `--late-start` can still inject its offset
+without changing the game's connection clock.
+
+### Production checks on Windows x64
+
+Unity 6000.6.7f1. Requests 451–453 used a75b0919f95e65d4a405256f77b84a115a682fd7
+and snapshot 4f279bff4d89a9f751d6343e64bc4879c58fd104. All 105 Edit Mode
+tests passed. The new Play Mode test preserved the same guest clock across
+two draws and acquired a new one after reconnect. Four round lifecycle
+tests passed. The regular player built and ran headlessly for ten seconds
+without logged exceptions. This startup check did not inspect the HUD.
+
+One additional recovery test failed on its empty-score expectation at
+`ScoredRecoveryTests.cs:207`. Request 455 reproduced the same failure on
+unchanged main 6b9f163, snapshot d49151f18f0c59cec394bef4e3a7033a914088e9.
+The human now receives an assigned errand card. Review that expectation
+separately. The recovery fixture and scoring logic are unchanged here.
+
+Queue 454 used b1acc4d88ae9008d1e8d5b5f0f5cf127ddb4c1bd plus the detached
+observers, snapshot 6ad097fd5147f461074d672301ec5ad650f3978c. The following
+sessions used production stamps, two draws, 11 humans, one bird, 74 neighbours
+and seed 58. All passed result, privacy and teardown checks without retries.
+Spread peaks in ms include countdown and play from one second into each
+phase. The join column is a separate measurement after the last joined marker.
+
+| Run | Drops / reorders | Join + 1 s | Production peaks by draw | Raw NGO peak | Handled / sent | Sequence rejected |
+|---|---:|---:|---:|---:|---:|---:|
+| Impaired 68f5fb13386d | 711 / 1601 | unavailable | 157.1 / 143.4 | 799.4 | 3498 / 3676 | 185 |
+| Impaired 77e181a2827b | 725 / 1605 | 174.1 | 162.5 / 136.9 | 498.2 | 3583 / 3759 | 193 |
+| Impaired ef0688242f60 | 717 / 1616 | 175.2 | 164.7 / 208.2 | 502.2 | 3550 / 3744 | 187 |
+| Clean 9ea78e666986 | 0 / 0 | 127.5 | 124.2 / 67.2 | 124.2 | 3808 / 3808 | 0 |
+
+Across all 2,492 aligned impaired phase observations after one second,
+production exceeded 250 ms zero times, original smoothing twice and raw
+NGO 983 times. No host frame in that window lacked alignment. The first
+impaired join lacked a complete sample within 30 ms of the one-second
+mark. Its first complete sample at 1,035.1 ms measured 53.8 ms. Leave
+the join check unverified for that session.
+
+The host accepted 10,066 of 10,631 handled impaired movement requests.
+All 565 rejections failed the sequence check. No stale or future timestamps
+were rejected. Another 548 sends had no handler observation. The clean
+control accepted all 3,808 requests. These short simulated tests leave
+Steam, hardware, a visual HUD check and sustained K acceptance open.
+
+Separate offset regression 7c9964323098 used `--drive-clock fast --impaired
+--late-start` on queue 454. With 350 ms deliberately added to guest 1's
+initial lag, GuestClock measured 185.3 ms at join + 1,019.8 ms compared
+with 374.1 ms for ordinary smoothing. It stayed within target on all 831
+aligned observations after one second. There were 203 sequence rejections
+and no age rejections among 3,570 handled requests.
