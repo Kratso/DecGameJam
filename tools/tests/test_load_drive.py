@@ -1,5 +1,6 @@
 """Actual handler decisions, missing sends, and the two live time estimates."""
 from pathlib import Path
+from dataclasses import replace
 import sys
 import tempfile
 import unittest
@@ -64,6 +65,45 @@ class DriveTests(unittest.TestCase):
             (self.root / "smooth-1").write_text(trace)
             with self.assertRaisesRegex(ValueError, "smoothed"):
                 load_drive.report(self.root, [frames, frames], "raw")
+
+    def test_fast_window_ends_once_and_splits_the_boundary_frame(self):
+        start = Frame(0, 0, 350000, 0, 0, "Lobby", 0, 0, 0, "joined")
+        first = replace(start, draw=1, stage="Countdown")
+        frames = [start, first, first, first, replace(first, draw=2)]
+        path = self.root / "fast-1"
+        data = ("mono_us,server_us,acquiring\n0,0,1\n100000,200000,1\n"
+                "1000000,1100000,1\n1200000,1410000,0\n2200000,2510000,0\n")
+        path.write_text(data)
+        result = load_drive.fast_trace(path, frames, 350000)
+        self.assertEqual(result[-1].server_us, 2510000)
+        with self.assertRaisesRegex(ValueError, "offset"):
+            load_drive.fast_trace(path, frames, 0)
+        for bad in (data.replace("2510000,0", "2510000,1"), data.replace("1410000", "1420000"),
+                    data.replace("2510000", "2700000"), data.replace("2510000", "2300000")):
+            path.write_text(bad)
+            with self.assertRaises(ValueError):
+                load_drive.fast_trace(path, frames, 350000)
+
+    def test_fast_tick_rounding_and_handler_check(self):
+        header, *rows = self.send.read_text().splitlines()
+        fast = [header.replace("smooth,", "smooth,fast_us,")]
+        for row in rows:
+            tick = int(row.split(",")[4])
+            fast.append(row.replace(",send", f",{round(tick * 1e6 / 30)},send"))
+        self.send.write_text("\n".join(fast))
+        first, _ = load_drive.movement(self.root, 2, "fast")
+        self.assertEqual(first["stale"], 1)
+        self.send.write_text(self.send.read_text().replace("333333,send", "366668,send"))
+        with self.assertRaisesRegex(ValueError, "send"):
+            load_drive.movement(self.root, 2, "fast")
+
+    def test_join_check_uses_last_join_and_ignores_different_stages(self):
+        h = Frame(0, 0, 0, 0, 0, "Lobby", 0, 0, 0, "joined")
+        host = [h, replace(h, wall_us=1000000), replace(h, wall_us=1105000, server_us=1105000)]
+        guest = [replace(h, wall_us=100000), replace(h, wall_us=1100000, server_us=850000,
+                                                   until_us=9000000, stage="Countdown")]
+        self.assertEqual(load_drive.after_join([host, guest]), dict(at_ms=1005, spread_ms=250))
+        self.assertIsNone(load_drive.after_join([host[:-1], guest]))
 
     def test_hook_only_matches_expected_production_gates(self):
         avatar = self.root / "PlazaAvatar.cs"

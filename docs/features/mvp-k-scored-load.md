@@ -422,3 +422,81 @@ catch-up cap left the estimate over target through 1.287 s. No smoothed
 play or redraw observation exceeded target. Test initial synchronization
 and reconnect separately before adopting a clock. The short, staged runs
 do not establish sustained movement quality, Steam behavior or K acceptance.
+
+## Faster initial guest synchronization
+
+Use the detached build procedure above, then repeat the first command and
+run the deliberate late start separately.
+
+    python tools/steam_playtest/verify.py run "<exe>" --players 12 --load 1 --seed 58 --drive-clock fast --impaired
+    python tools/steam_playtest/verify.py run "<exe>" --players 12 --load 1 --seed 58 --drive-clock fast --impaired --late-start
+
+Both guest estimates start together. The original smoother advances at
+99–110% of elapsed local time. The trial permits up to 200% forward speed
+to catch up to NGO from join through the first second of the guest's first
+countdown. It then uses 99–110% for the rest of the connection. The cutoff
+splits the crossing frame and never restarts. Only the fast estimate stamps
+DriveRpc in these runs. The optional late start subtracts 350 ms from both
+initial estimates for process 1 only. NGO and the host remain unchanged.
+
+- Compare `load.json` → `clocks`, `drive.smooth` and `drive.fast` on the same
+  frames. The reader checks the initial offset, monotonic rate bounds and
+  single acquisition window in `fast-N` through redraw. Guest movement
+  rows record `fast_us` at send for checking the selected 30 Hz tick.
+- `drive.after_join` compares just clock offsets despite different lobby or
+  loading stages. Use the first host frame 1,000–1,030 ms after the last
+  joined marker with all guest frames within 30 ms. Null means unverified.
+- In each countdown and play phase, `first_after_second` shows the first
+  aligned observation at or after 1,000 ms from the host phase start.
+  `settled` reports all such observations through the usual cutoff.
+  Compare aligned counts with `settled_host_frames` for sampling gaps.
+  `last_over_ms` is the last observed exceedance anywhere in that phase.
+  A successful fixture run can still miss a timing target.
+
+### Queue 450 on Windows x64
+
+Unity 6000.6.7f1, source bf31a0377f478d8ee2889ea16add7b8fab60a7be
+plus detached fixtures, snapshot 30de2a2d4097fb2117d06d90ba9fdc08bb2c5217.
+Five natural starts and one offset start, all impaired loopback, 11 humans,
+one bird and 74 neighbours. Each completed both results, privacy and cleanup
+checks with zero retries. All players exited. Times below are milliseconds.
+Draw peaks combine countdown and play samples from one second into each
+phase. Sequence counts are actual host rejections in draw order.
+
+| Start and run | Drops / reorders | Fast at join + 1 s | Fast peaks by draw | Aligned / host | Handled / sent | Sequence by draw |
+|---|---:|---:|---:|---:|---:|---:|
+| A c30ce2599a3d | 722 / 1612 | unavailable | 213.5 / 152.1 | 828 / 828 | 3573 / 3758 | 78 / 120 |
+| B 16b410635428 | 737 / 1781 | 120.9 | 144.9 / 134.8 | 797 / 805 | 3573 / 3748 | 101 / 97 |
+| C 335623d3e3f2 | 721 / 1615 | 178.7 | 179.6 / 151.2 | 827 / 827 | 3575 / 3763 | 92 / 109 |
+| D 88f948dc14e7 | 721 / 1641 | unavailable | 159.7 / 145.5 | 828 / 828 | 3602 / 3783 | 97 / 108 |
+| E dc847c0e7450 | 723 / 1661 | 198.8 | 186.1 / 137.3 | 827 / 827 | 3620 / 3797 | 95 / 108 |
+| Offset be6fc7d3eefb | 708 / 1652 | 192.6 | 181.1 / 148.9 | 811 / 815 | 3446 / 3632 | 68 / 105 |
+
+**Natural starts.** Neither smoother exceeded 250 ms on any of 4,107
+aligned observations after one second. Raw exceeded it on 1,566. No
+acceleration restarted on redraw. The previous slow-start miss did not
+recur naturally. Loading gaps prevented a join-window verdict in A and D.
+Their first full samples were 210.4 ms at 1,038.5 ms and 165.4 ms at
+1,099.0 ms respectively. Eight phase observations in B also lacked alignment.
+
+**Deliberate offset.** Guest 1 already started about 502 ms behind the host
+before the extra 350 ms. At 1,000.1 ms after the last join the old smoother
+had 756.4 ms spread and fast had 192.6 ms. Of 811 aligned phase observations
+after one second, 166 exceeded target with the old smoother and zero with
+fast. Four host observations lacked alignment. In a separate offline replay
+of queue 449 Raw B's original first countdown, applying both caps to the
+recorded frame deltas and NGO estimates reduced the post-second peak from
+277.5 to 155.9 ms and misses from 17 to zero of 114.
+
+**Movement.** Across natural sessions the host accepted 16,938 of 17,943
+handled inputs and rejected 1,005 for sequence. Another 906 sends had no
+handler record. In the offset case it accepted 3,273 of 3,446, rejected
+173 for sequence and had no record for 186 sends. Zero stale or future
+rejections across both draws in all six sessions. At the observed handler
+ticks 80 natural raw timestamps exceeded 15 ticks. Of those packets actually
+sent with fast timestamps, 77 were accepted and three failed sequence.
+No observed original smoothed timestamp exceeded 15 ticks in these runs.
+There is no demonstrated incremental movement benefit over ordinary smoothing.
+
+These are short headless diagnostics. Keep the join gaps open and test
+clock recovery after reconnect separately before proposing a shipping change.

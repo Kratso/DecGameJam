@@ -312,7 +312,7 @@ def exercise(args):
                     print("Delivery trace", report["delivery"])
                 report["clocks"] = [load_clocks.analyze(traces, draw) for draw in (1, 2)]
                 if args.drive_clock:
-                    report["drive"] = load_drive.report(directory, traces, args.drive_clock)
+                    report["drive"] = load_drive.report(directory, traces, args.drive_clock, args.late_start)
                     print("Drive decisions", report["drive"]["movement"])
                 for draw, clocks in zip(report["draws"], report["clocks"]):
                     if abs(draw["clock_ms"] - clocks["sample"]["spread_ms"]) > 1:

@@ -29,6 +29,19 @@ def peer(lag=0, wire=0, origin=0):
 
 
 class ClockTests(unittest.TestCase):
+    def test_one_second_boundary_and_exact_target(self):
+        host, guest = peer(), peer(lag=250000)
+        for rows in (host, guest):
+            start = rows[1]
+            rows.insert(2, replace(start, wall_us=start.wall_us + 1000000,
+                                   server_us=start.server_us + 1000000))
+        guest[1] = replace(guest[1], server_us=guest[1].server_us - 1)
+        countdown = analyze([host, guest], 1)["countdown"]
+        self.assertEqual(countdown["first_after_second"]["at_ms"], 1000)
+        self.assertEqual(countdown["last_over_ms"], 0)
+        self.assertEqual(countdown["settled_host_frames"], 1)
+        self.assertEqual(countdown["settled"], dict(aligned=1, peak_ms=250, over_250=0))
+
     def test_guest_clock_with_identical_published_deadline(self):
         clocks = analyze([peer(), peer(lag=380000)], 2)
         self.assertEqual(clocks["sample"]["spread_ms"], 380)
