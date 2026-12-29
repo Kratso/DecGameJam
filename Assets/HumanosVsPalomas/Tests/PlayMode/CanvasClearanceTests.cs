@@ -16,6 +16,7 @@ namespace HumanosVsPalomas.PlayTests
         CanvasClearance clearance;
         BoxCollider[][] panels;
         BoxCollider post, obstruction;
+        Transform exitFrame;
         Transform[] slots;
         Dictionary<ulong, PigeonMotor> birds;
         DiveSweep sweep;
@@ -59,6 +60,15 @@ namespace HumanosVsPalomas.PlayTests
             obstruction = Place("Temporary obstruction", Vector3.zero).AddComponent<BoxCollider>();
             obstruction.size = new Vector3(3, .02f, 3);
             solids.Add(obstruction);
+            // A 70 cm square opening. Keep the frame outside the stalls until needed.
+            exitFrame = Place("Shared exit", Vector3.down * 10).transform;
+            foreach (var side in new[] { Vector3.left, Vector3.right, Vector3.forward, Vector3.back })
+            {
+                var rim = Place("Rim", exitFrame.position + side * .75f).AddComponent<BoxCollider>();
+                rim.transform.SetParent(exitFrame);
+                rim.size = side.x == 0 ? new Vector3(2.3f, .1f, .8f) : new Vector3(.8f, .1f, .7f);
+                solids.Add(rim);
+            }
             slots = new Transform[3];
             birds = new Dictionary<ulong, PigeonMotor>();
             for (int i = 2; i >= 0; --i)
@@ -226,6 +236,55 @@ namespace HumanosVsPalomas.PlayTests
             birds[1].transform.position = start;
             Assert.Zero(Apply(603));
             Assert.AreEqual(start, birds[1].transform.position);
+        }
+
+        [Test]
+        public void TwoBlockedBirdsTakeTheSameExitInOrderWithoutResettingRecovery()
+        {
+            var centre = panels[1][0].transform.position;
+            var first = centre + Vector3.left * .5f;
+            var second = centre + Vector3.right * .5f;
+            var exit = centre + Vector3.up * .5f;
+            // At head height the rim blocks every destination except the shared centre.
+            exitFrame.position = centre + Vector3.up * .75f;
+            obstruction.transform.position = centre + Vector3.up * .43f;
+            Put(1, first, false);
+            Put(2, second, false);
+            Assert.Zero(Apply(599));
+            var dive = new Dive(match.Id, 2, 1);
+            Assert.AreEqual(Rejection.None, match.Release(dive));
+            match.Step(match.Id, match.Starts + 599, new[] { new Impact(dive, Contact.Miss) });
+            long attack = match.ForOwner(2).AttackAt;
+            birds[2].Recover(3);
+
+            Assert.AreEqual(2, Apply(600));
+            Assert.AreEqual(first, birds[1].transform.position);
+            Assert.AreEqual(second, birds[2].transform.position);
+
+            // Bird 1 wins even though the fixture inserted bird 2 first.
+            obstruction.transform.position = Vector3.zero;
+            for (int tick = 601; tick <= 602; ++tick)
+            {
+                Assert.AreEqual(1, Apply(tick));
+                AssertClear(1, first);
+                Assert.AreEqual(exit, birds[1].transform.position);
+                Assert.AreEqual(second, birds[2].transform.position);
+                Assert.AreEqual(PigeonMotor.Mode.Ground, birds[2].Current);
+                Assert.AreEqual(attack, match.ForOwner(2).AttackAt);
+                Assert.AreEqual(3f, birds[2].RecoveryLeft, .001f);
+            }
+
+            birds[1].transform.position = exit + Vector3.up;
+            Assert.Zero(Apply(603));
+            Assert.AreEqual(exit + Vector3.up, birds[1].transform.position);
+            AssertClear(2, second);
+            Assert.AreEqual(exit, birds[2].transform.position);
+            Assert.AreEqual(3f, birds[2].RecoveryLeft, .001f);
+            Assert.AreEqual(attack, match.ForOwner(2).AttackAt);
+            match.Step(match.Id, attack - 1);
+            Assert.AreEqual(Rejection.Recovering, match.Release(new Dive(match.Id, 2, 2)));
+            match.Step(match.Id, attack);
+            Assert.AreEqual(Rejection.None, match.Release(new Dive(match.Id, 2, 3)));
         }
 
         [Test]

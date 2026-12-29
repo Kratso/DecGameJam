@@ -116,6 +116,10 @@ their owners.
   place and report how many remain blocked. Retry only their affected
   stalls using current collisions and reservations. Stop after escape, loss
   of contact, a change to an ineligible mode or the end of the draw.
+- [Test a single shared opening](https://github.com/Kratso/DecGameJam/issues/52#issuecomment-8168901087)
+  with two blocked birds. Open the path at 601. The lower ID escapes first.
+  Keep the second bird waiting through 602, free the exit at 603 and verify
+  the second escape preserves motor recovery and the original attack deadline.
 - Run the repository check and queue Play Mode in Unity 6000.6.7f1.
   Review `CanvasClearanceTests` with seed 53 at elapsed ticks 599 and 600.
   Check both cover directions, post obstruction, simultaneous birds,
