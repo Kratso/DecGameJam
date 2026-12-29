@@ -1,8 +1,10 @@
 """Reliable relay evidence for the detached UTP 6.6 / NGO 2.14 fixture."""
+import csv
 from pathlib import Path
 import struct
 import subprocess
 import sys
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -70,6 +72,26 @@ class DeliveryTests(unittest.TestCase):
         route.attempts[1] = [delivery.Attempt(2, False, 50000), delivery.Attempt(300000, False, 350000)]
         row = route.explain((1, 1, 1), 0, 70000)
         self.assertEqual((row["cause"], row["wait_ms"]), ("reordering", 10))
+
+    def test_report_joins_same_tick_by_guest_and_discards_payloads(self):
+        routes = [delivery.Route(), delivery.Route()]
+        with patch.object(delivery, "now_us", side_effect=[1000, 1000, 251000]):
+            routes[0].observe(packet(0, batch()), True, False).forwarded = 61000
+            routes[1].observe(packet(0, batch()), True, True)
+            routes[1].observe(packet(0, batch()), True, False).forwarded = 311000
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "sync.csv").write_text("peer,tick,enqueue_us,arrival_us,age_ms,change_ms\n"
+                                           "2,90,900,320900,320,-210\n1,90,900,70900,70,16\n")
+            summary = delivery.report(root, routes)
+            self.assertEqual(summary["over_250_ms"], {"sync_loss": 1})
+            with (root / "delivery.csv").open() as stream:
+                self.assertEqual([row["cause"] for row in csv.DictReader(stream)], ["sync_loss", "direct"])
+            with (root / "attempts.csv").open() as stream:
+                reader = csv.DictReader(stream)
+                self.assertEqual(reader.fieldnames, ["peer", "seq", "attempt", "offered_us", "dropped", "forwarded_us"])
+                self.assertEqual([row["dropped"] for row in reader], ["0", "1", "0"])
+            self.assertTrue(all(not route.payloads for route in routes))
 
     def test_combined_loss_and_inconclusive_ack(self):
         route = delivery.Route()
