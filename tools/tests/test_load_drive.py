@@ -93,9 +93,22 @@ class DriveTests(unittest.TestCase):
         self.send.write_text("\n".join(fast))
         first, _ = load_drive.movement(self.root, 2, "fast")
         self.assertEqual(first["stale"], 1)
+        self.assertEqual(first, load_drive.movement(self.root, 2, "production")[0])
         self.send.write_text(self.send.read_text().replace("333333,send", "366668,send"))
         with self.assertRaisesRegex(ValueError, "send"):
             load_drive.movement(self.root, 2, "fast")
+
+    def test_production_trace_can_start_after_clock_seed_and_on_a_later_draw(self):
+        start = Frame(0, 0, 500000, 0, 0, "Lobby", 0, 0, 0, "joined")
+        first = replace(start, draw=4, stage="Countdown")
+        path = self.root / "fast-1"
+        path.write_text("mono_us,server_us,acquiring\n0,510000,1\n100000,610000,1\n"
+                        "1100000,1610000,0\n2100000,2610000,0\n")
+        frames = [start, first, first, replace(first, draw=5)]
+        result = load_drive.fast_trace(path, frames, None)
+        self.assertEqual(result[-1].server_us, 2610000)
+        with self.assertRaisesRegex(ValueError, "offset"):
+            load_drive.fast_trace(path, frames, 0)
 
     def test_join_check_uses_last_join_and_ignores_different_stages(self):
         h = Frame(0, 0, 0, 0, 0, "Lobby", 0, 0, 0, "joined")
@@ -111,7 +124,7 @@ class DriveTests(unittest.TestCase):
         avatar.write_bytes(source.read_bytes())
         load_drive.install(avatar)
         patched = avatar.read_text(encoding="utf-8")
-        self.assertEqual(patched.count("DriveStamp(sent)"), 2)
+        self.assertEqual(patched.count("DriveStamp(sent, session.MovementTick)"), 2)
         self.assertEqual(patched.count("ObserveDrive(round, sequence, tick, accepted)"), 1)
         self.assertIn("Accept(round, received, sequence, tick, 15) &&", patched)
         with self.assertRaises(SystemExit):

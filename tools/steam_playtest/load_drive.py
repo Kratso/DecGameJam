@@ -8,7 +8,7 @@ import load_clocks
 
 def install(path):
     source = path.read_text(encoding="utf-8")
-    send = "DriveRpc(session.Street.Round, ++sent, NetworkManager.ServerTime.Tick,"
+    send = "DriveRpc(session.Street.Round, ++sent, session.MovementTick,"
     gate = """if (!Accept(round, received, sequence, tick, 15) ||
                 !ValidInput(direction, climb, target))
                 return;"""
@@ -19,7 +19,7 @@ def install(path):
                 return;"""
     if source.count(send) != 2 or source.count(gate) != 1:
         raise SystemExit("Review DriveRpc instrumentation against PlazaAvatar.cs before building.")
-    source = source.replace(send, "DriveRpc(session.Street.Round, ++sent, DriveStamp(sent),")
+    source = source.replace(send, "DriveRpc(session.Street.Round, ++sent, DriveStamp(sent, session.MovementTick),")
     path.write_text(source.replace(gate, observed), encoding="utf-8")
 
 
@@ -40,7 +40,7 @@ def movement(directory, players, mode):
     clients = set()
     totals = {1: Counter(), 2: Counter()}
     for peer in range(1, players):
-        rows = list(read(directory / f"drive-{peer}", False, mode == "fast"))
+        rows = list(read(directory / f"drive-{peer}", False, mode in ("fast", "production")))
         ids = {r["client"] for r in rows}
         if len(ids) != 1 or ids & clients or 0 in ids or {r["draw"] for r in rows} != {1, 2}:
             raise ValueError("Missing or repeated movement owner or draw")
@@ -48,7 +48,7 @@ def movement(directory, players, mode):
         for row in rows:
             key = row["client"], row["draw"], row["seq"]
             # Fast time is rounded to microseconds after the game floors the actual tick.
-            if mode == "fast":
+            if mode in ("fast", "production"):
                 fraction = row["fast_us"] * 30 - row["tick"] * 1000000
                 valid_stamp = -15 <= fraction < 1000015
             else:
@@ -95,9 +95,10 @@ def fast_trace(path, frames, lag_us):
         rows = [tuple(map(int, row)) for row in reader]
     if len(rows) != len(frames) or not rows or any(len(row) != 3 for row in rows):
         raise ValueError("Incomplete fast clock")
-    if abs(frames[0].server_us - rows[0][1] - lag_us) > 1:
+    # Production starts as soon as the room connects, before the all-peer barrier.
+    if lag_us is not None and abs(frames[0].server_us - rows[0][1] - lag_us) > 1:
         raise ValueError("Incorrect initial clock offset")
-    first = next((i for i, f in enumerate(frames) if f.draw == 1 and f.stage == "Countdown"), None)
+    first = next((i for i, f in enumerate(frames) if f.stage == "Countdown"), None)
     if first is None:
         raise ValueError("Missing initial countdown")
     cutoff = rows[first][0] + 1000000
@@ -140,14 +141,14 @@ def report(directory, traces, mode, late_start=False):
         if len(values) != len(frames) or any(b < a for a, b in zip(values, values[1:])):
             raise ValueError("Incomplete or backward smoothed clock")
         smooth.append([replace(f, server_us=v) for f, v in zip(frames, values)])
-        if mode == "fast":
-            lag = 350000 if late_start and peer == 1 else 0
+        if mode in ("fast", "production"):
+            lag = None if mode == "production" else (350000 if late_start and peer == 1 else 0)
             fast.append(fast_trace(directory / f"fast-{peer}", frames, lag))
-            if values[0] != fast[-1][0].server_us:
+            if mode == "fast" and values[0] != fast[-1][0].server_us:
                 raise ValueError("Different initial estimates")
     result = dict(mode=mode, movement=movement(directory, len(traces), mode),
                   smooth=[load_clocks.analyze(smooth, draw) for draw in (1, 2)])
-    if mode == "fast":
+    if mode in ("fast", "production"):
         result.update(late_start=late_start, fast=[load_clocks.analyze(fast, draw) for draw in (1, 2)],
                       after_join=dict(raw=after_join(traces), smooth=after_join(smooth), fast=after_join(fast)))
     return result

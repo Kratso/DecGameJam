@@ -560,7 +560,8 @@ if __name__ == "__main__":
     run.add_argument("--impaired", action="store_true")
     run.add_argument("--delay-only", action="store_true", help="Load control with delay and reordering but no loss.")
     run.add_argument("--trace-delivery", action="store_true", help="Trace reliable sequences for local scored loads.")
-    run.add_argument("--drive-clock", choices=("raw", "smooth", "fast"), help="Exercise guest movement in a scored load.")
+    run.add_argument("--drive-clock", choices=("raw", "smooth", "fast", "production"),
+                     help="Observe production movement or stamp with a comparison clock in a scored load.")
     run.add_argument("--late-start", action="store_true", help="Seed both guest 1 estimates 350 ms late with --drive-clock fast.")
     run.add_argument("--street", action="store_true", help="T6 with eight neighbours and two impaired loopback peers.")
     counter = run.add_mutually_exclusive_group()
