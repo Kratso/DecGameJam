@@ -23,6 +23,7 @@ import disguises
 import kiosk
 import kiosk_dive
 import load_clocks
+import load_delivery
 import load_sync
 import speech
 import marks
@@ -128,11 +129,12 @@ def udp(address):
 
 
 def relay(peers, host, routes, directory, seed, partition=False, timeout=400, *, impaired=True, rates=None,
-          loss=.05):
+          loss=.05, delivery=None):
     """Run the same two-way impairment and timeout for both detached checks."""
     randomizer = random.Random(seed)
     traffic = Counter()
     pending = []
+    observers = dict(zip(routes, delivery)) if delivery else {}
     sent = dropped = reordered = 0
     latest = {}
     cut = False
@@ -166,19 +168,23 @@ def relay(peers, host, routes, directory, seed, partition=False, timeout=400, *,
                 if source != host:
                     routes[proxy] = source
                 target = routes[proxy] if source == host else host
-                if target is None or (impaired and randomizer.random() < loss):
+                drop = target is None or (impaired and randomizer.random() < loss)
+                attempt = observers[proxy].observe(packet, source == host, drop) if observers else None
+                if drop:
                     dropped += 1
                     continue
                 due = time.monotonic() + (randomizer.uniform(.035, .085) if impaired else 0)
-                heapq.heappush(pending, (due, sent, proxy, packet, target))
+                heapq.heappush(pending, (due, sent, proxy, packet, target, attempt))
                 sent += 1
             while pending and pending[0][0] <= time.monotonic():
-                _, order, proxy, packet, target = heapq.heappop(pending)
+                _, order, proxy, packet, target, attempt = heapq.heappop(pending)
                 route = (proxy, target)
                 if order < latest.get(route, -1):
                     reordered += 1
                 else:
                     latest[route] = order
+                if attempt:
+                    attempt.forwarded = load_delivery.now_us()
                 proxy.sendto(packet, target)
         else:
             time.sleep(.05)
@@ -248,9 +254,10 @@ def exercise(args):
             stack.callback(stop, process)
 
         rates = {} if args.load else None
+        delivery = [load_delivery.Route() for _ in routes] if args.trace_delivery else None
         dropped, reordered, cut = relay(peers, host, routes, directory, args.seed, args.partition,
                                         impaired=args.impaired or args.partition or args.delay_only, rates=rates,
-                                        loss=0 if args.delay_only else .05)
+                                        loss=0 if args.delay_only else .05, delivery=delivery)
         # A partial report is useful after a timeout. Never read a live peer's trace.
         if args.baseline or args.load:
             for peer in peers:
@@ -294,6 +301,9 @@ def exercise(args):
                 traces = [load_clocks.read_trace(directory / f"clock-{i}") for i in range(args.players)]
                 report["sync"] = load_sync.report(directory, traces)
                 print("Sync trace", report["sync"])
+                if delivery:
+                    report["delivery"] = load_delivery.report(directory, delivery)
+                    print("Delivery trace", report["delivery"])
                 report["clocks"] = [load_clocks.analyze(traces, draw) for draw in (1, 2)]
                 for draw, clocks in zip(report["draws"], report["clocks"]):
                     if abs(draw["clock_ms"] - clocks["sample"]["spread_ms"]) > 1:
@@ -540,6 +550,7 @@ if __name__ == "__main__":
     run.add_argument("--address", default="127.0.0.1")
     run.add_argument("--impaired", action="store_true")
     run.add_argument("--delay-only", action="store_true", help="Load control with delay and reordering but no loss.")
+    run.add_argument("--trace-delivery", action="store_true", help="Trace reliable sequences for local scored loads.")
     run.add_argument("--street", action="store_true", help="T6 with eight neighbours and two impaired loopback peers.")
     counter = run.add_mutually_exclusive_group()
     counter.add_argument("--mixed", action="store_true", help="Swap owners at all four mixed queues.")
@@ -572,6 +583,8 @@ if __name__ == "__main__":
     if options.action == exercise and options.pictures and not options.match:
         cli.error("--pictures requires --match")
     if options.action == exercise:
+        if options.trace_delivery and not options.load:
+            cli.error("--trace-delivery requires --load")
         if options.delay_only and (not options.load or options.impaired):
             cli.error("--delay-only requires --load without --impaired")
         if options.load is not None and (

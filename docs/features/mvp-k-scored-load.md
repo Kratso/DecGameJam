@@ -36,6 +36,10 @@ diagnostic entry points in verify.py and PlazaCheck.cs on feature/58-1-scored-lo
   same frame's clock adjustment. Check both reset thresholds and separate
   loss from jitter with a delay-only control. Use the current three-errand
   scorecard after #84. Keep all probes in the detached build.
+- Trace reliable delivery in the local relay. Map sync ticks to their
+  transport sequences, record original drops and retransmissions, and
+  compare guest acknowledgement gaps with NGO handling time. Repeat the
+  impaired split and controls. Retain metadata only.
 
 ## Phase 2 — Integrated candidate
 
@@ -249,3 +253,74 @@ Tick 780 arrived after 83.967 ms and triggered a +366.753 ms correction.
 The controls implicate loss-related delays in reliable delivery. The probes
 cannot distinguish a retransmission of the sync itself from waiting behind
 an earlier missing reliable packet. No transport or clock fix was applied.
+
+### Reliable delivery follow-up
+
+With the same queued load player, add `--trace-delivery` to each packet
+trace command. For example, run this case three times, then replace
+`--impaired` with `--delay-only` and finally omit both impairment flags.
+
+    python tools/steam_playtest/verify.py run "<exe>" --players 12 --load 1 --seed 58 --impaired --trace-delivery
+
+This Python observer is specific to the short Windows loopback check
+(UTP 6.6.0, reliable pipeline 3 with a 64-packet window, NGO 2.14.0).
+It uses the shared Windows performance counter. Use Python 3.10 or later
+for a common counter epoch. Each relay route corresponds to a guest launch
+index. The observer temporarily reassembles the downstream reliable stream
+in memory, parses length-prefixed NGO batches and maps each TimeSyncMessage
+tick to its sequence range and batch end. It skips unrelated message bodies.
+The report stores metadata only. Sequence rollover and reconnects reusing
+sequence numbers are outside this short fixture.
+
+- `attempts.csv` records each sequence attempt, relay drop and forwarding
+  time. A duplicate after a successful first copy does not establish loss.
+- `delivery.csv` joins those records to `sync.csv` by guest and tick.
+  `sync_loss` requires a dropped original carrying the sync and a forwarded
+  copy. `earlier_loss` means an earlier dropped sequence was the last
+  missing part of the ordered stream through the batch end. `both` means
+  the sync also needed a retry. The trace separates ordinary reordering,
+  a later batch fragment and direct delivery.
+- `wait_ms` measures the interval from forwarding the sync bytes until
+  forwarding the last required sequence. These are relay timestamps.
+  `dispatch_ms` includes the remaining path to the NGO handler.
+  A nonempty `gap_ack_us` confirms the guest acknowledged the sync before
+  that gap closed. In the guest's selective ACK, bit zero names `ack_high`
+  and bit N names sequence `ack_high` minus N. The sync bits are set and
+  the `release_seq` bit is clear. Even an ACK lost on the return path can
+  supply this evidence.
+- `load.json` → `delivery` separates message age over 250 ms (a reporting
+  cutoff) from actual backward frames. NGO resets on clock error.
+
+#### Queue 448 reused with the relay observer
+
+Both mechanisms occurred. Of 957 paired syncs in three impaired runs,
+76 took more than 250 ms from host enqueue to guest handling. **62 needed
+their own retransmission and 14 waited behind an earlier loss.** All 14
+blocked syncs were sent just once and had selective ACK evidence.
+Their relay waits ranged from 169 to 302 ms. No paired sync was missing
+a sequence mapping. These are new samples on the same queued player.
+The previous packet-only captures cannot identify individual retransmits.
+
+| Run | UDP drops / reorders | Paired | Peak age ms | Late own retry | Late earlier loss | Backward frames |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Impaired A | 552 / 1102 | 319 | 557 | 14 | 11 | 21 |
+| Impaired B | 549 / 1156 | 319 | 568 | 27 | 0 | 23 |
+| Impaired C | 561 / 1098 | 319 | 650 | 21 | 3 | 20 |
+| Delay only | 0 / 1133 | 286 | 159 | 0 | 0 | 0 |
+| Clean | 0 / 0 | 275 | 53 | 0 | 0 | 0 |
+
+Two examples from A during the second draw illustrate the distinction.
+
+- Guest 9, tick 660, sequence 80. The relay dropped attempt one and
+  forwarded attempt two. NGO handled the sync at 344.038 ms, with a
+  −278.118 ms correction.
+- Guest 5, tick 630, sequence 73. The relay forwarded it once, 58.354 ms
+  after enqueue. The guest acknowledged 73 with 72 missing. The first
+  two copies of 72 were dropped. Its third copy closed the gap 230.028 ms
+  after forwarding 73. NGO handled 73 another 7.295 ms later.
+
+Of 64 backward frames, 52 followed sync retransmission and 11 followed
+confirmed earlier loss. One small backward step (11.273 ms) followed
+direct delivery in 83.882 ms. Only the local error crossed the reset
+threshold in that case. These short simulated runs do not establish Steam
+transport behavior or change the shipping delivery policy.
