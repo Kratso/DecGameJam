@@ -27,6 +27,11 @@ diagnostic entry points in verify.py and PlazaCheck.cs on feature/58-1-scored-lo
 - Review by running repository and tooling tests, building the committed
   diagnostic via the queue and replaying representative cases within capacity.
   Report failures, sampling limits and unrun cases separately.
+- For the clock follow-up on draft #89, trace the same two draws across
+  lobby, countdown, play, diagnostic pause and skip. Separate the published
+  deadline, host match progression, guest clock estimate and process clock
+  origin on a shared Windows counter. Repeat impaired 12/1 against a clean
+  control. Keep the trace and analysis diagnostic-only.
 
 ## Phase 2 — Integrated candidate
 
