@@ -118,7 +118,8 @@ namespace HumanosVsPalomas
             yield return Barrier(stage + "-lobby");
             if (!Host) room.ReadyRpc(true);
             yield return Until(() => room.CanStart, "load ready");
-            yield return Barrier(stage + "-ready");
+            // Barrier(stage, true) reserves stage + "-ready" for the pre-pause samples.
+            yield return Barrier(stage + "-seated");
             if (Host)
             {
                 room.Shuffle = new System.Random(draw == 2 ? 58 : clients == 3 ? 61 : 59);
