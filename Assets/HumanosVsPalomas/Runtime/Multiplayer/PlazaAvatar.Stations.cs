@@ -2,9 +2,8 @@ using UnityEngine;
 
 namespace HumanosVsPalomas
 {
-    // Only the isolated host opts into these stops. Controls and RPCs still
-    // use the kiosk path. The host supplies monotonically increasing actions
-    // across the shopper's entire draw, never the line's local ticket number.
+    // The four stops for a player with an errand card. The host supplies monotonically
+    // increasing actions across the shopper's entire draw, never the line's local ticket number.
     internal sealed partial class PlazaAvatar
     {
         MatchRound stations;

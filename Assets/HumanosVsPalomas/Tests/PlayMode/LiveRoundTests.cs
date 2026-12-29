@@ -10,7 +10,7 @@ namespace HumanosVsPalomas.PlayTests
     public sealed partial class PlazaPlayTests
     {
         // The host plays the human. Bird 1 has a body on the first perch but nobody at the controls.
-        LiveRound OpenLive(int? limit, out PigeonMotor motor)
+        LiveRound OpenLive(int? limit, out PigeonMotor motor, int? card = null)
         {
             var session = game.Session;
             var seats = new ulong[] { 1, 0 };
@@ -18,6 +18,7 @@ namespace HumanosVsPalomas.PlayTests
             motor = Object.Instantiate(session.Pigeon, slot.position, slot.rotation).GetComponent<PigeonMotor>();
             motor.PerchAt(slot);
             var match = new MatchRound(session.Street.Round, session.Manager.NetworkTickSystem.LocalTime.Tick, seats, 1, limit);
+            if (card.HasValue) Assert.IsTrue(match.DealErrands(new Pick(card.Value)));
             var live = new LiveRound(match, session, new Dictionary<ulong, PigeonMotor> { [1] = motor });
             session.Live = live;
             live.Begin(seats);
@@ -82,7 +83,7 @@ namespace HumanosVsPalomas.PlayTests
                 Assert.AreEqual(PigeonMotor.Mode.Perch, motor.Current, "the penalty holds the bird on the roof");
                 Assert.AreEqual(Phase.Playing, room.State.Stage);
                 Assert.IsTrue(customer.Alive);
-                Assert.AreEqual(default(Score), customer.Own, "a human learns nothing private from the hit");
+                Assert.AreEqual(new Score { Assigned = Errands.Paper }, customer.Own, "a human learns nothing private from the hit");
             }
             finally { CloseLive(live, motor); }
         }
@@ -188,6 +189,98 @@ namespace HumanosVsPalomas.PlayTests
                 yield return Until(() => room.State.Stage == Phase.Finished, 3);
                 Assert.AreEqual(Result.LivingFinisher, room.State.Outcome);
                 Assert.AreEqual(180, room.State.Elapsed);
+            }
+            finally { CloseLive(live, motor); }
+        }
+
+        void Press(ushort sequence, PlazaAvatar.Offer offer) =>
+            customer.RequestRpc(game.Session.Street.Round, sequence, game.Session.Manager.ServerTime.Tick,
+                PlazaAvatar.Action.Interact, default, offer);
+
+        [UnityTest]
+        public IEnumerator LiveErrandsServeAllFourStopsAndOnlyTheListCounts()
+        {
+            yield return OpenKiosk(0);
+            // Letter, bench and shop window. The newspaper is a decoy.
+            var live = OpenLive(null, out var motor, 2);
+            try
+            {
+                var room = game.Session.Room;
+                var expected = Errands.None;
+                Assert.AreEqual(Errands.Post | Errands.Bench | Errands.Window, customer.Own.Assigned);
+                yield return Until(() => room.Running, 5);
+                ushort pressed = 0;
+                foreach (var stop in Stations)
+                {
+                    var line = Crowd.Lines[(int)stop];
+                    Place(customer, line.Tail);
+                    Assert.AreEqual(PlazaAvatar.OfferAt(stop), customer.Available);
+                    // An offer for another stop cannot reach this line.
+                    Press(++pressed, stop == Errand.Window ? PlazaAvatar.Offer.Line : PlazaAvatar.Offer.Window);
+                    Assert.AreEqual(PlazaAvatar.Step.None, customer.AtStop.Step);
+                    Press(++pressed, customer.Available);
+                    Assert.AreNotEqual(PlazaAvatar.Step.None, customer.AtStop.Step, $"{stop} {customer.AtStop.Refusal}");
+                    yield return Until(() => customer.AtStop.Step == PlazaAvatar.Step.Buying, 15);
+                    Assert.AreEqual(stop, customer.AtStop.Stop);
+                    Assert.AreEqual(expected, customer.Own.Done);
+                    yield return Until(() => customer.AtStop.Step == PlazaAvatar.Step.None, 15);
+                    expected |= customer.Own.Assigned & line.Destination;
+                    Assert.AreEqual(expected, customer.Own.Done, $"after {stop}");
+                    Assert.IsTrue(customer.GetComponent<HumanMotor>().enabled);
+                }
+                Assert.IsTrue(live.Match.ForOwner(0).Complete);
+                live.Match.Step(live.Match.Id, live.Match.Deadline - 5);
+                yield return Until(() => room.State.Stage == Phase.Finished, 3);
+                Assert.AreEqual(Result.LivingFinisher, room.State.Outcome);
+            }
+            finally { CloseLive(live, motor); }
+        }
+
+        [UnityTest]
+        public IEnumerator LiveErrandsMovingOffTheBenchEarnsNothingAndCanBeRetried()
+        {
+            yield return OpenKiosk(0);
+            var live = OpenLive(null, out var motor, 2);
+            try
+            {
+                yield return Until(() => game.Session.Room.Running, 5);
+                var bench = Crowd.Lines[(int)Errand.Bench];
+                for (ushort attempt = 1; attempt <= 2; ++attempt)
+                {
+                    Place(customer, bench.Tail);
+                    Press(attempt, PlazaAvatar.Offer.Bench);
+                    yield return Until(() => customer.AtStop.Step == PlazaAvatar.Step.Buying, 15);
+                    if (attempt == 1)
+                    {
+                        yield return new WaitForSeconds(2);
+                        Interrupt(customer);
+                    }
+                    yield return Until(() => customer.AtStop.Step == PlazaAvatar.Step.None, 15);
+                    Assert.AreEqual(attempt == 1 ? Errands.None : Errands.Bench, customer.Own.Done);
+                }
+            }
+            finally { CloseLive(live, motor); }
+        }
+
+        [UnityTest]
+        public IEnumerator LiveErrandsCountAStreetTripOnlyOnceBackInside()
+        {
+            yield return OpenKiosk(0);
+            // Street, bench and shop window.
+            var live = OpenLive(null, out var motor, 0);
+            try
+            {
+                yield return Until(() => game.Session.Room.Running, 5);
+                Place(customer, new Vector3(0, 0, -31.5f));
+                Assert.AreEqual(PlazaAvatar.Offer.Street, customer.Available);
+                Press(1, PlazaAvatar.Offer.Street);
+                Assert.AreEqual(PlazaAvatar.Stage.Leaving, customer.Outing.Stage);
+                yield return Until(() => customer.Away, 40);
+                Assert.AreEqual(Errands.None, customer.Own.Done);
+                yield return Until(() => customer.Outing.Stage == PlazaAvatar.Stage.None, 60);
+                // Every player's score follows at the end of the same host tick.
+                yield return Until(() => customer.Own.Done == Errands.Street, 1);
+                Assert.IsTrue(customer.Alive);
             }
             finally { CloseLive(live, motor); }
         }

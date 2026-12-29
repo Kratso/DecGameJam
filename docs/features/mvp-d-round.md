@@ -218,7 +218,8 @@ street, avatar, bird motor and voice scripts, and adds plain screens to the exis
 
 The placeholder screens cover readiness, the two host settings, the role and countdown, the
 clock and mistakes, both penalties, elimination and the result. Team 2 replaces them in #48
-and #54. Only the newspaper counts until #49 goes live.
+and #54. The full list from #49 replaced the single newspaper in
+[phase 4 of E](mvp-e-errands.md#phase-4--play-the-full-list-in-live-matches).
 
 ### Verification
 
@@ -232,7 +233,7 @@ and #54. Only the newspaper counts until #49 goes live.
 
 | Draw | Bird | What happens | Expected result |
 | --- | --- | --- | --- |
-| 1 | Host | One neighbour hit of two allowed, then the guest buys a paper | Living finisher at 180 s |
+| 1 | Host | One neighbour hit of two allowed, then the guest visits all four stops | Living finisher at 180 s |
 | 2 | Guest | The guest dives at the host by the kiosk | Last human down |
 | 3 | Host | The host cancels during the countdown | Back in the lobby, no result |
 
@@ -243,6 +244,15 @@ To play it, host a Steam lobby and invite a friend. The friend presses **Ready**
 presses **Start match**. Tab opens the menu, where the host can cancel.
 
 ## Phase 6 — Verify the playable rematch
+
+Kratso with Codex owns automated preparation on `feature/47-6-scored-recovery`.
+Use two local sessions in El mercado through #83's scored room. Drop a guest during play,
+lose the host and withhold the guest's loading acknowledgement through the timeout.
+Check the reason and absence of a winner, inspect actors, tickets and voice after cleanup,
+and try old input and events on a fresh draw. Only new Play Mode tests and this plan change.
+Run the repository check, offline tests and queued Play Mode tests (filter `ScoredRecovery`).
+
+### Pending two-PC trial
 
 Play complete matches between two PCs over Steam with real input and microphones. Exchange
 roles, check that lobby mutes survive and that no body, task or ticket carries over. Review the
