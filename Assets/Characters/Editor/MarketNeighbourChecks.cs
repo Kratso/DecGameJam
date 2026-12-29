@@ -12,7 +12,7 @@ namespace HumanosVsPalomas.Editor
         const string Folder = "Assets/Characters/Neighbours";
         const string Player = "Assets/Characters/Human01/Human01Animated.prefab";
 
-        [MenuItem("Humanos vs Palomas/Check market neighbours")]
+        [MenuItem("Humanos vs Palomas/Legacy/Check market neighbours")]
         public static void Verify()
         {
             var player = AssetDatabase.LoadAssetAtPath<GameObject>(Player).GetComponent<Animator>();

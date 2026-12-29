@@ -1,0 +1,4 @@
+interface:
+  display_name: "Animar El Mercado"
+  short_description: "Animar juguetes en Blender y verificar contactos en Unity"
+  default_prompt: "Usa $animar-mercado para animar la lectura del periódico y verificar que ambas manos sujeten la hoja en Unity."

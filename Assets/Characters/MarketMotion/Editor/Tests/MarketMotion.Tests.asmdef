@@ -1,0 +1,14 @@
+{
+    "name": "MarketMotion.Tests",
+    "rootNamespace": "HumanosVsPalomas.MarketMotion",
+    "references": [
+        "MarketMotion",
+        "MarketMotion.Editor"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "optionalUnityReferences": [
+        "TestAssemblies"
+    ]
+}

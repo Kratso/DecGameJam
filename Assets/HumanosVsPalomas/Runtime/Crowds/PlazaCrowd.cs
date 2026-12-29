@@ -21,6 +21,8 @@ namespace HumanosVsPalomas
         internal int HostSteps { get; private set; }
         internal bool Hosted => watchers != null;
         internal IReadOnlyList<GameObject> Cast => settings.neighbours;
+        internal IReadOnlyList<Transform> Fittings => fittings;
+        readonly List<Transform> fittings = new();
 
         // Metres from a player to the place they ask for.
         internal const float Reach = 1.5f;
@@ -72,6 +74,12 @@ namespace HumanosVsPalomas
             group = new GameObject("Neighbours").transform;
             group.SetParent(transform, false);
             Lines = BuildLines(layout);
+            // The fitted market provides one Approach per clothes rail. Other layouts
+            // can still show the solo costume change in front of their shop window.
+            foreach (var marker in layout.GetComponentsInChildren<Transform>())
+                if (marker.name == "Approach" && marker.parent && marker.parent.name == "ClothesRack")
+                    fittings.Add(marker);
+            if (fittings.Count == 0) fittings.Add(layout.ShopWindow);
             Physics.SyncTransforms();
             Paths = new PlazaPaths(layout, Lines);
             foreach (var line in Lines)

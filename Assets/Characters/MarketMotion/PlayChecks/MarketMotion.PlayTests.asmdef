@@ -1,0 +1,6 @@
+{
+    "name": "MarketMotion.PlayTests",
+    "rootNamespace": "HumanosVsPalomas.MarketMotion",
+    "references": ["MarketMotion", "HumanosVsPalomas"],
+    "optionalUnityReferences": ["TestAssemblies"]
+}

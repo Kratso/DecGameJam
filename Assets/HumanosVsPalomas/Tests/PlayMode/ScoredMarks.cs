@@ -10,7 +10,7 @@ namespace HumanosVsPalomas.PlayTests
     {
         readonly PlazaSession session;
         readonly LiveRound live;
-        readonly Dictionary<ulong, Renderer> heads = new();
+        readonly Dictionary<ulong, Transform> heads = new();
         readonly Dictionary<ulong, Vector3> eyes = new();
         readonly List<DiveBody> people = new();
         readonly RoundMarks marks;
@@ -23,7 +23,7 @@ namespace HumanosVsPalomas.PlayTests
             var sight = new MarkSight(layout.gameObject.scene.GetPhysicsScene(),
                 layout.GetComponentsInChildren<Collider>());
             foreach (var bird in birds)
-                heads.Add(bird.Key, bird.Value.transform.Find("Body/Head").GetComponent<Renderer>());
+                heads.Add(bird.Key, bird.Value.transform.Find("Body/Head"));
             marks = new RoundMarks(live.Match, birds.Keys, sight.Visible);
         }
 
@@ -37,9 +37,9 @@ namespace HumanosVsPalomas.PlayTests
             foreach (var pair in heads)
             {
                 var head = pair.Value;
-                // Paloma01 has no eye sockets. Follow the animated head's midpoint.
+                // Midpoint of the two painted eyes in Head space (tools/painted_cast/pigeon.py).
                 if (head && head.gameObject.activeInHierarchy)
-                    eyes.Add(pair.Key, head.transform.TransformPoint(head.localBounds.center));
+                    eyes.Add(pair.Key, head.TransformPoint(0, .0309f, .0298f));
             }
             people.Clear();
             foreach (var (body, actor) in street)

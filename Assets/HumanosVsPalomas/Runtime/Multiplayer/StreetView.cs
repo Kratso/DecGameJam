@@ -16,7 +16,7 @@ namespace HumanosVsPalomas
         // Give that action its turn before marking the recovered state as already applied.
         const double RepairGrace = .4;
 
-        enum Cue { Show, Change, Hide }
+        enum Cue { Show, Change, Hide, Impact }
 
         sealed class Person
         {
@@ -37,6 +37,7 @@ namespace HumanosVsPalomas
         // Keep the last visit even after removal. A delayed Show cannot resurrect a visitor.
         readonly byte[] generations = new byte[256];
         readonly int[] arrivals = new int[256];
+        readonly byte?[] removedLooks = new byte?[256];
         readonly Queue<(int tick, Cue cue, Person person, PublicBody body)> cues = new();
         Transform group;
         double clock, arrived;
@@ -92,6 +93,7 @@ namespace HumanosVsPalomas
             people.Clear();
             Array.Clear(generations, 0, generations.Length);
             Array.Clear(arrivals, 0, arrivals.Length);
+            Array.Clear(removedLooks, 0, removedLooks.Length);
             cues.Clear();
             if (group)
             {
@@ -125,6 +127,7 @@ namespace HumanosVsPalomas
                 Remove(old);
             }
             generations[body.Id] = body.Generation;
+            removedLooks[body.Id] = null;
             arrivals[body.Id] = tick;
             var person = new Person { Body = body, LastEvent = tick, Applied = tick };
             people.Add(body.Id, person);
@@ -135,6 +138,16 @@ namespace HumanosVsPalomas
 
         public bool Change(int tick, PublicBody body)
         {
+            if (body.Gesture == ImpactMotion.Cue)
+            {
+                // A reliable Hide authorises exactly one matching, same-tick reaction.
+                // Keep this check even when the Hide has already been displayed.
+                if (!Open || removedLooks[body.Id] != body.Look || generations[body.Id] != body.Generation ||
+                    arrivals[body.Id] != tick || body.ActionTick != tick) return false;
+                removedLooks[body.Id] = null;
+                cues.Enqueue((tick, Cue.Impact, null, body));
+                return true;
+            }
             if (!Current(body, out var person) || tick <= person.LastEvent || body.Look != person.Body.Look)
                 return false;
             person.LastEvent = tick;
@@ -148,6 +161,7 @@ namespace HumanosVsPalomas
                 tick <= person.LastEvent)
                 return false;
             person.Departing = true;
+            removedLooks[id] = person.Body.Look;
             arrivals[id] = person.LastEvent = tick;
             cues.Enqueue((tick, Cue.Hide, person, default));
             return true;
@@ -222,6 +236,12 @@ namespace HumanosVsPalomas
             while (cues.Count > 0 && (!started || cues.Peek().tick * (double)Step <= clock))
             {
                 var (tick, cue, person, body) = cues.Dequeue();
+                if (cue == Cue.Impact)
+                {
+                    if (generations[body.Id] == body.Generation && group)
+                        ImpactMotion.Play(body, crowd, group, (float)(clock - tick * (double)Step));
+                    continue;
+                }
                 if (!people.TryGetValue(person.Body.Id, out var current) || current != person)
                     continue;
                 switch (cue)
@@ -269,7 +289,30 @@ namespace HumanosVsPalomas
             Apply(person, body, true);
         }
 
-        static void Apply(Person person, in PublicBody body, bool first)
+        // When the reliable action arrives late, preserve the host contact frame.
+        // Simply firing a fresh trigger could hand over a second paper after the sale.
+        void StartGesture(Animator animator, in PublicBody body)
+        {
+            float late = body.ActionTick > 0 ? (float)(clock - body.ActionTick * (double)Step) : 0;
+            int trigger = Walker.Triggers[body.Gesture];
+            if (late <= .085f)
+            {
+                animator.SetTrigger(trigger);
+                return;
+            }
+            var (path, seconds) = (Errand)body.Gesture switch
+            {
+                Errand.Paper => ("Base Layer.Market.BuyPaper", 2.1f),
+                Errand.Post => ("Base Layer.Market.PostLetter", 1.8f),
+                Errand.Bench => ("Base Layer.Bench.Feed", 5f),
+                _ => ("Base Layer.Market.WindowShop", 4f)
+            };
+            animator.ResetTrigger(trigger);
+            if (late < seconds - .065f)
+                animator.CrossFadeInFixedTime(Animator.StringToHash(path), .065f, 0, late);
+        }
+
+        void Apply(Person person, in PublicBody body, bool first)
         {
             var animator = person.Animator;
             animator.SetBool(Walker.Waiting, (body.Hold & PublicBody.Pose.Waiting) != 0);
@@ -279,7 +322,7 @@ namespace HumanosVsPalomas
             if (!first && body.Gestures != person.Body.Gestures)
             {
                 if (body.Gesture < Walker.Triggers.Length)
-                    animator.SetTrigger(Walker.Triggers[body.Gesture]);
+                    StartGesture(animator, body);
                 else if (body.Gesture == Walker.Stop)
                 {
                     foreach (int trigger in Walker.Triggers)

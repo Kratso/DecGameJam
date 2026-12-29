@@ -1,0 +1,40 @@
+fileFormatVersion: 2
+guid: e085c0b6bfe05fc0b78d09aca0ba7f40
+ModelImporter:
+  serializedVersion: 24200
+  internalIDToNameTable: []
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: PaintedWood
+    second: {fileID: 2100000, guid: 15e6d1d02ef4568f83795f03757fe0ea, type: 2}
+  materials:
+    materialImportMode: 2
+    materialName: 0
+    materialSearch: 1
+    materialLocation: 1
+  animations:
+    motionNodeName:
+    clipAnimations: []
+    isReadable: 0
+  meshes:
+    globalScale: 1
+    useFileScale: 1
+    importBlendShapes: 0
+    importCameras: 0
+    importLights: 0
+  tangentSpace:
+    normalImportMode: 0
+    tangentImportMode: 3
+  importAnimation: 0
+  humanDescription:
+    serializedVersion: 3
+    human: []
+    skeleton: []
+  autoGenerateAvatarMappingIfUnspecified: 1
+  animationType: 3
+  avatarSetup: 1
+  userData:
+  assetBundleName:
+  assetBundleVariant:

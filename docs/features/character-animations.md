@@ -1,5 +1,7 @@
 # Character animations
 
+> **Legacy reference.** Start new work with the [production market and painted cast](market-integration.md). These earlier assets remain available for compatibility checks and comparison scenes.
+
 Issue [#22](https://github.com/Kratso/DecGameJam/issues/22)
 
 ## Play the characters
@@ -89,7 +91,7 @@ existing prefab, material, FBX import or project settings edits.
 - Run `python tools/check_repository.py` after staging. Use the
   [shared queue](../workflows/unity-queue.md) for Unity verification and
   report the final commit, snapshot and results in the PR.
-- To review, run **Humanos vs Palomas → Check character animations**. The
+- To review, run **Humanos vs Palomas → Legacy → Check character animations**. The
   check samples both variants in a temporary preview scene and reports the
   clip counts in the Console. Then try the parameters above, including the
   bench, both landing sequences and an interrupted dive. Check contact,

@@ -1,0 +1,6 @@
+{
+    "name": "PaintedCast.Editor",
+    "references": ["MarketMotion"],
+    "includePlatforms": ["Editor"],
+    "optionalUnityReferences": ["TestAssemblies"]
+}

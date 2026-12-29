@@ -1,5 +1,7 @@
 # Neighbours of El mercado
 
+> **Legacy reference.** Start new work with the [production market and painted cast](market-integration.md). These earlier assets remain available for compatibility checks and comparison scenes.
+
 [Issue #32](https://github.com/Kratso/DecGameJam/issues/32) · [Game design](palomas.md)
 
 ![Rosa, Bruno, Violeta, Paco, Alba, Nico, Iris, Hugo, Lena, Leo, Inés and Dani in their market outfits](market-neighbours.jpg)
@@ -69,7 +71,7 @@ and this guide with review images.
 
 ### Reproduce
 
-Run **Humanos vs Palomas → Check market neighbours**. It samples nine poses
+Run **Humanos vs Palomas → Legacy → Check market neighbours**. It samples nine poses
 per clip on each prefab, including both endpoints. It checks references,
 mesh movement, bounds, scale, root stability and ground contact. Look for
 `Market neighbours passed. 12 unique models, 26 clips each.` in the Console.

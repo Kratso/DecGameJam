@@ -1,5 +1,7 @@
 # Wooden plazas
 
+> **Legacy reference.** Start new work with the [production market and painted cast](market-integration.md). These earlier assets remain available for compatibility checks and comparison scenes.
+
 Issue [#28](https://github.com/Kratso/DecGameJam/issues/28)
 
 ![Wooden street furniture, a newsstand, a flower cart and produce with the existing seated player and wind-up pigeon](wooden-plazas/workshop.jpg)
@@ -40,7 +42,7 @@ No package, build list or project settings changes.
 1. Open `Assets/HumanosVsPalomas/Scenes/ElMercado.unity` in Unity 6000.6.7f1.
    The shared prefabs already show their wooden seats, trees, counters and
    shopfronts. The original fabric stripes and building colours still vary by instance.
-2. Select **Humanos vs Palomas → Fit wooden models** outside Play Mode. This fits
+2. Select **Humanos vs Palomas → Legacy → Fit wooden models** outside Play Mode. This fits
    the newsstand, red mailbox and toy shop to the parents of the three errand poses.
    On the layouts from [#25](https://github.com/Kratso/DecGameJam/pull/25) it also
    finds the matching street props and structures, including nested instances.

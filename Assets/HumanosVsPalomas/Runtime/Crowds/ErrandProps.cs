@@ -1,4 +1,5 @@
 using UnityEngine;
+using HumanosVsPalomas.MarketMotion;
 
 namespace HumanosVsPalomas
 {
@@ -19,6 +20,7 @@ namespace HumanosVsPalomas
         readonly Animator animator;
         Transform folded, open, letter;
         Transform[] crumbs;
+        readonly PaperGrip grip;
         int toss = -1;
         Vector3 launch;
 
@@ -30,10 +32,14 @@ namespace HumanosVsPalomas
             right = animator.GetBoneTransform(HumanBodyBones.RightHand);
             leftArm = animator.GetBoneTransform(HumanBodyBones.LeftUpperArm);
             rightArm = animator.GetBoneTransform(HumanBodyBones.RightUpperArm);
+            grip = new PaperGrip(animator);
         }
 
-        Transform Create(string name) =>
-            Object.Instantiate(Resources.Load<GameObject>("ErrandProps/" + name), root).transform;
+        Transform Create(string name)
+        {
+            var model = MarketHandProps.Resolve(root.gameObject.scene, name);
+            return Object.Instantiate(model, root).transform;
+        }
 
         static void Visible(Transform t, bool show)
         {
@@ -46,6 +52,7 @@ namespace HumanosVsPalomas
             var state = animator.GetCurrentAnimatorStateInfo(0);
             int hash = state.shortNameHash;
             float t = state.normalizedTime;
+            carry |= grip.LiftingToRead;
             if (hash == Purchase || carry)
             {
                 if (!folded)
@@ -59,7 +66,7 @@ namespace HumanosVsPalomas
                 ReadPaper();
             if (hash == Post && t < .76f)
                 PostLetter(t);
-            if (hash == Feed)
+            if (hash == Feed && t * state.length >= .95f)
                 Scatter(t * state.length);
             else if (toss >= 0)
             {
@@ -70,6 +77,7 @@ namespace HumanosVsPalomas
             Visible(folded, hash != Read && (hash == Purchase || carry));
             Visible(open, hash == Read);
             Visible(letter, hash == Post && t < .76f);
+            grip.Fit(carry, folded, open, letter);
         }
 
         static float Ease(float a, float b, float t) => Mathf.SmoothStep(0, 1, Mathf.InverseLerp(a, b, t));
@@ -123,13 +131,12 @@ namespace HumanosVsPalomas
         // Three handfuls, one burst per forward flick. Each piece follows a short ballistic arc.
         void Scatter(float seconds)
         {
-            if (seconds < .95f)
-                return;
             if (crumbs == null)
             {
                 crumbs = new Transform[8];
+                var model = MarketHandProps.Resolve(root.gameObject.scene, "Crumb");
                 for (int i = 0; i < crumbs.Length; ++i)
-                    crumbs[i] = Create("Crumb");
+                    crumbs[i] = Object.Instantiate(model, root).transform;
             }
             int burst = seconds < 2.4f ? 0 : seconds < 3.92f ? 1 : 2;
             if (toss != burst)
