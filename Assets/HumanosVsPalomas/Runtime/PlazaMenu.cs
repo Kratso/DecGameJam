@@ -4,7 +4,7 @@ using UnityEngine;
 namespace HumanosVsPalomas
 {
     // Match the existing IMGUI team selector. No Canvas or scene dependencies.
-    internal sealed class PlazaMenu
+    internal sealed partial class PlazaMenu
     {
         static readonly Color Ink = new Color32(23, 55, 53, 255);
         static readonly Color Teal = new Color32(18, 105, 94, 255);
@@ -46,8 +46,19 @@ namespace HumanosVsPalomas
                 Fill(0, 0, 880, 600, Ink);
                 for (int i = 0; i < 22; ++i)
                     Fill(i * 40, 0, 40, 10, i % 2 == 0 ? Cream : Red);
+                var audio = MarketAudio.Instance;
+                if (audio && audio.Adjusting)
+                {
+                    SoundPage(audio);
+                    GUI.matrix = previous;
+                    return;
+                }
                 Text(34, 24, 570, 56, "Humanos vs. Palomas", 37, Cream, true);
-                Text(600, 32, 246, 40, "EL MERCADO", 17, Gold, true, TextAnchor.MiddleRight);
+                if (audio)
+                {
+                    if (Button(665, 30, 183, 44, "F8    Sonido", Teal)) audio.BeginAdjustment();
+                }
+                else Text(600, 32, 246, 40, "EL MERCADO", 17, Gold, true, TextAnchor.MiddleRight);
                 if (!session.Online) Welcome();
                 else if (session.State == PlazaSession.Phase.Connected && session.Room)
                 {

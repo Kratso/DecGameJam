@@ -67,6 +67,7 @@ namespace HumanosVsPalomas
 
         void Update()
         {
+            if (MarketAudio.Instance && MarketAudio.Instance.AudioKeys()) return;
             if (Input.GetKeyDown(KeyCode.Tab) || Input.GetKeyDown(KeyCode.Escape))
                 ShowMenu(!MenuOpen);
             if (!Session.Online && !menu.Editing)
