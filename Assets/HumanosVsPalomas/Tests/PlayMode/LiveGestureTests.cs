@@ -41,28 +41,35 @@ namespace HumanosVsPalomas.PlayTests
         {
             var shopper = OpenSolo();
             var actor = shopper.GetComponent<Animator>();
-            yield return null;
-            foreach (var (key, clip) in new[] { (KeyCode.Q, "Wave"), (KeyCode.R, "Point"),
-                (KeyCode.T, "Celebrate"), (KeyCode.Z, "DodgeLeft"), (KeyCode.X, "DodgeRight") })
+            // The waits below end before the animator's own update in that frame. One slow frame could
+            // then skip most of a clip that the animator has not played yet. Give every frame the same length.
+            float previous = Time.captureDeltaTime;
+            Time.captureDeltaTime = 1f / 60;
+            try
             {
-                Assert.IsTrue(shopper.Gesture(key, false));
-                yield return new WaitForSeconds(.25f);
-                PoseIs(actor, clip);
-                Assert.IsFalse(shopper.Gesture(KeyCode.None, true));
-                // The crossfade starts when the animator next evaluates, which can be a
-                // frame later than the input on a busy scene. Wait for its actual end.
-                yield return Until(() => !actor.IsInTransition(0) &&
-                    actor.GetCurrentAnimatorStateInfo(0).fullPathHash == Walker.GroundPath, .65f);
+                yield return null;
+                foreach (var (key, clip) in new[] { (KeyCode.Q, "Wave"), (KeyCode.R, "Point"),
+                    (KeyCode.T, "Celebrate"), (KeyCode.Z, "DodgeLeft"), (KeyCode.X, "DodgeRight") })
+                {
+                    Assert.IsTrue(shopper.Gesture(key, false), clip);
+                    yield return new WaitForSeconds(.25f);
+                    PoseIs(actor, clip);
+                    Assert.IsFalse(shopper.Gesture(KeyCode.None, true));
+                    // Well before any of these clips would end by itself.
+                    yield return new WaitForSeconds(.2f);
+                    PoseIs(actor, "Ground");
+                    Assert.IsFalse(actor.IsInTransition(0), clip);
+                }
+                Assert.IsTrue(shopper.Gesture(KeyCode.F, false));
+                yield return new WaitForSeconds(1.47f);
+                PoseIs(actor, "Down");
+                Assert.IsTrue(shopper.Gesture(KeyCode.F, false));
+                yield return new WaitForSeconds(.32f);
+                PoseIs(actor, "GetUp");
+                yield return new WaitForSeconds(1.8f);
                 PoseIs(actor, "Ground");
             }
-            Assert.IsTrue(shopper.Gesture(KeyCode.F, false));
-            yield return new WaitForSeconds(1.47f);
-            PoseIs(actor, "Down");
-            Assert.IsTrue(shopper.Gesture(KeyCode.F, false));
-            yield return new WaitForSeconds(.32f);
-            PoseIs(actor, "GetUp");
-            yield return new WaitForSeconds(1.8f);
-            PoseIs(actor, "Ground");
+            finally { Time.captureDeltaTime = previous; }
         }
 
         [UnityTest]
