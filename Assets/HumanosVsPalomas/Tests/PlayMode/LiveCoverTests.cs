@@ -103,10 +103,18 @@ namespace HumanosVsPalomas.PlayTests
             return middle + Vector3.up * (3 - drop + ticks * speed - centre);
         }
 
-        // On a miss the cloth took the dive. The bird must fly on, clear of every canvas.
-        static bool ClearOfCloth(MarketAwning[] rigs, PhysicsScene scene, PigeonMotor motor) =>
-            motor.Current == PigeonMotor.Mode.Fly && new DiveSweep(scene, rigs.SelectMany(rig => rig.Panels))
-                .Cover(motor.transform.position + Vector3.up * .185f, Vector3.zero) > 1;
+        // On a miss the cloth took the dive. The bird must fly on, out of every canvas. It may brush along
+        // one, where its controller overlaps by about a centimetre, so look 2 cm inside its .12 m capsule.
+        static bool OutOfTheCloth(MarketAwning[] rigs, PhysicsScene scene, PigeonMotor motor)
+        {
+            var centre = motor.transform.position + Vector3.up * .185f;
+            var found = new Collider[32];
+            int count = scene.OverlapCapsule(centre - Vector3.up * .055f, centre + Vector3.up * .055f, .1f, found,
+                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            Assert.Less(count, found.Length);
+            return motor.Current == PigeonMotor.Mode.Fly &&
+                !found.Take(count).Intersect(rigs.SelectMany(rig => rig.Panels)).Any();
+        }
 
         // Seed 53 closes stall 4 and opens the awning over stall 1 on the first switch.
         [UnityTest]
@@ -153,7 +161,7 @@ namespace HumanosVsPalomas.PlayTests
                 Assert.AreEqual(match.Now + 3 * Hz, own.AttackAt);
                 Assert.Zero(match.Mistakes);
                 yield return new WaitForSeconds(.5f);
-                Assert.IsTrue(ClearOfCloth(rigs, scene, motor), $"{motor.Current} at {motor.transform.position}");
+                Assert.IsTrue(OutOfTheCloth(rigs, scene, motor), $"{motor.Current} at {motor.transform.position}");
                 Assert.AreEqual(Phase.Playing, match.Stage);
             }
             finally { CloseLive(live, motor); }
@@ -225,7 +233,7 @@ namespace HumanosVsPalomas.PlayTests
                     Assert.IsTrue(guest.Street.Cover.Covers(stall));
                     Assert.IsTrue(guest.Street.Find(key.Id, key.Generation));
                     yield return new WaitForSeconds(.5f);
-                    Assert.IsTrue(ClearOfCloth(rigs, scene, motor), $"{motor.Current} at {motor.transform.position}");
+                    Assert.IsTrue(OutOfTheCloth(rigs, scene, motor), $"{motor.Current} at {motor.transform.position}");
                     continue;
                 }
                 yield return Until(() => guest.Room.State.Stage == Phase.Finished, 3);

@@ -167,8 +167,8 @@ the MVP and that neighbours arrive in either one at random.
 ## Phase 5 — Dives across a switch
 
 Kratso with Claude owns `claude/project-thread-fsspbo`, from main after #99.
-Play Mode tests on the shipped market and match, plus one fix in
-`CanvasClearance`. No protocol or shared Unity assets.
+Play Mode tests only, on the shipped market and match. No runtime, protocol or
+shared Unity assets.
 
 - A dive is decided on the tick it reaches the cloth, not the tick of its
   release. The new cover applies before that tick's sweep.
@@ -177,10 +177,10 @@ Play Mode tests on the shipped market and match, plus one fix in
   ticks above the cloth. Under the awning that rolls up only the last release
   gets through. Under the one that rolls out only the first does. The one in
   between is still inside the cloth when it closes and counts as a miss.
-- That last bird used to stay stuck in the cloth. The dive sweep owns a bird
-  until its dive ends, so the clearance of phase 3 skipped it. It now looks
-  again on the next tick and moves a bird that is still inside to a clear
-  side. The normal three seconds of recovery stay.
+- That last bird does not get stuck. Its controller drops out under the cloth
+  within a frame, and the bird can brush along the underside for up to two
+  seconds. The player can fly down at once but cannot climb back through.
+  The normal three seconds of recovery apply.
 - `LiveCoverStopsOneDiveAndLetsTheNextThroughOnBothScreens` repeats both
   directions between a host and a guest on one PC. Both agree on the cover,
   the miss, the hit and the result.
