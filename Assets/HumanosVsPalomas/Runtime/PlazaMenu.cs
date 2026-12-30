@@ -444,6 +444,7 @@ namespace HumanosVsPalomas
                     };
                 case PlazaAvatar.Step.SteppingAside: return "Stepping aside";
                 case PlazaAvatar.Step.Reading: return "Reading     Move to stop";
+                case PlazaAvatar.Step.Changing: return "Changing clothes     Move to stop";
                 case PlazaAvatar.Step.Stopping: return null;
             }
             switch (stop.Refusal)
@@ -453,6 +454,11 @@ namespace HumanosVsPalomas
                 case PlazaAvatar.Refusal.GoToCounter: return "Step closer to the front";
                 case PlazaAvatar.Refusal.Blocked: return "Somebody or something is in the way";
                 case PlazaAvatar.Refusal.NoRoomToRead: return "Find a clear spot to read";
+                case PlazaAvatar.Refusal.RackBusy: return "Somebody is using this rack";
+                case PlazaAvatar.Refusal.RackUsed: return "You already changed here";
+                case PlazaAvatar.Refusal.RackOpen: return "This rack needs its awning";
+                case PlazaAvatar.Refusal.RackLate: return "The awning closes too soon";
+                case PlazaAvatar.Refusal.NoOutfit: return "Nobody here wears your other outfit";
             }
             switch (avatar.Available)
             {
@@ -460,6 +466,10 @@ namespace HumanosVsPalomas
                 case PlazaAvatar.Offer.Post: return "E   Join the postbox line";
                 case PlazaAvatar.Offer.Bench: return "E   Wait for the bench";
                 case PlazaAvatar.Offer.Window: return "E   Join the shop window line";
+                case PlazaAvatar.Offer.Rack:
+                    var rack = avatar.NearRack;
+                    return rack == null ? null : (stop.Racks & rack.Bit) != 0 ? "You already changed here" :
+                        rack.Awning.Covered ? "E   Change clothes" : "This rack needs its awning";
                 case PlazaAvatar.Offer.Read: return "E   Read the paper";
                 case PlazaAvatar.Offer.Street:
                     return trip.Note == PlazaAvatar.Note.Blocked ? "E   Leave from the middle of the street" : "E   Leave by this street";

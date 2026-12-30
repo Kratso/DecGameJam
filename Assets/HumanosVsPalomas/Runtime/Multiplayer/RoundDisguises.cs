@@ -20,10 +20,13 @@ namespace HumanosVsPalomas
             public readonly (byte Hat, byte Jacket) Clothes;
             public readonly int Stall;
             public readonly bool Moving;
+            // The only other pair this body can wear now, or null for any pair of the same fit.
+            public readonly (byte Hat, byte Jacket)? Spare;
 
             public Shopper(ushort visit, ulong? player, byte fit, (byte Hat, byte Jacket) clothes,
-                int stall = -1, bool moving = false)
+                int stall = -1, bool moving = false, (byte Hat, byte Jacket)? spare = null)
             {
+                Spare = spare;
                 Visit = visit;
                 Player = player;
                 Fit = fit;
@@ -172,20 +175,39 @@ namespace HumanosVsPalomas
             if (player.HasValue && !match.CanTransmit(player.Value)) return Result.Ignored;
             if ((stall != 0 && stall != 2 && stall != 4) || person.Stall != stall || person.Moving)
                 return Result.OutOfReach;
-            int index = stall / 2;
-            if ((account.Used & (1 << index)) != 0) return Result.Spent;
-            if (racks[index] != null || account.Outcome == Result.Started) return Result.Busy;
+            var answer = Judge(person, account, stall, out var target);
+            if (answer != Result.Started) return answer;
 
-            long until = coveredUntil(stall);
-            if (until <= tick) return Result.Uncovered;
-            long finish = tick + Duration;
-            if (finish >= until || finish >= match.Deadline) return Result.TooLate;
-            if (!FindOutfit(person, null, out var target)) return Result.NoMatch;
-
-            racks[index] = new Attempt { Account = account, Shopper = person, Target = target, Finish = finish };
+            racks[stall / 2] = new Attempt
+            {
+                Account = account, Shopper = person, Target = target, Finish = tick + Duration
+            };
             var pose = poses[visit];
             poses[visit] = new DisguisePose(round, visit, pose.Version + 1, tick, stall, pose.Clothes);
             return account.Outcome = Result.Started;
+        }
+
+        // The same answer for a player who still has to walk up to the rack. Changes nothing.
+        public Result Preview(ulong player, ushort visit, int stall)
+        {
+            if (observed != match.Now || !present.TryGetValue(visit, out var person) || person.Player != player ||
+                stall != 0 && stall != 2 && stall != 4)
+                return Result.Ignored;
+            accounts.TryGetValue((player, 0), out var account);
+            return Judge(person, account, stall, out _);
+        }
+
+        Result Judge(Shopper person, Account account, int stall, out (byte Hat, byte Jacket) target)
+        {
+            target = default;
+            int index = stall / 2;
+            if (account != null && (account.Used & (1 << index)) != 0) return Result.Spent;
+            if (racks[index] != null || account?.Outcome == Result.Started) return Result.Busy;
+            long until = coveredUntil(stall);
+            if (until <= observed) return Result.Uncovered;
+            long finish = observed + Duration;
+            if (finish >= until || finish >= match.Deadline) return Result.TooLate;
+            return FindOutfit(person, person.Spare, out target) ? Result.Started : Result.NoMatch;
         }
     }
 }

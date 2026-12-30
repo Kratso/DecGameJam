@@ -41,6 +41,7 @@ namespace HumanosVsPalomas
             var model = PedestrianVisual.Create(crowd.Cast[pose.Look], pose.Position,
                 Quaternion.Euler(0, pose.Yaw, 0), parent);
             model.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+            Outfits.Wear(model.gameObject, (pose.Hold & PublicBody.Pose.Spare) != 0);
             var reaction = model.gameObject.AddComponent<ImpactMotion>();
             reaction.actor = model;
             reaction.age = Mathf.Max(0, elapsed);

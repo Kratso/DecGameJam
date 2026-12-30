@@ -213,7 +213,9 @@ namespace HumanosVsPalomas
             var view = new List<RoundMarks.Marker>();
             var street = session.Street;
             var shopper = Shopper;
-            var stall = session.Layout.GetComponentsInChildren<Transform>().First(t => t.name == "CoveredStalls");
+            // Awnings move during a match. Use the one that stays out the longest.
+            var stall = session.Layout.GetComponentsInChildren<MarketAwning>()
+                .OrderByDescending(rig => live.Awnings.CoveredUntil(rig.Stall)).First().transform;
             var middle = stall.GetComponentsInChildren<BoxCollider>().First(c => c.name == "Canvas").bounds.center;
             var feet = new Vector3(middle.x, stall.position.y, middle.z);
             var side = feet + Vector3.up * 1.3f + stall.right;

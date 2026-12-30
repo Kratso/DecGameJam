@@ -10,7 +10,7 @@ namespace HumanosVsPalomas.PlayTests
     public sealed partial class PlazaPlayTests
     {
         // The host plays the human. Bird 1 has a body on the first perch but nobody at the controls.
-        LiveRound OpenLive(int? limit, out PigeonMotor motor, int? card = null)
+        LiveRound OpenLive(int? limit, out PigeonMotor motor, int? card = null, int? rotation = null)
         {
             var session = game.Session;
             var seats = new ulong[] { 1, 0 };
@@ -19,7 +19,7 @@ namespace HumanosVsPalomas.PlayTests
             motor.PerchAt(slot);
             var match = new MatchRound(session.Street.Round, session.Manager.NetworkTickSystem.LocalTime.Tick, seats, 1, limit);
             if (card.HasValue) Assert.IsTrue(match.DealErrands(new Pick(card.Value)));
-            var live = new LiveRound(match, session, new Dictionary<ulong, PigeonMotor> { [1] = motor });
+            var live = new LiveRound(match, session, new Dictionary<ulong, PigeonMotor> { [1] = motor }, rotation);
             session.Live = live;
             live.Begin(seats);
             session.Room.Report();

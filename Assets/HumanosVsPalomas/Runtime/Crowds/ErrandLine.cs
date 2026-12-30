@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace HumanosVsPalomas
 {
-    enum Errand { Paper, Post, Bench, Window, Stroll, Leave }
+    enum Errand { Paper, Post, Bench, Window, Stroll, Leave, Rack }
 
     /// <summary>A ticket is issued on arrival at the back, never from across the square.</summary>
     sealed class ErrandLine

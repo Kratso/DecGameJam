@@ -15,20 +15,41 @@ namespace HumanosVsPalomas
         readonly RoundRoofs roofs;
         readonly RoundDives dives;
         readonly ScoredMarks marks;
+        // Null on a map without moving awnings, along with their racks.
+        readonly MarketRoofs canvas;
+        readonly CanvasClearance clearance;
+        float stepped;
         readonly List<RoundMarks.Marker> markers = new();
         ushort sequence;
 
         public readonly MatchRound Match;
+        internal RoundAwnings Awnings { get; }
+        internal LiveDisguises Wardrobe { get; }
+        /// <summary>The awnings at the current tick. The mask is empty on a map without them.</summary>
+        internal RoundAwnings.Frame Cover { get; private set; }
 
-        public LiveRound(MatchRound match, PlazaSession session, IReadOnlyDictionary<ulong, PigeonMotor> birds)
+        public LiveRound(MatchRound match, PlazaSession session, IReadOnlyDictionary<ulong, PigeonMotor> birds,
+            int? rotation = null)
         {
             Match = match;
             this.session = session;
             this.birds = birds;
             Physics.SyncTransforms();
             var layout = session.Layout;
-            dives = new RoundDives(match, new DiveSweep(layout.gameObject.scene.GetPhysicsScene(),
-                layout.GetComponentsInChildren<Collider>()));
+            var solids = layout.GetComponentsInChildren<Collider>();
+            var scene = layout.gameObject.scene.GetPhysicsScene();
+            dives = new RoundDives(match, new DiveSweep(scene, solids));
+            canvas = MarketRoofs.In(layout);
+            if (canvas != null)
+            {
+                // Its own seed. Nothing public about the awnings may hint at roles or errands.
+                Awnings = new RoundAwnings(match, rotation ?? new System.Random().Next());
+                Cover = Awnings.Opening;
+                canvas.Show(Cover, 0);
+                clearance = new CanvasClearance(match, scene, solids, canvas.Panels, session.Perches, birds);
+                Wardrobe = new LiveDisguises(match, session, Awnings);
+                session.Crowd.Wardrobe = Wardrobe;
+            }
             // Listeners run in this order. Return the bird to its roof before setting its recovery.
             roofs = new RoundRoofs(match, session.Perches, birds);
             _ = new RoundReactions(match, session, session.Crowd.RetireNeighbour);
@@ -50,12 +71,35 @@ namespace HumanosVsPalomas
         {
             if (Match.Stage != MatchRound.Phase.Countdown && Match.Stage != MatchRound.Phase.Playing)
                 return false;
+            MoveCanvas(Match.Now + 1);
             session.Street.Targets(people);
             dives.Step(Match.Now + 1, people);
             foreach (var pair in birds)
                 if (pair.Value && dives.Flying(pair.Key, out var feet))
                     pair.Value.Glide(feet);
             return Match.Stage == MatchRound.Phase.Playing;
+        }
+
+        // Before the sweep, so that a dive, sight and the racks all meet the same cover in one tick.
+        void MoveCanvas(long tick)
+        {
+            stepped = Time.time;
+            if (Awnings == null || !Awnings.TrySample(tick, out var frame))
+                return;
+            bool changed = frame.Mask != Cover.Mask;
+            Cover = frame;
+            canvas.Show(frame, tick);
+            if (changed)
+                Physics.SyncTransforms();
+            // Every tick. A bird with no way out yet tries again on the next one.
+            clearance.Apply(frame, tick);
+        }
+
+        /// <summary>Keeps the cloth and crank smooth between two ticks. Only a tick changes the cover.</summary>
+        public void Animate()
+        {
+            if (canvas != null && Match.Stage == MatchRound.Phase.Playing)
+                canvas.Show(Cover, Match.Now + Mathf.Clamp01((Time.time - stepped) * MatchRound.Hz));
         }
 
         /// <summary>The paper reached this player's hand in the current tick, after its impacts.</summary>
@@ -150,6 +194,8 @@ namespace HumanosVsPalomas
         // Hold the last moment behind the results. The street stops too, because Step returns false.
         void Freeze()
         {
+            if (session.Crowd && session.Crowd.Wardrobe == Wardrobe)
+                session.Crowd.Wardrobe = null;
             foreach (var motor in birds.Values)
                 if (motor)
                     motor.enabled = false;

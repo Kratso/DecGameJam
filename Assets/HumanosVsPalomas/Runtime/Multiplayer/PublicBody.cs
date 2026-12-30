@@ -10,7 +10,8 @@ namespace HumanosVsPalomas
     /// </summary>
     internal struct PublicBody
     {
-        [System.Flags] public enum Pose : byte { None, Waiting = 1, Reading = 2, Sitting = 4, Carrying = 8 }
+        // Spare is the look's second outfit. It travels with the pose, so a repair restores it silently.
+        [System.Flags] public enum Pose : byte { None, Waiting = 1, Reading = 2, Sitting = 4, Carrying = 8, Spare = 16 }
 
         // Two millimetres over the 100 x 70 m plaza and its side streets.
         const float Unit = .002f;
