@@ -101,7 +101,9 @@ namespace HumanosVsPalomas
         Animator animator;
         float nextSend;
         int? expires;
-        ushort sent, received, actions, acted;
+        ushort sent, received, actions, acted, marks, marked;
+        MarkSight cover;
+        Transform head;
         PlazaCrowd crowd;
         Walker guide;
         int leftBy;
@@ -678,6 +680,30 @@ namespace HumanosVsPalomas
             if (CanSend)
                 RequestRpc(session.Street.Round, ++actions, NetworkManager.ServerTime.Tick, action, target,
                     action == Action.Interact ? Available : Offer.None);
+        }
+
+        /// <summary>Asks to mark whoever this computer shows in the middle of the view.</summary>
+        internal void Mark(Ray view)
+        {
+            if (!bird || !CanSend || !session.Room || !session.Room.State.Active)
+                return;
+            cover ??= ScoredMarks.Cover(session.Layout);
+            if (!head) head = ScoredMarks.Head(bird);
+            var eye = ScoredMarks.Eye(head);
+            // Skip anybody hidden from the bird here, so that a click never lands on them by accident.
+            ushort target = PublicMark.Pick(view, session.Street.Bodies(), feet => cover.Visible(eye, feet));
+            if (target != 0)
+                MarkRpc(session.Street.Round, ++marks, session.MovementTick, target);
+        }
+
+        // Names a pedestrian that everybody can see. The host checks it from its own copy of the bird's eyes.
+        [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
+        internal void MarkRpc(ushort round, ushort sequence, int tick, ushort target)
+        {
+            if (!bird || session.Live == null || !Accept(round, marked, sequence, tick, 15))
+                return;
+            marked = sequence;
+            session.Live.Mark(Player, sequence, NetworkManager.ServerTime.Tick - tick, target);
         }
 
         [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]

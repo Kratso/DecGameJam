@@ -19,7 +19,7 @@ namespace HumanosVsPalomas
         // Full records in each motion packet. Repairs all 85 pedestrians in about a second.
         const int Repairs = 3;
 
-        internal enum Kind : byte { Begin, Show, Hide, Change, Motion, End, Bound, Play }
+        internal enum Kind : byte { Begin, Show, Hide, Change, Motion, End, Bound, Play, Marks }
         // Reliable changes only. A motion repair must never announce a second event.
         internal event Action<ushort, int, Kind, PublicBody> Changed;
 
@@ -42,6 +42,7 @@ namespace HumanosVsPalomas
         readonly List<Source> gone = new();
         readonly StreetView view = new();
         readonly HashSet<ulong> waiting = new();
+        readonly List<PublicMark> marks = new();
         NetworkManager manager;
         PlazaCrowd crowd;
         BodyIds ids;
@@ -81,6 +82,17 @@ namespace HumanosVsPalomas
             foreach (var source in sorted)
                 list.Add((source.Body, source.Actor.transform));
             return list;
+        }
+
+        /// <summary>What the pigeon at this computer shares with the others. Empty for a human.</summary>
+        public void Marks(List<PublicMark> output)
+        {
+            if (!open)
+                view.Marks(output);
+            else if (session.Live != null)
+                session.Live.MarksFor(NetworkManager.ServerClientId, output);
+            else
+                output.Clear();
         }
 
         public void Begin()
@@ -393,6 +405,7 @@ namespace HumanosVsPalomas
             }
             session.Room?.Report();
             Collect(true);
+            session.Live?.Watch();
             int full = Mathf.Min(Repairs, sorted.Count);
             using var writer = Message(Kind.Motion, 2 + full * PublicBody.FullBytes + sorted.Count * PublicBody.MoveBytes);
             writer.WriteValueSafe((byte)full);
@@ -403,6 +416,26 @@ namespace HumanosVsPalomas
             foreach (var source in sorted)
                 source.Body.WriteMove(writer);
             Send(writer, NetworkDelivery.UnreliableSequenced);
+            ShareMarks();
+        }
+
+        // Every tick, empty or not, so that a lost packet cannot leave an old mark up. Humans get nothing at all.
+        void ShareMarks()
+        {
+            if (session.Live == null)
+                return;
+            foreach (var avatar in session.Avatars.Values)
+            {
+                if (!avatar.IsPigeon || avatar.Player == NetworkManager.ServerClientId)
+                    continue;
+                session.Live.MarksFor(avatar.Player, marks);
+                using var writer = Message(Kind.Marks, 1 + marks.Count * PublicMark.Bytes);
+                writer.WriteValueSafe((byte)marks.Count);
+                foreach (var mark in marks)
+                    mark.Write(writer);
+                manager.CustomMessagingManager.SendNamedMessage(Channel, avatar.Player, writer,
+                    NetworkDelivery.UnreliableSequenced);
+            }
         }
 
         void SendBegin()
@@ -508,6 +541,10 @@ namespace HumanosVsPalomas
                             Changed?.Invoke(round, tick, kind, new PublicBody { Id = id, Generation = generation });
                         break;
                     case Kind.End: Close(); break;
+                    case Kind.Marks:
+                        if (PublicMark.TryRead(reader, out var shared))
+                            view.Mark(tick, shared);
+                        break;
                     case Kind.Motion:
                         if (!view.Advance(tick, Time.unscaledTimeAsDouble))
                             return;

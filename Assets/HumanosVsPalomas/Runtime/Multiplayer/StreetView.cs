@@ -39,6 +39,9 @@ namespace HumanosVsPalomas
         readonly int[] arrivals = new int[256];
         readonly byte?[] removedLooks = new byte?[256];
         readonly Queue<(int tick, Cue cue, Person person, PublicBody body)> cues = new();
+        readonly Queue<(int tick, PublicMark[] marks)> sightings = new();
+        PublicMark[] marks = Array.Empty<PublicMark>();
+        int marked, markedLatest;
         Transform group;
         double clock, arrived;
         int latest;
@@ -95,6 +98,9 @@ namespace HumanosVsPalomas
             Array.Clear(arrivals, 0, arrivals.Length);
             Array.Clear(removedLooks, 0, removedLooks.Length);
             cues.Clear();
+            sightings.Clear();
+            marks = Array.Empty<PublicMark>();
+            marked = markedLatest = 0;
             if (group)
             {
                 group.gameObject.SetActive(false);
@@ -180,6 +186,30 @@ namespace HumanosVsPalomas
             return true;
         }
 
+        /// <summary>The pigeons' marks at a host tick. They appear along with the street of that tick.</summary>
+        public void Mark(int tick, PublicMark[] list)
+        {
+            if (!Open || tick <= markedLatest)
+                return;
+            markedLatest = tick;
+            sightings.Enqueue((tick, list));
+        }
+
+        public void Marks(List<PublicMark> output)
+        {
+            output.Clear();
+            // A last-seen spot runs out here too if the host's packets stop arriving.
+            int waited = Math.Max(0, (int)(clock / Step) - marked);
+            foreach (var mark in marks)
+            {
+                if (!mark.Live && mark.Left <= waited) continue;
+                var shown = mark;
+                shown.Point = PedestrianVisual.Ground(mark.Point);
+                if (!mark.Live) shown.Left = (byte)(mark.Left - waited);
+                output.Add(shown);
+            }
+        }
+
         public void Move(int tick, PublicBody body)
         {
             if (Current(body, out var person) && tick > person.Ticks[person.Newest])
@@ -257,6 +287,8 @@ namespace HumanosVsPalomas
                     case Cue.Hide: Remove(person); break;
                 }
             }
+            while (sightings.Count > 0 && (!started || sightings.Peek().tick * (double)Step <= clock))
+                (marked, marks) = sightings.Dequeue();
             started = true;
             foreach (var person in people.Values)
                 if (person.Shown)

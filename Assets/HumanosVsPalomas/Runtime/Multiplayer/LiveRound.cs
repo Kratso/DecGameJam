@@ -14,6 +14,8 @@ namespace HumanosVsPalomas
         readonly List<DiveBody> people = new();
         readonly RoundRoofs roofs;
         readonly RoundDives dives;
+        readonly ScoredMarks marks;
+        readonly List<RoundMarks.Marker> markers = new();
         ushort sequence;
 
         public readonly MatchRound Match;
@@ -30,6 +32,7 @@ namespace HumanosVsPalomas
             // Listeners run in this order. Return the bird to its roof before setting its recovery.
             roofs = new RoundRoofs(match, session.Perches, birds);
             _ = new RoundReactions(match, session, session.Crowd.RetireNeighbour);
+            marks = new ScoredMarks(session, this, birds);
             match.ImpactResolved += Resolve;
             match.Ended += Freeze;
         }
@@ -101,6 +104,22 @@ namespace HumanosVsPalomas
             else
                 motor.StopAiming();
             return result;
+        }
+
+        /// <summary>Follows the marks once this tick's contacts and steps are on the street.</summary>
+        public void Watch() => marks.Observe(session.Street.Bodies());
+
+        /// <summary>Marks a pedestrian this bird can see. Age is how many host ticks ago the player asked.</summary>
+        public bool Mark(ulong bird, ushort order, int age, ushort visit) =>
+            marks.Select(Match.Id, bird, order, Match.Now - age, visit);
+
+        /// <summary>The marks a player may see now. Always empty for a human.</summary>
+        public void MarksFor(ulong viewer, List<PublicMark> output)
+        {
+            output.Clear();
+            marks.ForViewer(viewer, markers);
+            foreach (var marker in markers)
+                output.Add(new PublicMark(marker, Match.Now));
         }
 
         float Seconds(long tick) => Mathf.Max(0, tick - Match.Now) / (float)MatchRound.Hz;

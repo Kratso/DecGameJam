@@ -8,7 +8,7 @@ namespace HumanosVsPalomas
     public sealed class PigeonControls : MonoBehaviour
     {
         public const string Help = "WASD  fly or walk\nSpace  take off and climb\nCtrl  descend and land\n" +
-            "E  perch when close\nHold left click  aim, release to dive\nShift  run on the ground\nMouse  look around";
+            "E  perch when close\nHold left click  aim, release to dive\nHold right click  zoom\nMiddle click or Q  mark in a match\nShift  run on the ground\nMouse  look around";
 
         const float AimDistance = 60;
 
@@ -33,6 +33,7 @@ namespace HumanosVsPalomas
             else motor.Move(Vector3.zero, 0, false);
             motor.StopAiming();
             holdingAim = false;
+            if (View) View.Zoomed = false;
             PerchInReach = null;
             if (ImpactMarker)
                 ImpactMarker.gameObject.SetActive(false);
@@ -45,6 +46,10 @@ namespace HumanosVsPalomas
                 if (online) online.ActRpc(PlazaAvatar.Action.Jump, default);
                 else motor.TakeOff();
             }
+            View.Zoomed = Input.GetMouseButton(1);
+            // Also during a roof penalty. Watching is all that is left then.
+            if (online && (Input.GetMouseButtonDown(2) || Input.GetKeyDown(KeyCode.Q)))
+                online.Mark(new Ray(View.transform.position, View.transform.forward));
             float climb = (Input.GetKey(KeyCode.Space) ? 1 : 0) - (Input.GetKey(KeyCode.LeftControl) ? 1 : 0);
             var direction = View.ToWorld(Input.GetAxisRaw("Horizontal"), Input.GetAxisRaw("Vertical"));
             bool run = Input.GetKey(KeyCode.LeftShift);

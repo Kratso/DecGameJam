@@ -127,9 +127,9 @@ namespace HumanosVsPalomas
             }
             if (Session.InRound && Input.GetKeyDown(KeyCode.M))
                 Session.Voice.Muted = !Session.Voice.Muted;
+            float turn = mouseSensitivity * view.Precision;
             if (!MenuOpen)
-                view.Look(Input.GetAxisRaw("Mouse X") * mouseSensitivity,
-                    -Input.GetAxisRaw("Mouse Y") * mouseSensitivity);
+                view.Look(Input.GetAxisRaw("Mouse X") * turn, -Input.GetAxisRaw("Mouse Y") * turn);
         }
 
         /// <summary>Replaces the current character with one on the chosen team, at that team's next start.</summary>

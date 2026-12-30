@@ -7,15 +7,20 @@ namespace HumanosVsPalomas
     public sealed class ThirdPersonCamera : MonoBehaviour
     {
         const float Radius = 0.15f;
+        const float Wide = 60, Narrow = 24, ZoomTime = .15f;
 
         Transform target;
         Vector3 last;
         Pose overview;
         bool orthographic;
         float fieldOfView, near;
-        float height, distance, reach, yaw, pitch;
+        float height, distance, reach, yaw, pitch, zoom;
 
         public float Yaw => yaw;
+        /// <summary>Narrows the view while held. It moves neither the camera nor the character's eyes.</summary>
+        internal bool Zoomed { get; set; }
+        /// <summary>Slows the mouse down along with the zoom, so that the picture turns at the same pace.</summary>
+        internal float Precision => Mathf.Lerp(1, Narrow / Wide, zoom);
         public Vector3 Pivot => (target ? target.position : last) + Vector3.up * height;
 
         void Awake()
@@ -30,6 +35,8 @@ namespace HumanosVsPalomas
         internal void Overview()
         {
             target = null;
+            Zoomed = false;
+            zoom = 0;
             transform.SetPositionAndRotation(overview.position, overview.rotation);
             var lens = GetComponent<Camera>();
             lens.orthographic = orthographic;
@@ -42,10 +49,12 @@ namespace HumanosVsPalomas
             // The maps start on an overview, which can be orthographic.
             var lens = GetComponent<Camera>();
             lens.orthographic = false;
-            lens.fieldOfView = 60;
+            lens.fieldOfView = Wide;
             lens.nearClipPlane = 0.1f;
 
             target = character;
+            Zoomed = false;
+            zoom = 0;
             height = pivotHeight;
             distance = reach = orbitDistance;
             yaw = character.eulerAngles.y;
@@ -70,6 +79,12 @@ namespace HumanosVsPalomas
             if (!target)
                 return;
             last = target.position;
+            float wanted = Zoomed ? 1 : 0;
+            if (zoom != wanted)
+            {
+                zoom = Mathf.MoveTowards(zoom, wanted, Time.deltaTime / ZoomTime);
+                GetComponent<Camera>().fieldOfView = Mathf.Lerp(Wide, Narrow, zoom);
+            }
             var rotation = Quaternion.Euler(pitch, yaw, 0);
             var back = rotation * Vector3.back;
             float free = Sweep.Cast(target, Pivot, Radius, back, distance, out var hit) ? hit.distance : distance;

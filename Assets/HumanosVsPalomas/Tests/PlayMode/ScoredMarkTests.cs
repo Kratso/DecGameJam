@@ -60,7 +60,7 @@ namespace HumanosVsPalomas.PlayTests
             try
             {
                 var match = live.Match;
-                var marks = new ScoredMarks(session, birds);
+                var marks = new ScoredMarks(session, live, birds);
                 var stall = session.Layout.GetComponentsInChildren<Transform>().First(t => t.name == "CoveredStalls");
                 var middle = stall.GetComponentsInChildren<BoxCollider>().First(c => c.name == "Canvas").bounds.center;
                 var feet = new Vector3(middle.x, stall.position.y, middle.z);
@@ -139,7 +139,7 @@ namespace HumanosVsPalomas.PlayTests
                 try
                 {
                     Assert.AreNotEqual(match.Id, fresh.Match.Id);
-                    var clean = new ScoredMarks(session, redraw);
+                    var clean = new ScoredMarks(session, fresh, redraw);
                     Assert.IsTrue(clean.Observe(session.Street.Bodies()));
                     clean.ForViewer(2, view);
                     Assert.IsEmpty(view);
@@ -166,7 +166,7 @@ namespace HumanosVsPalomas.PlayTests
             try
             {
                 var match = live.Match;
-                var marks = new ScoredMarks(session, birds);
+                var marks = new ScoredMarks(session, live, birds);
                 var view = new List<RoundMarks.Marker>();
                 void Strike(ulong bird, GameObject actor)
                 {
