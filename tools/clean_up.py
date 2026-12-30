@@ -81,10 +81,15 @@ def in_main(root, commit):
     """Whether main has this commit's work, also after a squash merge."""
     if not git("rev-list", "-1", commit, "^origin/main", cwd=root).strip():
         return True
-    with contextlib.suppress(QueueError):  # A conflict, or Git older than 2.38.
-        merged = git_text("merge-tree", "--write-tree", "origin/main", commit, cwd=root)
-        return merged == git_text("rev-parse", "origin/main^{tree}", cwd=root)
-    return False
+    def names(*revisions):
+        return set(git("diff", "--name-only", "--no-renames", "-z", *revisions, cwd=root)
+                   .split(b"\0")[:-1])
+
+    try:
+        touched = names(f"origin/main...{commit}")
+    except QueueError:  # No history in common.
+        return False
+    return not touched & names(commit, "origin/main")
 
 
 def changed_files(path):
