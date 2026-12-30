@@ -7,7 +7,6 @@ using System.Linq;
 using Unity.Collections;
 using Unity.Netcode;
 using UnityEngine;
-using HumanosVsPalomas.PlayTests;
 using static HumanosVsPalomas.MatchRound;
 
 namespace HumanosVsPalomas
@@ -210,7 +209,7 @@ namespace HumanosVsPalomas
                 birds.Add(seats[i], session.Avatars[seats[i]].GetComponent<PigeonMotor>());
                 live.TakeOff(seats[i]);
             }
-            var marks = new ScoredMarks(session, birds);
+            var marks = new ScoredMarks(session, live, birds);
             var view = new List<RoundMarks.Marker>();
             var street = session.Street;
             var shopper = Shopper;

@@ -69,10 +69,6 @@ def build(args):
         load_drive.install(checkout / RUNTIME / "Multiplayer" / "PlazaAvatar.cs")
         shutil.copytree(probes / "SyncTrace", checkout / "Assets/SyncTrace")
         shutil.copyfile(probes / "SyncTrace.meta", checkout / "Assets/SyncTrace.meta")
-        # Use the Play Mode adapter in the detached player only. Move the
-        # source and its GUID together so there is only one definition.
-        for name in ("ScoredMarks.cs", "ScoredMarks.cs.meta"):
-            (checkout / RUNTIME.parent / "Tests/PlayMode" / name).rename(checkout / RUNTIME / name)
         speech.install(checkout, RUNTIME)
     command = [sys.executable, "tools/unity_queue.py", "build", "--agent", args.agent, "--timeout", "1500"]
     if args.steam:

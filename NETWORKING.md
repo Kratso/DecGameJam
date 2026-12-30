@@ -50,7 +50,7 @@ the simulation. This model is for playtesting with people you trust.
 ## What goes over the network
 
 - The Steam lobby stores the original owner's ID in `hvp.host` and
-  `humanos-palomas/7/ElMercado` in `hvp.game`. Increase `PlazaSession.Protocol`
+  `humanos-palomas/8/ElMercado` in `hvp.game`. Increase `PlazaSession.Protocol`
   for incompatible wire or map changes. Steam invitations and lobby IDs share
   the same join path. A cancelled request finishes and leaves any abandoned
   lobby before the next request starts.
@@ -124,6 +124,10 @@ The host sends everything except Bound. It ignores the tick in that acknowledgem
   private to its holder and the host. A reliable interaction carries the requested activity.
   The host checks it again and owns the transfer at the start tick plus 33. Only the owner
   receives the visit, refusals, life state and completed task.
+- Living pigeons share their [marks](docs/features/mvp-f-pursuit.md#phase-5--mark-and-zoom-in-live-matches).
+  Every tick the host sends each pigeon an unreliable list with a slot, a position and the ticks left for a
+  last-seen spot, six bytes per mark. It never names the pedestrian. Humans receive no such message. A click
+  sends the anonymous ID of a visible pedestrian, and the host checks it from the bird's own eyes.
 - `CheckObjectVisibility` limits a human's object to the host and its player. It uses
   `SpawnWithOwnership` because NGO shows an object from `SpawnAsPlayerObject` to everybody.
   The errand list, the trip and the player's own pedestrian ID are variables on that object.

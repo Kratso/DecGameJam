@@ -174,7 +174,7 @@ namespace HumanosVsPalomas
             Text(472, 266, 350, 45, "WASD   Walk    Shift   Run    Space   Jump\nE   Join a line or read your paper", 16, Ink);
             if (Button(472, 322, 350, 52, "2    Pigeon", Teal))
                 game.Choose(TeamTest.Team.Paloma);
-            Text(472, 380, 350, 87, "WASD to steer, Space to climb, Ctrl to land.\nE to perch. Hold left click to aim,\nthen release to dive.", 16, Ink);
+            Text(472, 380, 350, 87, "WASD to steer, Space to climb, Ctrl to land.\nE to perch. Hold left click to aim,\nthen release to dive. Right click to zoom.", 16, Ink);
             if (game.Player && Button(32, 532, 196, 44, "Tab   Resume", Teal))
                 game.ShowMenu(false);
 #if UNITY_EDITOR || DEBUG
@@ -236,8 +236,8 @@ namespace HumanosVsPalomas
             if (playing && game.Player)
             {
                 string help = game.Current == TeamTest.Team.Human ? "WASD   Move     Shift   Run     E   Use a stop or street" :
-                    "WASD   Fly     Space   Climb     Ctrl   Land     E   Perch     Left click   Dive";
-                Text(32, 424, 816, 42, help, 17, Cream, true);
+                    "WASD   Fly     Space   Climb     Ctrl   Land     E   Perch     Left click   Dive\nHold right click   Zoom     Middle click or Q   Mark a pedestrian";
+                Text(32, 424, 816, 42, help, 16, Cream, true);
                 if (Button(32, 532, 210, 46, "Tab   Resume", Teal))
                     game.ShowMenu(false);
                 if (host && Button(255, 532, 208, 46, room.State.Active ? "Cancel match" : "End round", Red))
@@ -344,6 +344,7 @@ namespace HumanosVsPalomas
                     Prompt(solo.Prompt, 470, width, Screen.height / scale);
                 return;
             }
+            if (round.Active) Marks(scale);
             var motor = bird.GetComponent<PigeonMotor>();
             bool penalty = motor.RecoveryLeft > 0 && motor.Current == PigeonMotor.Mode.Perch && round.Active &&
                 motor.TryGetComponent<PlazaAvatar>(out var seat) && seat.Own.LastContact == MatchRound.Contact.Neighbour;

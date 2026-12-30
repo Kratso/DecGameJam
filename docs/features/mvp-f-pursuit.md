@@ -158,3 +158,37 @@ shipped input, zoom or presentation changes.
   Collect the queue result and run the phase 1 `--marks` commands on that
   executable with seeds 51 and 5101. Inspect marks.json and all three logs
   for role rotation, scored outcomes, packet drops and reordering.
+
+## Phase 5 — Mark and zoom in live matches
+
+Kratso with Claude owns `claude/project-thread-nx9dat`, from main after #89,
+#96 and #97. Flight, roof penalties and crowd reactions already run in the
+live round. This phase connects the marks of phases 1 and 4 to it and adds
+the missing controls. The network protocol goes from 7 to 8. No scenes,
+prefabs, packages or settings change.
+
+- `ScoredMarks` moves from the tests into the game. The host samples it once
+  per tick, after contacts and walking, and sends the result to living
+  pigeons only. The message holds a slot, a position and the ticks left. It
+  goes out every tick, so a lost packet cannot leave an old mark up. A guest
+  shows it in step with the delayed street.
+- Middle click or Q marks the pedestrian in the middle of the view. The
+  player's computer skips anybody the bird cannot see. The host repeats the
+  check from its own copy of the eyes and rejects late or repeated requests.
+  A bird on its penalty roof can still watch and mark.
+- Hold right mouse to narrow the view from 60 to 24 degrees, solo as well.
+  The mouse slows down with it. Zoom changes neither sight nor aim.
+- Placeholder markers use a filled arrow for a live target and an empty
+  square with a countdown for a last-seen spot. #55 owns the final shapes,
+  effects and zoom feel. It can read `PlazaStreet.Marks`.
+
+### Check the live pursuit
+
+1. Run `python tools/unity_queue.py test --mode playmode --filter "LivePursuit;ScoredMark" --agent reviewer`,
+   then both full suites, the Windows build and the phase 1 `--marks` commands.
+2. In a match with two pigeons, mark a neighbour and a human. Check that both
+   pigeons see the same arrow and the human sees nothing. Fly behind a roof
+   with both, compare the last-seen square, then return before and after
+   three seconds.
+3. Hit a neighbour. From the penalty roof, zoom and mark without being able
+   to move, take off or dive.

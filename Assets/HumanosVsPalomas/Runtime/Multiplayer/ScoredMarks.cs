@@ -1,11 +1,12 @@
 using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.SceneManagement;
 
-namespace HumanosVsPalomas.PlayTests
+namespace HumanosVsPalomas
 {
-    // One host draw. Sample after LiveRound.Step, without advancing PlazaStreet.Targets'
-    // previous feet a second time (the dive sweep needs them on the next tick).
+    /// <summary>
+    /// The pigeons' shared marks for one host draw. Sample after LiveRound.Step, without advancing
+    /// PlazaStreet.Targets' previous feet a second time: the dive sweep needs them on the next tick.
+    /// </summary>
     internal sealed class ScoredMarks
     {
         readonly PlazaSession session;
@@ -15,17 +16,24 @@ namespace HumanosVsPalomas.PlayTests
         readonly List<DiveBody> people = new();
         readonly RoundMarks marks;
 
-        public ScoredMarks(PlazaSession session, IReadOnlyDictionary<ulong, PigeonMotor> birds)
+        public ScoredMarks(PlazaSession session, LiveRound live, IReadOnlyDictionary<ulong, PigeonMotor> birds)
         {
             this.session = session;
-            live = session.Live;
-            var layout = session.Layout;
-            var sight = new MarkSight(layout.gameObject.scene.GetPhysicsScene(),
-                layout.GetComponentsInChildren<Collider>());
+            this.live = live;
+            var sight = Cover(session.Layout);
             foreach (var bird in birds)
-                heads.Add(bird.Key, bird.Value.transform.Find("Body/Head"));
+                heads.Add(bird.Key, Head(bird.Value));
             marks = new RoundMarks(live.Match, birds.Keys, sight.Visible);
         }
+
+        /// <summary>The market's fixed cover, alike on every computer.</summary>
+        public static MarkSight Cover(MarketLayout layout) => new(layout.gameObject.scene.GetPhysicsScene(),
+            layout.GetComponentsInChildren<Collider>());
+
+        public static Transform Head(PigeonMotor bird) => bird.transform.Find("Body/Head");
+
+        // Midpoint of the two painted eyes in Head space (tools/painted_cast/pigeon.py).
+        public static Vector3 Eye(Transform head) => head.TransformPoint(0, .0309f, .0298f);
 
         bool Current => session.Manager.IsServer && session.Live == live && session.Street.Ready &&
             session.Street.Round == live.Match.Id && live.Match.ContactsResolved(live.Match.Id, live.Match.Now);
@@ -37,9 +45,8 @@ namespace HumanosVsPalomas.PlayTests
             foreach (var pair in heads)
             {
                 var head = pair.Value;
-                // Midpoint of the two painted eyes in Head space (tools/painted_cast/pigeon.py).
                 if (head && head.gameObject.activeInHierarchy)
-                    eyes.Add(pair.Key, head.TransformPoint(0, .0309f, .0298f));
+                    eyes.Add(pair.Key, Eye(head));
             }
             people.Clear();
             foreach (var (body, actor) in street)

@@ -30,7 +30,10 @@ namespace HumanosVsPalomas
         public bool SamePose(in PublicBody other) =>
             Hold == other.Hold && Gestures == other.Gestures && KioskPlace == other.KioskPlace;
 
-        static short Pack(float metres) => (short)Mathf.Clamp(Mathf.RoundToInt(metres / Unit), short.MinValue, short.MaxValue);
+        internal static short Pack(float metres) => (short)Mathf.Clamp(Mathf.RoundToInt(metres / Unit), short.MinValue, short.MaxValue);
+
+        // Guests stand everything on their own copy of the pavement.
+        internal static Vector3 Unpack(short x, short z) => new(x * Unit, 0, z * Unit);
 
         public void WriteMove(FastBufferWriter writer)
         {
@@ -48,7 +51,7 @@ namespace HumanosVsPalomas
             reader.ReadValueSafe(out short x);
             reader.ReadValueSafe(out short z);
             reader.ReadValueSafe(out ushort turn);
-            Position = new Vector3(x * Unit, 0, z * Unit);
+            Position = Unpack(x, z);
             Yaw = turn * (360f / 65535);
         }
 
