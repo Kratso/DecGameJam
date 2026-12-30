@@ -262,7 +262,8 @@ namespace HumanosVsPalomas.PlayTests
         static void CheckLook(GameObject prefab, Transform shown)
         {
             Assert.AreEqual(2, shown.gameObject.layer);
-            Assert.AreEqual(prefab.transform.localScale, shown.lossyScale);
+            // Unity derives the world scale through the body's rotation, so it can be off by a rounding step.
+            Assert.Less(Vector3.Distance(prefab.transform.localScale, shown.lossyScale), .00001f);
             var animator = shown.GetComponent<Animator>();
             var original = prefab.GetComponent<Animator>();
             Assert.IsFalse(animator.applyRootMotion);
