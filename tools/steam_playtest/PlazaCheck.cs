@@ -163,6 +163,7 @@ namespace HumanosVsPalomas
             transport.DisconnectTimeoutMS = 6500;
             transport.SetConnectionData(address, port, address);
             if (!Host) yield return Until(() => File.Exists(FileFor("listening", 0)), "listen");
+            if (args.Contains("-scoredLoad")) PrepareLoad(args);
             session.StartSession(Host, transport);
             if (Host) File.WriteAllText(FileFor("listening", 0), "");
             if (args.Contains("-mixed"))

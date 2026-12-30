@@ -111,12 +111,47 @@ class DriveTests(unittest.TestCase):
             load_drive.fast_trace(path, frames, 0)
 
     def test_join_check_uses_last_join_and_ignores_different_stages(self):
-        h = Frame(0, 0, 0, 0, 0, "Lobby", 0, 0, 0, "joined")
-        host = [h, replace(h, wall_us=1000000), replace(h, wall_us=1105000, server_us=1105000)]
-        guest = [replace(h, wall_us=100000), replace(h, wall_us=1100000, server_us=850000,
+        h = Frame(0, 0, 0, 0, 0, "Lobby", 0, 0, 0, "connected")
+        f = replace(h, marker="frame")
+        host = [h, replace(f, wall_us=1000000), replace(f, wall_us=1105000, server_us=1105000)]
+        guest = [replace(h, wall_us=100000), replace(f, wall_us=1100000, server_us=850000,
                                                    until_us=9000000, stage="Countdown")]
         self.assertEqual(load_drive.after_join([host, guest]), dict(at_ms=1005, spread_ms=250))
         self.assertIsNone(load_drive.after_join([host[:-1], guest]))
+
+    def test_late_barrier_does_not_hide_a_slow_join(self):
+        def row(at, marker, lag=0):
+            return Frame(at, at, at-lag, 0, 0, "Lobby", 0, 0, 0, marker)
+
+        host = [row(0, "connected"), row(680000, "barrier"), row(1100000, "frame"), row(1700000, "frame")]
+        guest = [row(100000, "connected"), row(700000, "barrier"),
+                 row(1100000, "frame", 350000), row(1700000, "frame", 90000)]
+        traces = [host, guest]
+        join = load_drive.after_join(traces)
+        barrier = load_drive.after_join(traces, "barrier")
+        self.assertEqual(join, dict(at_ms=1000, spread_ms=350))
+        self.assertEqual(barrier, dict(at_ms=1000, spread_ms=90))
+        with self.assertRaisesRegex(ValueError, "exceeds 250"):
+            load_drive.check_production_join({"after_join": {"fast": join}, "after_barrier": {"fast": barrier}})
+        load_drive.check_production_join({"after_join": {"fast": dict(spread_ms=250)}})
+        with self.assertRaisesRegex(ValueError, "No aligned"):
+            load_drive.check_production_join({"after_join": {"fast": None}})
+        for bad in ([row(0, "joined")], [host[0], host[0]]):
+            with self.assertRaisesRegex(ValueError, "connected"):
+                load_drive.after_join([bad, guest])
+
+    def test_connection_hook_follows_clock_seed_once(self):
+        session = self.root / "PlazaSession.cs"
+        source = TOOLS.parents[1] / "Assets/HumanosVsPalomas/Runtime/Multiplayer/PlazaSession.cs"
+        session.write_bytes(source.read_bytes())
+        load_drive.install_connection(session)
+        patched = session.read_text(encoding="utf-8")
+        hook = "PlazaCheck.LoadConnected?.Invoke();"
+        self.assertEqual(patched.count(hook), 1)
+        self.assertLess(patched.index("Clock = new GuestClock"), patched.index(hook))
+        self.assertLess(patched.index(hook), patched.index("Clock.Advance"))
+        with self.assertRaises(SystemExit):
+            load_drive.install_connection(session)
 
     def test_hook_only_matches_expected_production_gates(self):
         avatar = self.root / "PlazaAvatar.cs"

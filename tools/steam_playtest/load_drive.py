@@ -6,6 +6,18 @@ from dataclasses import replace
 import load_clocks
 
 
+def install_connection(path):
+    """Observe the transition in the detached session, after seeding the guest clock."""
+    source = path.read_text(encoding="utf-8")
+    seed = """State = Phase.Connected;
+                if (!Manager.IsServer)
+                    Clock = new GuestClock(Time.realtimeSinceStartupAsDouble, Manager.ServerTime.Time);"""
+    hook = "PlazaCheck.LoadConnected?.Invoke();"
+    if source.count(seed) != 1 or hook in source:
+        raise SystemExit("Review the connection observer against PlazaSession.cs before building.")
+    path.write_text(source.replace(seed, seed + "\n                " + hook), encoding="utf-8")
+
+
 def install(path):
     source = path.read_text(encoding="utf-8")
     send = "DriveRpc(session.Street.Round, ++sent, session.MovementTick,"
@@ -115,10 +127,16 @@ def fast_trace(path, frames, lag_us):
     return [replace(f, server_us=value) for f, (_, value, _) in zip(frames, rows)]
 
 
-def after_join(traces):
-    # Across lobby/loading/countdown boundaries compare clock offsets alone.
-    # Each process has its own joined marker. Align one second after the last.
-    start = max(frames[0].wall_us for frames in traces)
+def after_join(traces, marker="connected"):
+    # Older builds only recorded "joined" after the lobby wait and barrier.
+    # Never promote those measurements to evidence about connection time.
+    starts = []
+    for frames in traces:
+        matches = [f.wall_us for f in frames if f.marker == marker]
+        if len(matches) != 1:
+            raise ValueError(f"Expected one {marker} marker per peer. Rebuild the diagnostic player.")
+        starts.append(matches[0])
+    start = max(starts)
     target = start + 1000000
     guests = [(rows, [f.wall_us for f in rows]) for rows in traces[1:]]
     for host in traces[0]:
@@ -131,6 +149,14 @@ def after_join(traces):
             return dict(at_ms=(host.wall_us - start) / 1000,
                         spread_ms=load_clocks.span_ms(f.lag for f in group))
     return None
+
+
+def check_production_join(drive):
+    sample = drive["after_join"]["fast"]
+    if sample is None:
+        raise ValueError("No aligned production clock sample at connection + 1 s")
+    if sample["spread_ms"] > 250:
+        raise ValueError(f"Production clock spread {sample['spread_ms']} ms exceeds 250 ms at connection + 1 s")
 
 
 def report(directory, traces, mode, late_start=False):
@@ -149,6 +175,8 @@ def report(directory, traces, mode, late_start=False):
     result = dict(mode=mode, movement=movement(directory, len(traces), mode),
                   smooth=[load_clocks.analyze(smooth, draw) for draw in (1, 2)])
     if mode in ("fast", "production"):
-        result.update(late_start=late_start, fast=[load_clocks.analyze(fast, draw) for draw in (1, 2)],
-                      after_join=dict(raw=after_join(traces), smooth=after_join(smooth), fast=after_join(fast)))
+        result.update(late_start=late_start, fast=[load_clocks.analyze(fast, draw) for draw in (1, 2)])
+        for marker, key in (("connected", "after_join"), ("barrier", "after_barrier")):
+            result[key] = dict(raw=after_join(traces, marker), smooth=after_join(smooth, marker),
+                               fast=after_join(fast, marker))
     return result

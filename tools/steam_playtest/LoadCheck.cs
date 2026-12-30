@@ -145,11 +145,13 @@ namespace HumanosVsPalomas
                 RecordClock(Time.timeScale == 0 ? "paused" : "frame");
         }
 
-        IEnumerator LoadCheck(int birds)
+        // The detached session invokes this once, inside the Connected transition.
+        internal static Action LoadConnected;
+
+        void PrepareLoad(string[] args)
         {
             Require(QueryPerformanceFrequency(out counterHz) && counterHz > 0, "counter frequency");
-            clockFrames = new List<ClockFrame>(2400);
-            var args = Environment.GetCommandLineArgs();
+            var frames = new List<ClockFrame>(2400);
             int drive = Array.IndexOf(args, "-driveClock");
             if (drive >= 0)
             {
@@ -157,8 +159,19 @@ namespace HumanosVsPalomas
                 if (index == 1 && args.Contains("-lateStart")) initialLag = .350;
                 DriveTrial = this;
             }
+            LoadConnected = () =>
+            {
+                LoadConnected = null;
+                clockFrames = frames;
+                RecordClock("connected");
+            };
+        }
+
+        IEnumerator LoadCheck(int birds)
+        {
+            Require(clockFrames != null, "connection observation");
             var packets = new List<(long wall, int next, SyncProbe.Observation sync)>(512);
-            RecordClock("joined");
+            RecordClock("barrier");
             using (SyncProbe.Listen(session.Manager, sync =>
             {
                 QueryPerformanceCounter(out long stamp);

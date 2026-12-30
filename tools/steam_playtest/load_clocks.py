@@ -37,7 +37,7 @@ def read_trace(path):
             if None in row or None in row.values():
                 raise ValueError(f"{path.name}: malformed clock row")
             frames.append(Frame(**{k: v if k in ("stage", "marker") else int(v) for k, v in row.items()}))
-    if (not frames or frames[0].marker != "joined" or frames[-1].marker != "closed" or
+    if (not frames or frames[0].marker not in ("connected", "joined") or frames[-1].marker != "closed" or
             any(b.wall_us < a.wall_us for a, b in zip(frames, frames[1:]))):
         raise ValueError(f"{path.name}: incomplete or unordered clock trace")
     return frames

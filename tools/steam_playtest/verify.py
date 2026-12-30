@@ -65,6 +65,7 @@ def build(args):
             shutil.copyfile(checkout / "tools" / "steam_playtest" / name, checkout / RUNTIME / name)
     if not args.steam:
         probes = checkout / "tools" / "steam_playtest"
+        load_drive.install_connection(checkout / RUNTIME / "Multiplayer" / "PlazaSession.cs")
         load_drive.install(checkout / RUNTIME / "Multiplayer" / "PlazaAvatar.cs")
         shutil.copytree(probes / "SyncTrace", checkout / "Assets/SyncTrace")
         shutil.copyfile(probes / "SyncTrace.meta", checkout / "Assets/SyncTrace.meta")
@@ -314,6 +315,9 @@ def exercise(args):
                 if args.drive_clock:
                     report["drive"] = load_drive.report(directory, traces, args.drive_clock, args.late_start)
                     print("Drive decisions", report["drive"]["movement"])
+                    if args.drive_clock == "production":
+                        print("Connection + 1 s", report["drive"]["after_join"]["fast"])
+                        load_drive.check_production_join(report["drive"])
                 for draw, clocks in zip(report["draws"], report["clocks"]):
                     if abs(draw["clock_ms"] - clocks["sample"]["spread_ms"]) > 1:
                         raise ValueError("Clock checkpoint disagrees with trace")

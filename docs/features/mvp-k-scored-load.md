@@ -80,6 +80,28 @@ movement and its immediate stop packet use the same estimate, floored to
 trip and flight timers, sequence checks and the host's age limits are
 unchanged. This does not change NGO's own clock or its delivery channel.
 
+### Connection timing after #97
+
+The detached player records each process entering Connected immediately after
+the guest clock is seeded. The shared Windows performance counter lets the
+runner compare different processes. It samples through lobby setup, the
+550 ms wait and the synchronization barrier. The packet observer still
+starts after the barrier.
+
+Use the regular reproduction steps below and add `--drive-clock production`
+to a load run. Check `load.json` in the printed report directory.
+
+- `drive.after_join.fast` measures production spread at the first aligned
+  host sample 1,000–1,030 ms after the last connection. All guests must have
+  a sample within 30 ms of that host frame. The production check fails on
+  missing coverage or spread above 250 ms and preserves the report.
+- `drive.after_barrier.fast` measures the same interval from the later
+  lobby barrier for comparison. A good result here cannot clear a failed
+  connection check.
+- Earlier results in this document through queue 454 used the later
+  barrier for their “join” columns. They cannot establish convergence
+  within one second of connection. Rebuild before repeating the test.
+
 ## Phase 2 — Integrated candidate
 
 Gameplay and UI agree on a candidate and machines after prerequisites land.
@@ -563,8 +585,8 @@ without logged exceptions. This startup check did not inspect the HUD.
 One additional recovery test failed on its empty-score expectation at
 `ScoredRecoveryTests.cs:207`. Request 455 reproduced the same failure on
 unchanged main 6b9f163, snapshot d49151f18f0c59cec394bef4e3a7033a914088e9.
-The human now receives an assigned errand card. Review that expectation
-separately. The recovery fixture and scoring logic are unchanged here.
+The human now receives an assigned errand card. The main branch fixed the expectation in #96.
+The current branch includes that fix and the prop correction from #97.
 
 Queue 454 used b1acc4d88ae9008d1e8d5b5f0f5cf127ddb4c1bd plus the detached
 observers, snapshot 6ad097fd5147f461074d672301ec5ad650f3978c. The following
