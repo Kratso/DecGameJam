@@ -81,7 +81,8 @@ namespace HumanosVsPalomas
                 double dt = (stamp - lastStamp) / (double)Watch.Frequency;
                 Smooth = Math.Max(Smooth + .99 * dt, Math.Min(Smooth + 1.10 * dt, raw));
             }
-            Comparison?.Advance(now, raw, session.Room.State);
+            Comparison?.Advance(now, raw, session.Room.State,
+                session.Street.Open ? session.Street.Round : (ushort)0);
             lastStamp = stamp;
         }
 

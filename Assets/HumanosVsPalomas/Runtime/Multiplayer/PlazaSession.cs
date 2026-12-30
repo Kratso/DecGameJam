@@ -262,7 +262,8 @@ namespace HumanosVsPalomas
             }
             // Track the initial offset in the lobby too, before any HUD or avatar exists.
             if (Clock != null)
-                Clock.Advance(Time.realtimeSinceStartupAsDouble, Manager.ServerTime.Time, Room ? Room.State : default);
+                Clock.Advance(Time.realtimeSinceStartupAsDouble, Manager.ServerTime.Time,
+                    Room ? Room.State : default, Street.Open ? Street.Round : (ushort)0);
             if ((State == Phase.Opening || State == Phase.Connecting) && Time.unscaledTime >= deadline)
                 Leave("Connection timed out. Ask the host for a new invite.");
             if (State == Phase.Leaving && (!Manager || !Manager.ShutdownInProgress && !Manager.IsListening))

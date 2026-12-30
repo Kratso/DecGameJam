@@ -18,11 +18,12 @@ namespace HumanosVsPalomas
             Time = serverTime;
         }
 
-        public void Advance(double now, double serverTime, RoundState round)
+        public void Advance(double now, double serverTime, RoundState round, ushort openDraw)
         {
-            // A rejoining player may see a later draw number first. Never
-            // restart acquisition on return to the lobby or on a redraw.
-            if (double.IsPositiveInfinity(acquireUntil) && round.Active)
+            // NGO can initially send the previous room value while a lobby update
+            // is pending. Only a draw opened on this connection can end catch-up.
+            if (double.IsPositiveInfinity(acquireUntil) && round.Active &&
+                openDraw != 0 && round.Draw == openDraw)
             {
                 if (round.Stage == MatchRound.Phase.Countdown)
                     acquireUntil = now + 1;

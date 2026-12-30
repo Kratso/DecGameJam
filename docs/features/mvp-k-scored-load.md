@@ -71,7 +71,11 @@ The estimate belongs to a connection. PlazaSession seeds it from NGO when
 the room connects and advances it with local monotonic time every Update,
 including in the lobby. A guest that reconnects gets a fresh estimate even
 when its first draw number is greater than one. The first observed countdown
-ends accelerated catch-up one second later. The session keeps the clock
+ends accelerated catch-up one second later. Only the matching open street
+draw can arm that cutoff. During a quick reconnect NGO can initially send
+the previous room value while the lobby update is pending. Queue 468
+caught this in the reconnect test. The regression covers a closed street,
+a mismatched draw and the first matching countdown. The session keeps the clock
 through subsequent lobbies and redraws and discards it on leaving.
 
 The round HUD subtracts this estimate from the published deadline. Scored
