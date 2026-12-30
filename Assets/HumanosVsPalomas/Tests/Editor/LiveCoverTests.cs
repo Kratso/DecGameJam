@@ -67,27 +67,27 @@ namespace HumanosVsPalomas.Tests
             foreach (ulong seat in seats) match.Loaded(5, seat, 0);
             match.Step(5, match.Starts);
             var rules = new RoundDisguises(match, _ => match.Deadline);
-            RoundDisguises.Shopper Me() => new(10, 2, 0, (1, 1), 4, false, (2, 2));
-            var other = new RoundDisguises.Shopper(11, null, 0, (3, 3));
-            var donor = new RoundDisguises.Shopper(12, null, 0, (2, 2));
+            RoundDisguises.Shopper Me() => new(0x010A, 2, 0, (1, 1), 4, false, (2, 2));
+            var other = new RoundDisguises.Shopper(0x010B, null, 0, (3, 3));
+            var donor = new RoundDisguises.Shopper(0x010C, null, 0, (2, 2));
 
             Assert.IsTrue(rules.Observe(5, match.Now, new[] { Me(), other }));
-            Assert.AreEqual(RoundDisguises.Result.NoMatch, rules.Preview(2, 10, 4), "somebody else's clothes do not fit");
-            Assert.AreEqual(RoundDisguises.Result.Ignored, rules.Preview(0, 10, 4));
+            Assert.AreEqual(RoundDisguises.Result.NoMatch, rules.Preview(2, 0x010A, 4), "somebody else's clothes do not fit");
+            Assert.AreEqual(RoundDisguises.Result.Ignored, rules.Preview(0, 0x010A, 4));
             match.Step(5, match.Now + 1);
             Assert.IsTrue(rules.Observe(5, match.Now, new[] { Me(), other, donor }));
-            Assert.AreEqual(RoundDisguises.Result.Started, rules.Preview(2, 10, 4));
+            Assert.AreEqual(RoundDisguises.Result.Started, rules.Preview(2, 0x010A, 4));
             Assert.AreEqual(RoundDisguises.Result.Ignored, rules.OutcomeFor(2), "asking first changes nothing");
-            Assert.AreEqual(RoundDisguises.Result.Started, rules.Begin(5, match.Now, 2, 10, 1, 4));
-            Assert.AreEqual(RoundDisguises.Result.Busy, rules.Preview(2, 10, 4));
+            Assert.AreEqual(RoundDisguises.Result.Started, rules.Begin(5, match.Now, 2, 0x010A, 1, 4));
+            Assert.AreEqual(RoundDisguises.Result.Busy, rules.Preview(2, 0x010A, 4));
             for (int i = 0; i < RoundDisguises.Duration; ++i)
             {
                 match.Step(5, match.Now + 1);
                 Assert.IsTrue(rules.Observe(5, match.Now, new[] { Me(), other, donor }));
             }
-            Assert.IsTrue(rules.TryPose(10, out var pose));
+            Assert.IsTrue(rules.TryPose(0x010A, out var pose));
             Assert.AreEqual(((byte)2, (byte)2), pose.Clothes);
-            Assert.AreEqual(RoundDisguises.Result.Spent, rules.Preview(2, 10, 4));
+            Assert.AreEqual(RoundDisguises.Result.Spent, rules.Preview(2, 0x010A, 4));
             Assert.AreEqual(4, rules.UsedBy(2));
         }
     }
