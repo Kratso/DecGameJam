@@ -35,6 +35,15 @@ namespace HumanosVsPalomas
             int seed = Array.IndexOf(args, "-crowdSeed");
             if (seed >= 0)
                 Resources.Load<CrowdSettings>("PlazaCrowd").seed = int.Parse(args[seed + 1]);
+            int load = Array.IndexOf(args, "-scoredLoad");
+            if (load >= 0)
+            {
+                int players = int.Parse(args[Array.IndexOf(args, "-plazaCheck") + 3]);
+                int birds = int.Parse(args[load + 1]);
+                var crowd = Resources.Load<CrowdSettings>("PlazaCrowd");
+                crowd.fixedPopulation = 30 + 4 * (players - birds);
+                crowd.seed = 58;
+            }
             if (args.Contains("-street"))
             {
                 var crowd = Resources.Load<CrowdSettings>("PlazaCrowd");
@@ -154,6 +163,7 @@ namespace HumanosVsPalomas
             transport.DisconnectTimeoutMS = 6500;
             transport.SetConnectionData(address, port, address);
             if (!Host) yield return Until(() => File.Exists(FileFor("listening", 0)), "listen");
+            if (args.Contains("-scoredLoad")) PrepareLoad(args);
             session.StartSession(Host, transport);
             if (Host) File.WriteAllText(FileFor("listening", 0), "");
             if (args.Contains("-mixed"))
@@ -165,6 +175,13 @@ namespace HumanosVsPalomas
                 yield break;
             }
             yield return Connected("joined");
+            if (args.Contains("-scoredLoad"))
+            {
+                yield return LoadCheck(int.Parse(args[Array.IndexOf(args, "-scoredLoad") + 1]));
+                Debug.Log($"PLAZA PASS {index}");
+                Application.Quit();
+                yield break;
+            }
             if (args.Contains("-disguises"))
             {
                 yield return DisguiseCheck();
