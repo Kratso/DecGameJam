@@ -175,21 +175,23 @@ namespace HumanosVsPalomas.PlayTests
             var motor = host.Avatars[bird].GetComponent<PigeonMotor>();
             var rigs = host.Layout.GetComponentsInChildren<MarketAwning>().OrderBy(rig => rig.Stall).ToArray();
             var scene = market.GetPhysicsScene();
-            // Nobody else may stand in the way.
-            foreach (var walker in host.Crowd.People)
-            {
-                walker.Release();
-                walker.Actor.SetActive(false);
-                Object.Destroy(walker.Actor);
-            }
-            host.Crowd.People.Clear();
             var key = host.Street.Bodies().Single(row => row.transform == shopper.Shown).body;
             live.TakeOff(bird);
 
             for (int swap = 1; swap <= 2; ++swap)
             {
+                // Nobody else may stand in the way.
+                foreach (var walker in host.Crowd.People)
+                {
+                    walker.Release();
+                    walker.Actor.SetActive(false);
+                    Object.Destroy(walker.Actor);
+                }
+                host.Crowd.People.Clear();
                 bool rollsUp = swap == 2;
                 long exchange = match.Starts + swap * RoundAwnings.Interval;
+                // The motor recovers in real time, which the skip below does not touch.
+                yield return Until(() => motor.RecoveryLeft <= 0, 4);
                 // Skip the quiet part, up to a second before the switch.
                 match.Step(match.Id, exchange - Hz);
                 yield return Until(() => guest.Street.Cover.Version == swap * 2 - 1, 2);

@@ -7,6 +7,8 @@ namespace HumanosVsPalomas
     /// <summary>One host draw. Apply all rigs and sync physics before calling Apply.</summary>
     internal sealed class CanvasClearance
     {
+        // How deep a dive must end in the cloth before the bird needs help.
+        const float Embedded = .02f;
         readonly MatchRound match;
         readonly BoxCollider[][] panels;
         readonly IReadOnlyList<Transform> perches;
@@ -15,6 +17,8 @@ namespace HumanosVsPalomas
         readonly DiveSweep destination;
         readonly DiveSweep[] paths = new DiveSweep[RoundAwnings.Count];
         readonly Dictionary<ulong, int> blockedStalls = new();
+        // Cloth that rolled out during a dive. It can end the dive with the bird still inside.
+        readonly Dictionary<ulong, int> crossed = new();
         RoundAwnings.Frame previous;
         long lastTick = long.MinValue;
 
@@ -48,15 +52,23 @@ namespace HumanosVsPalomas
             int changed = opening ? 0 : previous.Mask ^ frame.Mask;
             previous = frame;
             lastTick = hostTick;
-            if (changed == 0 && blockedStalls.Count == 0) return 0;
+            if (changed == 0 && blockedStalls.Count == 0 && crossed.Count == 0) return 0;
             foreach (ulong id in order)
             {
                 // Forget the retry unless this bird still touches the cloth and fails again.
                 blockedStalls.Remove(id, out int retry);
-                int candidates = changed | retry;
+                crossed.Remove(id, out int inside);
+                int candidates = changed | retry | inside;
                 if (candidates == 0) continue;
                 var motor = birds[id];
-                // The committed sweep owns dives. Roof approaches and penalties retain their slots.
+                // The committed sweep owns dives. Look again once this one has ended.
+                if (motor.Current == PigeonMotor.Mode.Dive)
+                {
+                    int deployed = (changed | inside) & frame.Mask;
+                    if (deployed != 0) crossed[id] = deployed;
+                    continue;
+                }
+                // Roof approaches and penalties retain their slots.
                 if (motor.Current != PigeonMotor.Mode.Ground && motor.Current != PigeonMotor.Mode.Fly ||
                     match.PerchOf(id).HasValue) continue;
                 var body = motor.GetComponent<CharacterController>();
@@ -64,7 +76,9 @@ namespace HumanosVsPalomas
                 for (int stall = 0; stall < panels.Length; ++stall)
                 {
                     if ((candidates & (1 << stall)) == 0) continue;
-                    if (!TryDirection(stall, centre, body, out var away)) continue;
+                    // A dive that only landed on the cloth can fly off by itself.
+                    bool caught = ((changed | retry) & (1 << stall)) == 0;
+                    if (!TryDirection(stall, centre, body, caught ? -Embedded : body.skinWidth, out var away)) continue;
                     if (!Escape(id, body, paths[stall], away)) blockedStalls[id] = 1 << stall;
                     break;
                 }
@@ -72,11 +86,11 @@ namespace HumanosVsPalomas
             return blockedStalls.Count;
         }
 
-        bool TryDirection(int stall, Vector3 centre, CharacterController body, out Vector3 away)
+        bool TryDirection(int stall, Vector3 centre, CharacterController body, float slack, out Vector3 away)
         {
             foreach (var panel in panels[stall])
             {
-                if (!Touches(panel, centre, body)) continue;
+                if (!Touches(panel, centre, body, slack)) continue;
                 var t = panel.transform;
                 bool below = Vector3.Dot(centre - t.TransformPoint(panel.center), t.up) < 0;
                 away = below ? Vector3.down : Vector3.up;
@@ -88,7 +102,7 @@ namespace HumanosVsPalomas
 
         // Disabled boxes have empty bounds. Project the upright capsule axis into panel
         // space and allow the controller skin at the contact supporting a resting bird.
-        static bool Touches(BoxCollider box, Vector3 centre, CharacterController body)
+        static bool Touches(BoxCollider box, Vector3 centre, CharacterController body, float slack)
         {
             var t = box.transform;
             var p = Vector3.Scale(t.InverseTransformPoint(centre) - box.center, t.lossyScale);
@@ -96,7 +110,7 @@ namespace HumanosVsPalomas
             var axis = t.InverseTransformDirection(Vector3.up) * (body.height * .5f - body.radius);
             for (int i = 0; i < 3; ++i)
                 p[i] = Mathf.Max(0, Mathf.Abs(p[i]) - Mathf.Abs(half[i]) - Mathf.Abs(axis[i]));
-            float reach = body.radius + body.skinWidth;
+            float reach = body.radius + slack;
             return p.sqrMagnitude <= reach * reach;
         }
 
