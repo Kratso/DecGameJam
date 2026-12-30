@@ -30,6 +30,24 @@ and scene intact. Contact timing and private prompts belong to #46.
   the feet, turn, queue stop, cancel and exit. On two PCs repeat the kiosk
   visit as a human and as a silent pigeon, then exchange roles.
 
+## Phase 2 — The same props on the host
+
+After [#96](https://github.com/Kratso/DecGameJam/pull/96), the host's own
+screen shows players with the original newspaper, letter and crumbs and
+neighbours with the market's. The host keeps player bodies under the network
+session, outside the market scene that supplies the new props.
+
+- Owner: Kratso (Claude), `claude/project-thread-7kdsyx`.
+- Files: `ErrandProps`, `PlazaAvatar.Dress`, `KioskTests` and this guide. No
+  shared Unity assets, protocol or timing changes.
+- Acceptance: a hosted player and a neighbour use the same meshes for the folded
+  and open newspaper, letter and crumbs. Guests, solo play and the comparison
+  plazas keep their current props.
+- Verification: `python tools/check_repository.py`, then the queued Play Mode
+  suite, including `AHostedShopperHoldsTheSamePropsAsTheNeighbours`.
+- Reviewer: host a match, buy and read a paper beside a neighbour, then post a
+  letter and feed the birds. Compare the props on the host's screen.
+
 ## What other features can reuse
 
 Use the existing [AlbaAnimated](../../Assets/Characters/Neighbours/AlbaAnimated.prefab)

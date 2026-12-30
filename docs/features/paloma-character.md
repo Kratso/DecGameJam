@@ -1,5 +1,7 @@
 # First Paloma character
 
+> **Legacy reference.** Start new work with the [production market and painted cast](market-integration.md). These earlier assets remain available for compatibility checks and comparison scenes.
+
 Issue: [#18](https://github.com/Kratso/DecGameJam/issues/18)
 
 ## Goal

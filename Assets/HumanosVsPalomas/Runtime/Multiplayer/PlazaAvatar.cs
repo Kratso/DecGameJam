@@ -217,7 +217,7 @@ namespace HumanosVsPalomas
             gameObject.layer = Body.layer;
             HideSeat();
             human.Wear(animator);
-            props = new ErrandProps(animator);
+            props = new ErrandProps(animator, plaza.gameObject.scene);
             tasks.Value = Tasks.Street | Tasks.Paper;
         }
 

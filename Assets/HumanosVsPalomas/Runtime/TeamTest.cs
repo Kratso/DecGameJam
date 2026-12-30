@@ -51,12 +51,45 @@ namespace HumanosVsPalomas
             BuildWall("South", new Vector3(0, 0, -HalfDepth - 0.5f), new Vector3(HalfWidth * 2, WallHeight, 1));
             Session = new GameObject("Plaza session").AddComponent<PlazaSession>();
             Session.Setup(this, layout);
+            if (layout && layout.gameObject.scene.name == "ElMercado")
+                gameObject.AddComponent<MarketAudio>();
             menu = new PlazaMenu(this, Session);
             ShowMenu(true);
+#if DEBUG && !UNITY_EDITOR
+            if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-motion-check") >= 0)
+                StartCoroutine(MotionCheck.Run(this));
+#endif
         }
+
+#if UNITY_EDITOR || DEBUG
+        internal MotionRoom Preview { get; private set; }
+
+        internal void TogglePreview()
+        {
+            if (Preview != null)
+            {
+                bool wasOpen = Preview.WasOpen;
+                Preview.Dispose();
+                Preview = null;
+                ShowMenu(wasOpen);
+            }
+            else if (!Session.Online && Session.Crowd && Session.Crowd.Running)
+            {
+                Preview = new MotionRoom(this, view, pigeon);
+                Preview.Select(Current == Team.Paloma
+                    ? System.Array.FindIndex(MotionRoom.Shots, s => s.Motion.id == "P.TakeOff") : 0);
+            }
+        }
+
+        void LateUpdate() => Preview?.Present();
+#endif
 
         void OnDestroy()
         {
+#if UNITY_EDITOR || DEBUG
+            Preview?.Dispose();
+            Preview = null;
+#endif
             if (Session)
                 Destroy(Session.gameObject);
             Cursor.lockState = CursorLockMode.None;
@@ -65,6 +98,24 @@ namespace HumanosVsPalomas
 
         void Update()
         {
+#if UNITY_EDITOR || DEBUG
+            if (Preview != null)
+            {
+                if (Session.Online || Preview.Exit || Input.GetKeyDown(KeyCode.F6) || Input.GetKeyDown(KeyCode.Escape))
+                    TogglePreview();
+                else
+                    Preview.Tick();
+                return;
+            }
+#endif
+            if (MarketAudio.Instance && MarketAudio.Instance.AudioKeys()) return;
+#if UNITY_EDITOR || DEBUG
+            if (!Session.Online && Input.GetKeyDown(KeyCode.F6))
+            {
+                TogglePreview();
+                return;
+            }
+#endif
             if (Input.GetKeyDown(KeyCode.Tab) || Input.GetKeyDown(KeyCode.Escape))
                 ShowMenu(!MenuOpen);
             if (!Session.Online && !menu.Editing)
@@ -114,7 +165,14 @@ namespace HumanosVsPalomas
             Current = team;
             if (team == Team.Human)
             {
+                if (!Session.Online && GetComponent<MarketAudio>())
+                    player.AddComponent<MarketStride>();
                 var input = player.AddComponent<HumanControls>();
+                if (!Session.Online && Session.Crowd)
+                {
+                    input.Solo = player.AddComponent<SoloErrands>();
+                    input.Solo.Crowd = Session.Crowd;
+                }
                 input.View = view;
                 controls = input;
                 view.Follow(player.transform, 1.5f, 3.5f);
@@ -133,6 +191,9 @@ namespace HumanosVsPalomas
 
         internal void EndLocalPlay()
         {
+#if UNITY_EDITOR || DEBUG
+            if (Preview != null) TogglePreview();
+#endif
             ShowMenu(true);
             if (player && !player.TryGetComponent<PlazaAvatar>(out _))
             {
@@ -165,6 +226,13 @@ namespace HumanosVsPalomas
 
         void OnGUI()
         {
+#if UNITY_EDITOR || DEBUG
+            if (Preview != null)
+            {
+                Preview.Draw();
+                return;
+            }
+#endif
             menu?.Draw(controls as PigeonControls);
         }
 

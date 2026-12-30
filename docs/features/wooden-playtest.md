@@ -1,5 +1,7 @@
 # Wooden plaza playtest
 
+> **Legacy reference.** Start new work with the [production market and painted cast](market-integration.md). These earlier assets remain available for compatibility checks and comparison scenes.
+
 [Issue #28](https://github.com/Kratso/DecGameJam/issues/28) · Phase 2
 
 Kratso (Codex) owns the playtest preparation files on
@@ -39,7 +41,7 @@ The patch targets only those versions of the team selector and scene list.
    repository root. Choose a new directory. All remaining steps take place
    in that detached worktree. Keep its temporary integration commits local.
 2. In Unity 6000.6.7f1 open each of the three scenes in
-   `Assets/HumanosVsPalomas/Scenes`. Run **Humanos vs Palomas → Fit wooden models**,
+   `Assets/HumanosVsPalomas/Scenes`. Run **Humanos vs Palomas → Legacy → Fit wooden models**,
    then **Check map layout** and save each copy. There should be 246, 140 and
    139 wooden placements respectively, including the shared prefabs.
 3. Check the three maps in Play Mode. Stage the fitted scenes with their

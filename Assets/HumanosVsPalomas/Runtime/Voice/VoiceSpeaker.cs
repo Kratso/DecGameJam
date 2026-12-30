@@ -19,6 +19,8 @@ namespace HumanosVsPalomas
         {
             source = GetComponent<AudioSource>();
             source.playOnAwake = false;
+            if (MarketAudio.Instance)
+                source.outputAudioMixerGroup = MarketAudio.Instance.Levels.Group(MarketLevels.Bus.Voice);
             source.loop = true;
             // A clipless OnAudioFilterRead generator feeds the mixer directly.
             // Pan its samples explicitly. Unity still handles master volume and mute.
@@ -33,6 +35,7 @@ namespace HumanosVsPalomas
                 return;
             lastPacket = Time.unscaledTime;
             UpdateGain(volume);
+            if (volume > .08f && MarketAudio.Instance) MarketAudio.Instance.HeardSpeech();
             if (!source.isPlaying)
                 source.Play();
         }
