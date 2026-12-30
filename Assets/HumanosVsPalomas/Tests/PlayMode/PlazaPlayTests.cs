@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Collections.Generic;
+using System.Linq;
 using NUnit.Framework;
 using Unity.Netcode;
 using Unity.Netcode.Transports.UTP;
@@ -244,14 +245,14 @@ namespace HumanosVsPalomas.PlayTests
                 {
                     if (shown != avatar.Shown && shown != neighbour.Actor.transform) continue;
                     Assert.AreEqual(avatar.Look, body.Look);
-                    CheckLook(prefab, shown);
+                    CheckLook(prefab, shown, (body.Hold & PublicBody.Pose.Spare) != 0);
                     guest.Show(0, body);
                 }
                 guest.Tick(0, 1f / 30, session.Crowd);
                 Assert.AreEqual(2, guest.Count);
                 foreach (var (body, shown) in guest.Bodies())
                 {
-                    CheckLook(prefab, shown);
+                    CheckLook(prefab, shown, (body.Hold & PublicBody.Pose.Spare) != 0);
                     var source = session.Street.Find(body.Id, body.Generation);
                     Assert.Less(Vector3.Distance(source.position, shown.position), .001f);
                 }
@@ -259,7 +260,7 @@ namespace HumanosVsPalomas.PlayTests
             finally { guest.Clear(); }
         }
 
-        static void CheckLook(GameObject prefab, Transform shown)
+        static void CheckLook(GameObject prefab, Transform shown, bool spare)
         {
             Assert.AreEqual(2, shown.gameObject.layer);
             // Unity derives the world scale through the body's rotation, so it can be off by a rounding step.
@@ -274,6 +275,12 @@ namespace HumanosVsPalomas.PlayTests
             // The painted cast uses exactly one skinned renderer at each distance.
             // A second renderer outside the LOD group could reveal the controlled shopper.
             var expected = prefab.GetComponent<LODGroup>().GetLODs();
+            // Everybody arrives in one of the look's two outfits. The public flag says which.
+            var fitted = Object.Instantiate(prefab);
+            Outfits.Wear(fitted, spare);
+            var meshes = fitted.GetComponent<LODGroup>().GetLODs()
+                .Select(level => ((SkinnedMeshRenderer)level.renderers[0]).sharedMesh).ToArray();
+            Object.Destroy(fitted);
             var group = shown.GetComponent<LODGroup>();
             Assert.AreEqual(LODFadeMode.None, group.fadeMode);
             var levels = group.GetLODs();
@@ -288,7 +295,7 @@ namespace HumanosVsPalomas.PlayTests
                 var skin = (SkinnedMeshRenderer)levels[i].renderers[0];
                 var model = (SkinnedMeshRenderer)expected[i].renderers[0];
                 Assert.IsTrue(distinct.Add(skin) && skin.enabled && skin.gameObject.activeInHierarchy);
-                Assert.AreSame(model.sharedMesh, skin.sharedMesh);
+                Assert.AreSame(meshes[i], skin.sharedMesh);
                 Assert.AreSame(model.sharedMaterial, skin.sharedMaterial);
                 Assert.AreEqual(model.shadowCastingMode, skin.shadowCastingMode);
                 Assert.AreEqual(model.receiveShadows, skin.receiveShadows);

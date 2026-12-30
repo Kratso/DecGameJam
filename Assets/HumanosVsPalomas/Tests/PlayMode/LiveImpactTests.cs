@@ -33,11 +33,12 @@ namespace HumanosVsPalomas.PlayTests
                 Assert.AreEqual(gone.Id, final.Id);
                 Assert.AreEqual(gone.Generation, final.Generation);
                 Assert.AreEqual(gone.Look, final.Look);
-                Assert.AreEqual(PublicBody.Pose.None, final.Hold);
+                Assert.AreEqual(gone.Hold & PublicBody.Pose.Spare, final.Hold, "only the outfit stays");
                 Assert.IsFalse(street.Find(final.Id, final.Generation));
                 Assert.AreEqual(!human, customer.Alive);
                 var visual = game.Session.GetComponentInChildren<ImpactMotion>();
                 Assert.IsTrue(visual);
+                Assert.AreEqual((gone.Hold & PublicBody.Pose.Spare) != 0, Spare(visual));
                 Assert.IsFalse(visual.GetComponentInChildren<Collider>());
                 Assert.IsFalse(visual.GetComponent<Unity.Netcode.NetworkObject>());
                 var actor = visual.GetComponent<Animator>();

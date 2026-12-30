@@ -51,7 +51,7 @@ namespace HumanosVsPalomas.Tests
             var body = new PublicBody
             {
                 Id = 201, Generation = 3, Look = 11, Gesture = 2, Gestures = 255, ActionTick = 13645, Clip = -123456789, ClipTime = .5f,
-                Hold = PublicBody.Pose.Carrying | PublicBody.Pose.Waiting, KioskPlace = 4,
+                Hold = PublicBody.Pose.Carrying | PublicBody.Pose.Waiting | PublicBody.Pose.Spare, KioskPlace = 4,
                 Position = new Vector3(-53.2f, 0, 38.2f), Yaw = 271
             };
             using var writer = new FastBufferWriter(64, Allocator.Temp);
@@ -60,7 +60,7 @@ namespace HumanosVsPalomas.Tests
             body.WriteFull(writer);
             Assert.AreEqual(PublicBody.MoveBytes + PublicBody.FullBytes, writer.Length);
             // The largest street, with three full records, must fit in one unfragmented packet.
-            Assert.Less(9 + 3 * PublicBody.FullBytes + 85 * PublicBody.MoveBytes, 1000);
+            Assert.Less(9 + 3 * PublicBody.FullBytes + 85 * PublicBody.MoveBytes + MarketRoofs.Bytes, 1000);
 
             using var reader = new FastBufferReader(writer, Allocator.Temp);
             var move = new PublicBody();

@@ -9,7 +9,7 @@ namespace HumanosVsPalomas
     {
         public const int Capacity = 12;
         public const uint TickRate = 30;
-        public const ushort Protocol = 8;
+        public const ushort Protocol = 9;
         public enum Phase { Offline, Opening, Connecting, Connected, Leaving }
 
         /// <summary>By client. The host has everybody. A guest has the birds and its own human.</summary>
@@ -92,6 +92,10 @@ namespace HumanosVsPalomas
 
         // A diagnostic build can run a second session beside the player's. Solo play belongs to the first.
         bool Primary => game && game.Session == this;
+
+        /// <summary>A test guest beside its host. Both show the same scene, and the host moves it.</summary>
+        internal bool SharesHost => game && game.Session && game.Session != this &&
+            game.Session.Manager && game.Session.Manager.IsServer;
 
         void Open(string text)
         {

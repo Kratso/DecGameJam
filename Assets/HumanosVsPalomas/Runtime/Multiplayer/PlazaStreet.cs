@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Unity.Collections;
+using HumanosVsPalomas.MarketMotion;
 using Unity.Netcode;
 using UnityEngine;
 
@@ -29,6 +30,7 @@ namespace HumanosVsPalomas
             public PublicBody Body;
             public GameObject Actor;
             public Animator Animator;
+            public MarketOutfit Outfit;
             public Walker Walker;
             public PlazaAvatar Player;
             public bool Present, Hit;
@@ -46,6 +48,7 @@ namespace HumanosVsPalomas
         NetworkManager manager;
         PlazaCrowd crowd;
         BodyIds ids;
+        MarketRoofs roofs;
         Transform group;
         ushort round;
         int repair, sentBytes, baseline;
@@ -95,9 +98,13 @@ namespace HumanosVsPalomas
                 output.Clear();
         }
 
+        /// <summary>The awnings as this computer shows them. The mask is empty without a scored market.</summary>
+        internal RoundAwnings.Frame Cover => open ? session.Live?.Cover ?? default : view.Cover;
+
         public void Begin()
         {
             manager = session.Manager;
+            roofs = MarketRoofs.In(session.Layout);
             view.Forget();
             round = 0;
             manager.CustomMessagingManager.RegisterNamedMessageHandler(Channel, Receive);
@@ -171,6 +178,20 @@ namespace HumanosVsPalomas
             }
         }
 
+        /// <summary>On the host, everybody who could use or lend an outfit.</summary>
+        internal void Visitors(List<LiveDisguises.Visitor> output)
+        {
+            output.Clear();
+            foreach (var source in sorted)
+                if (source.Actor && source.Actor.activeSelf)
+                    output.Add(new LiveDisguises.Visitor
+                    {
+                        Visit = (ushort)(source.Body.Id | source.Body.Generation << 8), Look = source.Body.Look,
+                        Outfit = source.Outfit, Player = source.Player,
+                        Walker = source.Player ? source.Player.Guide : source.Walker
+                    });
+        }
+
         public void Close()
         {
             Changed = null;
@@ -179,7 +200,11 @@ namespace HumanosVsPalomas
             baseline = 0;
             deadline = 0;
             if (Open)
+            {
                 session.ReleaseControl();
+                if (!session.SharesHost)
+                    roofs?.Rest();
+            }
             view.Clear();
             if (!open)
                 return;
@@ -230,9 +255,13 @@ namespace HumanosVsPalomas
         {
             if (open && !Ready && Time.unscaledTime >= deadline && session.Room)
                 session.Room.ReturnToLobby(MatchRound.Stop.LoadTimeout);
+            if (open)
+                session.Live?.Animate();
             if (!view.Open)
                 return;
             view.Tick(Time.unscaledTimeAsDouble, Time.deltaTime, session.Crowd);
+            if (view.Cover.Mask != 0 && !session.SharesHost)
+                roofs?.Show(view.Cover, view.HostTick);
             // Spawn, owner-only binding and baseline can arrive on different frames.
             if (acknowledged || view.Count != baseline || !session.Bound)
                 return;
@@ -252,6 +281,7 @@ namespace HumanosVsPalomas
             if (animator.GetBool(Walker.Reading)) hold |= PublicBody.Pose.Reading;
             if (animator.GetBool(Walker.Sitting)) hold |= PublicBody.Pose.Sitting;
             if (source.Walker != null ? source.Walker.Carrying : source.Player.Carrying) hold |= PublicBody.Pose.Carrying;
+            if (source.Outfit && source.Outfit.Changed) hold |= PublicBody.Pose.Spare;
             return hold;
         }
 
@@ -262,7 +292,8 @@ namespace HumanosVsPalomas
                 var (id, generation) = ids.Take();
                 source = new Source
                 {
-                    Actor = actor, Animator = actor.GetComponent<Animator>(), Walker = walker, Player = player,
+                    Actor = actor, Animator = actor.GetComponent<Animator>(),
+                    Outfit = actor.GetComponent<MarketOutfit>(), Walker = walker, Player = player,
                     Body = new PublicBody { Id = id, Generation = generation, Look = (byte)look }
                 };
                 source.From = actor.transform.position;
@@ -327,7 +358,7 @@ namespace HumanosVsPalomas
                 pose.Yaw = source.Actor.transform.eulerAngles.y;
             }
             ImpactMotion.Place(ref pose, crowd);
-            pose.Hold = PublicBody.Pose.None;
+            pose.Hold &= PublicBody.Pose.Spare;
             pose.Gesture = ImpactMotion.Cue;
             ++pose.Gestures;
             pose.KioskPlace = 0;
@@ -402,12 +433,13 @@ namespace HumanosVsPalomas
                 crowd.StepHost(manager.NetworkTickSystem.LocalTime.Tick);
                 foreach (var avatar in session.Avatars.Values)
                     avatar.StepHost(Step);
+                session.Live?.Wardrobe?.Step();
             }
             session.Room?.Report();
             Collect(true);
             session.Live?.Watch();
             int full = Mathf.Min(Repairs, sorted.Count);
-            using var writer = Message(Kind.Motion, 2 + full * PublicBody.FullBytes + sorted.Count * PublicBody.MoveBytes);
+            using var writer = Message(Kind.Motion, 2 + full * PublicBody.FullBytes + sorted.Count * PublicBody.MoveBytes + MarketRoofs.Bytes);
             writer.WriteValueSafe((byte)full);
             for (int i = 0; i < full; ++i)
                 sorted[repair++ % sorted.Count].Body.WriteFull(writer);
@@ -415,6 +447,8 @@ namespace HumanosVsPalomas
             writer.WriteValueSafe((byte)sorted.Count);
             foreach (var source in sorted)
                 source.Body.WriteMove(writer);
+            // Every tick as well. A lost warning or switch is put right by the next packet, without a second cue.
+            MarketRoofs.Write(writer, Cover, session.Live?.Match.Now ?? 0);
             Send(writer, NetworkDelivery.UnreliableSequenced);
             ShareMarks();
         }
@@ -558,6 +592,8 @@ namespace HumanosVsPalomas
                             body.ReadMove(reader);
                             view.Move(tick, body);
                         }
+                        if (MarketRoofs.TryRead(reader, number, tick, out var cover))
+                            view.Shelter(tick, cover);
                         break;
                 }
             }

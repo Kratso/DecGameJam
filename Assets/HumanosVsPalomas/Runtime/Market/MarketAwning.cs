@@ -23,6 +23,7 @@ namespace HumanosVsPalomas
 
         public int Stall => stall;
         public bool Covered => panels[0].enabled;
+        internal BoxCollider[] Panels => panels;
 
         // Both wings reach the middle of the trading area on SwitchAt. The host frame
         // controls the two blockers together, including on a late join or a clock repair.

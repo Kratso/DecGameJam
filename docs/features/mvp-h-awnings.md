@@ -128,6 +128,42 @@ their owners.
   Inspect the resulting feet against the temporary colliders. Repeat on
   the real rig at integration.
 
+## Phase 4 — Awnings and racks in live matches
+
+Kratso with Claude owns `claude/project-thread-hzhqjm`, from main after #98.
+It connects phases 1 to 3 and the [rack rules](mvp-h-disguises.md) to the
+shipped match, ahead of the final visuals and prompts from #50 and #53. The
+network protocol goes from 8 to 9. No scenes, prefabs, packages or settings
+change.
+
+Kratso decided on 30 December that two outfits per character are enough for
+the MVP and that neighbours arrive in either one at random.
+
+- The host picks a separate random seed for the awnings. Four are out from
+  the countdown on. Cloth, collision, sight, dives and racks change on the
+  same host tick, before that tick's dives. All six return between matches.
+- Five bytes in each motion packet carry the complete awning state. A guest
+  shows it in step with the delayed street, so a lost packet needs no resend.
+- E at a covered rack walks the body to the rail and starts the three
+  seconds. Neighbours use the same steps. Each character switches between
+  its normal and spare outfit, and only while a neighbour wears a matching
+  hat and jacket. `Outfits` holds the table from [the cast](painted-cast.md).
+- The outfit travels as one flag in the public pose. The reason for a refusal
+  and the used racks go only to that player.
+- Players start in either outfit too. The prompts are placeholders for #53.
+
+### Check the live awnings and racks
+
+1. Run `python tools/unity_queue.py test --mode playmode --filter "LiveCover" --agent reviewer`
+   and the Edit Mode filter `LiveCoverTests`, then both full suites, the
+   Windows build and the paired checks from phases 1 and 2.
+2. In a match, watch one awning warn for five seconds and close. Compare the
+   two screens. Stand on it as a pigeon and dive across the change.
+3. Change clothes at a covered rack. Try to move away, repeat at the same
+   rack, use an open one and use one that a neighbour has taken.
+4. Mark a shopper, then compare a change seen from the side with one hidden
+   for more than three seconds.
+
 ## Integration after the handoffs
 
 After #49, #50, #51, #43 and #44, claim the scene with its named editor.

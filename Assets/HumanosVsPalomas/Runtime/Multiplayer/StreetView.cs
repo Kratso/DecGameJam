@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using HumanosVsPalomas.MarketMotion;
 using UnityEngine;
 
 namespace HumanosVsPalomas
@@ -26,6 +27,7 @@ namespace HumanosVsPalomas
             public int Newest = -1, Mismatches;
             public GameObject Actor;
             public Animator Animator;
+            public MarketOutfit Outfit;
             public ErrandProps Props;
             public float Busy;
             public bool Shown, Departing;
@@ -42,6 +44,7 @@ namespace HumanosVsPalomas
         readonly Queue<(int tick, PublicMark[] marks)> sightings = new();
         PublicMark[] marks = Array.Empty<PublicMark>();
         int marked, markedLatest;
+        readonly Queue<(int tick, RoundAwnings.Frame frame)> covers = new();
         Transform group;
         double clock, arrived;
         int latest;
@@ -99,6 +102,8 @@ namespace HumanosVsPalomas
             Array.Clear(removedLooks, 0, removedLooks.Length);
             cues.Clear();
             sightings.Clear();
+            covers.Clear();
+            Cover = default;
             marks = Array.Empty<PublicMark>();
             marked = markedLatest = 0;
             if (group)
@@ -195,6 +200,16 @@ namespace HumanosVsPalomas
             sightings.Enqueue((tick, list));
         }
 
+        /// <summary>The awnings to show now, in step with the people under them. An empty mask before the first.</summary>
+        public RoundAwnings.Frame Cover { get; private set; }
+        public double HostTick => clock / Step;
+
+        public void Shelter(int tick, RoundAwnings.Frame frame)
+        {
+            if (Open)
+                covers.Enqueue((tick, frame));
+        }
+
         public void Marks(List<PublicMark> output)
         {
             output.Clear();
@@ -289,6 +304,8 @@ namespace HumanosVsPalomas
             }
             while (sightings.Count > 0 && (!started || sightings.Peek().tick * (double)Step <= clock))
                 (marked, marks) = sightings.Dequeue();
+            while (covers.Count > 0 && (!started || covers.Peek().tick * (double)Step <= clock))
+                Cover = covers.Dequeue().frame;
             started = true;
             foreach (var person in people.Values)
                 if (person.Shown)
@@ -314,6 +331,7 @@ namespace HumanosVsPalomas
             person.Animator = PedestrianVisual.Create(crowd.Cast[body.Look % crowd.Cast.Count],
                 body.Position, Quaternion.Euler(0, body.Yaw, 0), group);
             person.Actor = person.Animator.gameObject;
+            person.Outfit = person.Actor.GetComponent<MarketOutfit>();
             person.Actor.name = $"Pedestrian {body.Id}";
             person.Shown = true;
             if (body.Clip != 0)
@@ -334,6 +352,7 @@ namespace HumanosVsPalomas
             }
             var (path, seconds) = (Errand)body.Gesture switch
             {
+                (Errand)Walker.Fitting => ("Base Layer.Market.ChangeOutfit", 3f),
                 Errand.Paper => ("Base Layer.Market.BuyPaper", 2.1f),
                 Errand.Post => ("Base Layer.Market.PostLetter", 1.8f),
                 Errand.Bench => ("Base Layer.Bench.Feed", 5f),
@@ -347,6 +366,9 @@ namespace HumanosVsPalomas
         void Apply(Person person, in PublicBody body, bool first)
         {
             var animator = person.Animator;
+            // The clothes come only with the host's result, never at the end of a clip.
+            if (person.Outfit)
+                person.Outfit.Confirm((body.Hold & PublicBody.Pose.Spare) != 0);
             animator.SetBool(Walker.Waiting, (body.Hold & PublicBody.Pose.Waiting) != 0);
             animator.SetBool(Walker.Reading, (body.Hold & PublicBody.Pose.Reading) != 0);
             animator.SetBool(Walker.Sitting, (body.Hold & PublicBody.Pose.Sitting) != 0);
@@ -400,7 +422,7 @@ namespace HumanosVsPalomas
             person.Body.Yaw = yaw;
 
             person.Busy -= dt;
-            person.Animator.cullingMode = person.Busy > 0 || (person.Body.Hold & ~PublicBody.Pose.Waiting) != 0
+            person.Animator.cullingMode = person.Busy > 0 || (person.Body.Hold & ~(PublicBody.Pose.Waiting | PublicBody.Pose.Spare)) != 0
                 ? AnimatorCullingMode.AlwaysAnimate : AnimatorCullingMode.CullUpdateTransforms;
         }
 
@@ -417,7 +439,7 @@ namespace HumanosVsPalomas
         public void Pose()
         {
             foreach (var person in people.Values)
-                if (person.Shown && (person.Props != null || person.Busy > 0 || person.Body.Hold != 0))
+                if (person.Shown && (person.Props != null || person.Busy > 0 || (person.Body.Hold & ~PublicBody.Pose.Spare) != 0))
                     (person.Props ??= new ErrandProps(person.Animator)).Pose((person.Body.Hold & PublicBody.Pose.Carrying) != 0);
         }
     }

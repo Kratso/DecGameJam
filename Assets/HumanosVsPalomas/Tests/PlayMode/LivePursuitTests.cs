@@ -74,7 +74,9 @@ namespace HumanosVsPalomas.PlayTests
                 yield return Until(() => Seen().Count == 1 && Vector3.Distance(view[0].Point, buyer.Shown.position) < .05f, 3);
 
                 // Only the market's own cover blocks sight. Use a stall and fly above its canvas.
-                var stall = host.Layout.GetComponentsInChildren<Transform>().First(t => t.name == "CoveredStalls");
+                // Awnings move during a match. Use the one that stays out the longest.
+                var stall = host.Layout.GetComponentsInChildren<MarketAwning>()
+                    .OrderByDescending(rig => host.Live.Awnings.CoveredUntil(rig.Stall)).First().transform;
                 var middle = stall.GetComponentsInChildren<BoxCollider>().First(c => c.name == "Canvas").bounds.center;
                 var under = new Vector3(middle.x, stall.position.y, middle.z);
                 Place(buyer, under);

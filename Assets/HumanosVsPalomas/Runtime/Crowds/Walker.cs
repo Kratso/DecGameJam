@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace HumanosVsPalomas
 {
-    enum Activity { Walking, InLine, SittingDown, Interacting, GettingUp, SteppingOut, Reading, Looking, Gone }
+    enum Activity { Walking, InLine, SittingDown, Interacting, GettingUp, SteppingOut, Reading, Looking, Gone, AtRack, Changing }
 
     /// <summary>Short itineraries and the real animator transitions that complete each errand.</summary>
     sealed partial class Walker
@@ -16,7 +16,8 @@ namespace HumanosVsPalomas
         internal static readonly int[] Triggers =
         {
             Animator.StringToHash("BuyPaper"), Animator.StringToHash("PostLetter"),
-            Animator.StringToHash("Feed"), Animator.StringToHash("WindowShop")
+            Animator.StringToHash("Feed"), Animator.StringToHash("WindowShop"),
+            Animator.StringToHash("ChangeOutfit")
         };
 
         internal static readonly int GroundPath = Animator.StringToHash("Base Layer.Ground");
@@ -60,7 +61,7 @@ namespace HumanosVsPalomas
         /// <summary>A guided body that has finished, or stopped, and can go back to its player.</summary>
         public bool Free => Guided && State == Activity.Looking && Settled(Ground);
         public bool Stuck => (State == Activity.InLine || State == Activity.SteppingOut ||
-            State == Activity.SittingDown || State == Activity.GettingUp) && blocked > LongestBlock;
+            State == Activity.SittingDown || State == Activity.GettingUp || State == Activity.AtRack) && blocked > LongestBlock;
         public bool Carrying => readNext || Bought;
         /// <summary>A player's body, led along a street for its owner.</summary>
         public readonly bool Guided;
@@ -122,7 +123,8 @@ namespace HumanosVsPalomas
             Bought = false;
             if (Destination == Errand.Bench)
                 animator.SetBool(Sitting, false);
-            if (State == Activity.Interacting)
+            LeaveRack();
+            if (State == Activity.Interacting || State == Activity.Changing)
             {
                 animator.ResetTrigger(Triggers[Gesture]);
                 if (!Settled(Ground))
@@ -139,6 +141,7 @@ namespace HumanosVsPalomas
         {
             Line?.Release(this);
             Line = null;
+            LeaveRack();
             animator.SetBool(Waiting, false);
             Object.Destroy(body);
         }
@@ -182,7 +185,7 @@ namespace HumanosVsPalomas
             State = state;
             // Keep the hands current during an errand even when the camera is looking away.
             bool holding = readNext || state == Activity.Reading || state == Activity.Interacting ||
-                (state == Activity.SteppingOut && Destination == Errand.Paper);
+                state == Activity.Changing || (state == Activity.SteppingOut && Destination == Errand.Paper);
             animator.cullingMode = holding ? AnimatorCullingMode.AlwaysAnimate : AnimatorCullingMode.CullUpdateTransforms;
             elapsed = blocked = 0;
         }
@@ -193,6 +196,9 @@ namespace HumanosVsPalomas
             hurry = crowd.Chance(.19f);
             if (!hurry && crowd.Chance(.32f))
                 plan.Enqueue(Errand.Stroll);
+            // Neighbours use the racks as well, so that a change of clothes gives nobody away.
+            if (crowd.Wardrobe != null && !hurry && crowd.Chance(.1f))
+                plan.Enqueue(Errand.Rack);
             if (!hurry && last != Errand.Window && crowd.Chance(.14f))
             {
                 plan.Enqueue(Errand.Window);
@@ -228,11 +234,14 @@ namespace HumanosVsPalomas
             if (plan.Count == 0)
                 MakePlan();
             Destination = plan.Dequeue();
+            if (Destination == Errand.Rack && (aim = crowd.OpenRack()) == null)
+                Destination = Errand.Stroll;
             speed = hurry ? 2.85f : pace;
             Vector3 goal = Destination switch
             {
                 Errand.Stroll => crowd.Spot(1.65f),
                 Errand.Leave => crowd.Door(Position, across),
+                Errand.Rack => aim.Spot,
                 _ => crowd.Lines[(int)Destination].Entrance
             };
             Travel(goal);
@@ -249,6 +258,11 @@ namespace HumanosVsPalomas
             }
             else if (Destination == Errand.Leave)
                 Change(Activity.Gone);
+            else if (Destination == Errand.Rack)
+            {
+                if (!crowd.Offers(aim) || !Fit(aim))
+                    Next();
+            }
             else if (Destination == Errand.Stroll)
             {
                 Change(Activity.Looking);
@@ -490,6 +504,9 @@ namespace HumanosVsPalomas
                     break;
                 case Activity.SteppingOut:
                     ClearSpot(dt);
+                    break;
+                case Activity.AtRack:
+                    StandAtRack(dt);
                     break;
                 case Activity.Looking:
                 case Activity.Reading:

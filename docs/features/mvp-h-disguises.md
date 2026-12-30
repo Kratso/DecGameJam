@@ -103,6 +103,11 @@ Only the customer gets the use mask. The rival gets their own refusal.
    receipts, resync and redraw. Rerun with `--marks --seed 51` in place
    of the disguise option to check the original mark cases.
 
+## Live matches
+
+Phase 4 of the [awning plan](mvp-h-awnings.md#phase-4--awnings-and-racks-in-live-matches)
+connects these rules to the shipped match, with two outfits per character.
+
 ## Integration after the handoffs
 
 After #49, #50, #51, #43 and #44, claim the scene with its named editor.

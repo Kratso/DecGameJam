@@ -23,6 +23,9 @@ namespace HumanosVsPalomas
         internal IReadOnlyList<GameObject> Cast => settings.neighbours;
         internal IReadOnlyList<Transform> Fittings => fittings;
         readonly List<Transform> fittings = new();
+        internal readonly List<Rack> Racks = new(3);
+        /// <summary>The racks' rules during a scored match on the host. Neighbours leave them alone otherwise.</summary>
+        internal LiveDisguises Wardrobe { get; set; }
 
         // Metres from a player to the place they ask for.
         internal const float Reach = 1.5f;
@@ -30,7 +33,8 @@ namespace HumanosVsPalomas
         readonly List<int> sides = new();
         readonly List<GameObject> bag = new();
         CrowdSettings settings;
-        System.Random random;
+        // Clothes have their own sequence, so that they leave a seeded crowd's routes alone.
+        System.Random random, wardrobe;
         CharacterController[] controls;
         Camera view;
         // Online, distance from a point to the nearest other player with a clear line to it, or infinity.
@@ -78,7 +82,12 @@ namespace HumanosVsPalomas
             // can still show the solo costume change in front of their shop window.
             foreach (var marker in layout.GetComponentsInChildren<Transform>())
                 if (marker.name == "Approach" && marker.parent && marker.parent.name == "ClothesRack")
+                {
                     fittings.Add(marker);
+                    var awning = marker.GetComponentInParent<MarketAwning>();
+                    if (awning)
+                        Racks.Add(new Rack(marker, awning));
+                }
             if (fittings.Count == 0) fittings.Add(layout.ShopWindow);
             Physics.SyncTransforms();
             Paths = new PlazaPaths(layout, Lines);
@@ -117,6 +126,7 @@ namespace HumanosVsPalomas
                 return;
             Close();
             random = settings.seed == 0 ? new System.Random() : new System.Random(settings.seed + gameObject.scene.buildIndex);
+            wardrobe = settings.seed == 0 ? new System.Random() : new System.Random(settings.seed + 7919);
             population = new StreetPopulation(humans > 0 ? humans : settings.startingHumans,
                 settings.fixedPopulation, random);
             lookCounts = new int[settings.neighbours.Length];
@@ -339,6 +349,49 @@ namespace HumanosVsPalomas
             return walker;
         }
 
+        /// <summary>The rack in reach of a point, on every computer.</summary>
+        internal Rack RackAt(Vector3 point)
+        {
+            foreach (var rack in Racks)
+                if ((point - rack.Spot).sqrMagnitude <= Rack.Reach * Rack.Reach)
+                    return rack;
+            return null;
+        }
+
+        internal bool Free(Rack rack) => !People.Exists(walker => walker.Reserved == rack);
+
+        internal bool Offers(Rack rack) => rack != null && Wardrobe != null && Free(rack) && Wardrobe.Offers(rack.Stall);
+
+        /// <summary>A free rack whose awning stays long enough to walk there, or null.</summary>
+        internal Rack OpenRack()
+        {
+            if (Wardrobe == null || Racks.Count == 0)
+                return null;
+            for (int i = 0, first = Pick(Racks.Count); i < Racks.Count; ++i)
+            {
+                var rack = Racks[(first + i) % Racks.Count];
+                if (Offers(rack))
+                    return rack;
+            }
+            return null;
+        }
+
+        /// <summary>Walks a player's body up to a rack, like a neighbour. Null if somebody or something is in the way.</summary>
+        internal Walker Fit(GameObject actor, int look, Vector3 at, Rack rack)
+        {
+            at.y = 0;
+            if (!Running || !Free(rack) || People.Exists(walker => walker.Actor == actor))
+                return null;
+            var way = rack.Spot - at;
+            if (way.sqrMagnitude > 0 &&
+                Physics.CapsuleCast(at + Vector3.up * .5f, at + Vector3.up * 1.4f, .23f, way.normalized, way.magnitude,
+                    Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+                return null;
+            var walker = Guide(actor, look, at);
+            walker.Fit(rack);
+            return walker;
+        }
+
         /// <summary>Hands the body back to its player.</summary>
         internal void Release(Walker walker)
         {
@@ -453,6 +506,7 @@ namespace HumanosVsPalomas
             var prefab = settings.neighbours[look];
             var actor = PedestrianVisual.Create(prefab, point, Quaternion.identity, group).gameObject;
             actor.name = $"{prefab.name} {++serial:00}";
+            Outfits.Wear(actor, wardrobe.Next(2) == 1);
             var person = new Walker(this, actor, point, !entering && People.Count % 3 == 0) { Look = look };
             People.Add(person);
             person.Begin(line, entering);

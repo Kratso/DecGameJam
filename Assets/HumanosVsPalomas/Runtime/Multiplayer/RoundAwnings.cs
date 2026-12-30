@@ -48,6 +48,18 @@ namespace HumanosVsPalomas
             }
         }
 
+        /// <summary>The four roofs that greet the players, before the round's clock starts.</summary>
+        public Frame Opening
+        {
+            get
+            {
+                byte mask = 0;
+                for (int i = 0; i < Deployed; ++i)
+                    mask |= (byte)(1 << order[i]);
+                return new Frame(match.Id, 0, mask, -1, -1, 0);
+            }
+        }
+
         // Before sweeping a dive, sample the incoming tick and apply both changes
         // together. Sampling it again after impacts gives the same pose for sight.
         public bool TrySample(long tick, out Frame frame)
