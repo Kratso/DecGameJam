@@ -86,6 +86,167 @@ namespace HumanosVsPalomas.PlayTests
             finally { CloseLive(live, motor); }
         }
 
+        // Where a bird hovers so that a straight dive meets this cloth halfway through its third tick.
+        static Vector3 OverTheCloth(MarketAwning rig, PhysicsScene scene, out Vector3 under)
+        {
+            var panel = rig.Panels[0];
+            var middle = panel.transform.TransformPoint(panel.center);
+            under = new Vector3(middle.x, rig.transform.position.y, middle.z);
+            bool deployed = panel.enabled;
+            panel.enabled = true;
+            Physics.SyncTransforms();
+            float drop = 3 * new DiveSweep(scene, new Collider[] { panel }).Cover(middle + Vector3.up * 3, Vector3.down * 3);
+            panel.enabled = deployed;
+            Physics.SyncTransforms();
+            Assert.That(drop, Is.InRange(2, 3));
+            const float ticks = 2.5f, speed = 18f / Hz, centre = .185f;
+            return middle + Vector3.up * (3 - drop + ticks * speed - centre);
+        }
+
+        // On a miss the cloth took the dive. The bird must fly on, out of every canvas. It may brush along
+        // one, where its controller overlaps by about a centimetre, so look 2 cm inside its .12 m capsule.
+        static bool OutOfTheCloth(MarketAwning[] rigs, PhysicsScene scene, PigeonMotor motor)
+        {
+            var centre = motor.transform.position + Vector3.up * .185f;
+            var found = new Collider[32];
+            int count = scene.OverlapCapsule(centre - Vector3.up * .055f, centre + Vector3.up * .055f, .1f, found,
+                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            Assert.Less(count, found.Length);
+            return motor.Current == PigeonMotor.Mode.Fly &&
+                !found.Take(count).Intersect(rigs.SelectMany(rig => rig.Panels)).Any();
+        }
+
+        // Seed 53 closes stall 4 and opens the awning over stall 1 on the first switch.
+        [UnityTest]
+        public IEnumerator LiveCoverDecidesADiveOnTheTickItMeetsTheCloth(
+            [Values(1, 4)] int stall, [Values(3, 4, 5)] int early)
+        {
+            yield return OpenKiosk(0);
+            var rigs = game.Session.Layout.GetComponentsInChildren<MarketAwning>().OrderBy(rig => rig.Stall).ToArray();
+            var scene = market.GetPhysicsScene();
+            var post = OverTheCloth(rigs[stall], scene, out var under);
+            Place(customer, under);
+            var live = OpenLive(null, out var motor, null, 53);
+            try
+            {
+                var match = live.Match;
+                bool rollsUp = stall == 4;
+                // Everything up to the result happens inside one frame, one host tick at a time.
+                while (match.Stage == Phase.Countdown) live.Step();
+                long exchange = match.Starts + RoundAwnings.Interval;
+                while (match.Now < exchange - early) live.Step();
+                Assert.AreEqual(rollsUp, rigs[stall].Covered);
+                live.TakeOff(1);
+                Hover(motor, post);
+                Assert.AreEqual(Rejection.None, live.Dive(1, under + Vector3.up * 1.2f));
+                while (match.Stage == Phase.Playing && motor.Current == PigeonMotor.Mode.Dive && match.Now < exchange + Hz)
+                {
+                    live.Step();
+                    Assert.AreEqual(match.Now < exchange == rollsUp, rigs[stall].Covered);
+                }
+
+                // Two whole ticks above the cloth, then half a tick to reach it. One more is not
+                // enough to fly through: a closing awning still catches the bird inside.
+                bool saved = rollsUp ? early > 3 : early < 5;
+                Assert.AreEqual(saved, customer.Alive);
+                var own = match.ForOwner(1);
+                if (!saved)
+                {
+                    Assert.AreEqual(Result.LastHumanDown, match.Outcome);
+                    Assert.AreEqual(1, own.Hits);
+                    yield break;
+                }
+                Assert.AreEqual(Contact.Miss, own.LastContact);
+                Assert.AreEqual(rollsUp ? exchange - early + 3 : exchange, match.Now, "the tick of the impact");
+                Assert.AreEqual(match.Now + 3 * Hz, own.AttackAt);
+                Assert.Zero(match.Mistakes);
+                yield return new WaitForSeconds(.5f);
+                Assert.IsTrue(OutOfTheCloth(rigs, scene, motor), $"{motor.Current} at {motor.transform.position}");
+                Assert.AreEqual(Phase.Playing, match.Stage);
+            }
+            finally { CloseLive(live, motor); }
+        }
+
+        [UnityTest]
+        public IEnumerator LiveCoverStopsOneDiveAndLetsTheNextThroughOnBothScreens() => RecoveryPair(DiveAcrossTheSwitch);
+
+        IEnumerator DiveAcrossTheSwitch(PlazaSession guest)
+        {
+            yield return StartRecoveryDraw(guest, false);
+            var host = game.Session;
+            var live = host.Live;
+            var match = live.Match;
+            var ticks = host.Manager.NetworkTickSystem;
+            ulong bird = guest.Manager.LocalClientId;
+            var shopper = host.Avatars[0];
+            var seat = guest.Avatars[bird];
+            var motor = host.Avatars[bird].GetComponent<PigeonMotor>();
+            var rigs = host.Layout.GetComponentsInChildren<MarketAwning>().OrderBy(rig => rig.Stall).ToArray();
+            var scene = market.GetPhysicsScene();
+            var key = host.Street.Bodies().Single(row => row.transform == shopper.Shown).body;
+            live.TakeOff(bird);
+
+            for (int swap = 1; swap <= 2; ++swap)
+            {
+                // Nobody else may stand in the way.
+                foreach (var walker in host.Crowd.People)
+                {
+                    walker.Release();
+                    walker.Actor.SetActive(false);
+                    Object.Destroy(walker.Actor);
+                }
+                host.Crowd.People.Clear();
+                bool rollsUp = swap == 2;
+                long exchange = match.Starts + swap * RoundAwnings.Interval;
+                // The motor recovers in real time, which the skip below does not touch.
+                yield return Until(() => motor.RecoveryLeft <= 0, 4);
+                // Skip the quiet part, up to a second before the switch.
+                match.Step(match.Id, exchange - Hz);
+                yield return Until(() => guest.Street.Cover.Version == swap * 2 - 1, 2);
+                var next = host.Street.Cover;
+                int stall = rollsUp ? next.Retract : next.Extend;
+                Assert.AreEqual(rollsUp, next.Covers(stall));
+                var post = OverTheCloth(rigs[stall], scene, out var under);
+                Place(shopper, under);
+                var result = Rejection.NotPlaying;
+                bool released = false;
+                // After each host tick, however many of them one slow frame has to catch up on.
+                void Release()
+                {
+                    if (released || match.Now > exchange - 3) return;
+                    Hover(motor, post);
+                    if (match.Now < exchange - 3) return;
+                    result = live.Dive(bird, under + Vector3.up * 1.2f);
+                    released = true;
+                }
+                ticks.Tick += Release;
+                try { yield return Until(() => released, 4); }
+                finally { ticks.Tick -= Release; }
+                Assert.AreEqual(Rejection.None, result);
+
+                if (!rollsUp)
+                {
+                    yield return Until(() => seat.Own.Misses == 1, 2);
+                    Assert.IsTrue(shopper.Alive);
+                    Assert.AreEqual(exchange + 3 * Hz, match.ForOwner(bird).AttackAt);
+                    yield return Until(() => guest.Street.Cover.Version == 2, 1);
+                    Assert.IsTrue(guest.Street.Cover.Covers(stall));
+                    Assert.IsTrue(guest.Street.Find(key.Id, key.Generation));
+                    yield return new WaitForSeconds(.5f);
+                    Assert.IsTrue(OutOfTheCloth(rigs, scene, motor), $"{motor.Current} at {motor.transform.position}");
+                    continue;
+                }
+                yield return Until(() => guest.Room.State.Stage == Phase.Finished, 3);
+                Assert.AreEqual(Result.LastHumanDown, guest.Room.State.Outcome);
+                Assert.IsFalse(shopper.Alive);
+                yield return Until(() => seat.Own.Hits == 1 && !guest.Street.Find(key.Id, key.Generation) &&
+                    guest.Street.Cover.Version == 4, 2);
+                Assert.IsFalse(guest.Street.Cover.Covers(stall));
+                Assert.AreEqual(1, seat.Own.Misses);
+                Assert.Zero(guest.Room.State.Mistakes);
+            }
+        }
+
         [UnityTest]
         public IEnumerator LiveCoverLetsAShopperChangeOncePerRack()
         {

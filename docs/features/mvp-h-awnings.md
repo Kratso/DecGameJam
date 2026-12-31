@@ -164,6 +164,32 @@ the MVP and that neighbours arrive in either one at random.
 4. Mark a shopper, then compare a change seen from the side with one hidden
    for more than three seconds.
 
+## Phase 5 — Dives across a switch
+
+Kratso with Claude owns `claude/project-thread-fsspbo`, from main after #99.
+Play Mode tests only, on the shipped market and match. No runtime, protocol or
+shared Unity assets.
+
+- A dive is decided on the tick it reaches the cloth, not the tick of its
+  release. The new cover applies before that tick's sweep.
+- `LiveCoverDecidesADiveOnTheTickItMeetsTheCloth` releases a dive three, four
+  and five ticks before the first switch of seed 53. It starts two and a half
+  ticks above the cloth. Under the awning that rolls up only the last release
+  gets through. Under the one that rolls out only the first does. The one in
+  between is still inside the cloth when it closes and counts as a miss.
+- That last bird does not get stuck. Its controller drops out under the cloth
+  within a frame, and the bird can brush along the underside for up to two
+  seconds. The player can fly down at once but cannot climb back through.
+  The normal three seconds of recovery apply.
+- `LiveCoverStopsOneDiveAndLetsTheNextThroughOnBothScreens` repeats both
+  directions between a host and a guest on one PC. Both agree on the cover,
+  the miss, the hit and the result.
+- The gesture rehearsal test in `LiveGestureTests` now runs on frames of equal
+  length, because a slow frame could fail it.
+
+Run `python tools/unity_queue.py test --mode playmode --filter "LiveCover;LiveLocalGestures" --agent reviewer`.
+Two PCs and live Steam remain for #52.
+
 ## Integration after the handoffs
 
 After #49, #50, #51, #43 and #44, claim the scene with its named editor.
