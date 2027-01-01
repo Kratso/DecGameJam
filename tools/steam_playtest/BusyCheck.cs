@@ -364,6 +364,30 @@ namespace HumanosVsPalomas
             Outfits.Wear(donor.Actor, !WearsSpare(donor.Actor));
         }
 
+        // A neighbour can take the rack or the last matching outfit first. The player keeps asking, and only the
+        // outfit is arranged again. The log explains every step for a failed or a slow change.
+        IEnumerator Asking(string name, PlazaAvatar changer, Rack rack, Func<bool> ready)
+        {
+            float asked = Now, look = Now + 2;
+            string last = "";
+            while (!ready())
+            {
+                string now = $"{changer.AtStop.Step} {changer.AtStop.Refusal} {changer.Guide?.State} {changer.Available} " +
+                    $"{Fitting(changer, rack)} {session.Live.Wardrobe.OutcomeFor(changer.Player)} free {session.Crowd.Free(rack)} " +
+                    $"cover {session.Live.Awnings.CoveredUntil(rack.Stall) > session.Live.Match.Now}";
+                if (now != last)
+                    Debug.Log($"CHANGE {name} {Seconds(asked)} {last = now} " +
+                        $"away {Vector3.Distance(changer.transform.position, rack.Spot):F2}");
+                Require(Now < asked + 45, $"{name} change stuck: {now}");
+                if (Now > look && changer.AtStop.Step == PlazaAvatar.Step.None)
+                {
+                    look = Now + 2;
+                    LendOutfit(changer, rack);
+                }
+                yield return null;
+            }
+        }
+
         // Hover points with a clear straight dive at somebody standing here.
         List<(Vector3, Vector3)> Ways(Vector3 feet, DiveSweep sweep, IEnumerable<Vector3> people)
         {
@@ -418,22 +442,7 @@ namespace HumanosVsPalomas
             {
                 old = WearsSpare(changer.Body);
                 dressed = BodyOf(changer);
-                // A neighbour can take the rack or the last matching outfit first. The player keeps asking, and only
-                // the outfit is arranged again.
-                float asked = Now, look = Now + 2;
-                while (changer.Guide?.State != Activity.Changing)
-                {
-                    Require(Now < asked + 45, $"{name} change never started: {changer.AtStop.Step} {changer.AtStop.Refusal} " +
-                        $"{changer.Available} {Fitting(changer, rack)} free {session.Crowd.Free(rack)} " +
-                        $"away {Vector3.Distance(changer.transform.position, rack.Spot):F2}");
-                    if (Now > look)
-                    {
-                        look = Now + 2;
-                        LendOutfit(changer, rack);
-                    }
-                    yield return null;
-                }
-                if (Now > asked + 3) Debug.Log($"BUSY waited {draw} {wave} {changer.AtStop.Refusal}");
+                yield return Asking(name, changer, rack, () => changer.Guide?.State == Activity.Changing);
                 started = match.Now;
             }
             var killed = targets.Select(BodyOf).ToArray();
@@ -451,8 +460,8 @@ namespace HumanosVsPalomas
             Require(hits.Select(h => h.target).Distinct().Count() == hits.Length && hits.Length == targets.Length, "one kill each");
             if (changer && !plan.Interrupted)
             {
-                yield return Until(() => changer.AtStop.Step == PlazaAvatar.Step.None && (changer.AtStop.Racks & rack.Bit) != 0,
-                    $"{name} change ends", 15);
+                yield return Asking(name, changer, rack, () => changer.AtStop.Step == PlazaAvatar.Step.None &&
+                    (changer.AtStop.Racks & rack.Bit) != 0);
                 Require(WearsSpare(changer.Body) != old, "outfit after the change");
             }
             bool over = match.Stage == Phase.Finished;
