@@ -373,7 +373,7 @@ namespace HumanosVsPalomas
             while (!ready())
             {
                 string now = $"{changer.AtStop.Step} {changer.AtStop.Refusal} {changer.Guide?.State} {changer.Available} " +
-                    $"{Fitting(changer, rack)} {session.Live.Wardrobe.OutcomeFor(changer.Player)} free {session.Crowd.Free(rack)} " +
+                    $"{Fitting(changer, rack)} free {session.Crowd.Free(rack)} " +
                     $"cover {session.Live.Awnings.CoveredUntil(rack.Stall) > session.Live.Match.Now}";
                 if (now != last)
                     Debug.Log($"CHANGE {name} {Seconds(asked)} {last = now} " +
