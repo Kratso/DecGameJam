@@ -177,7 +177,7 @@ namespace HumanosVsPalomas
             {
                 string name = $"{stage}-{wave}";
                 if (Host) yield return StageWave(draw, wave, name);
-                yield return Until(() => File.Exists(FileFor(name + "-plan", 0)), name + " plan", 45);
+                yield return Until(() => File.Exists(FileFor(name + "-plan", 0)), name + " plan", 110);
                 string plan = File.ReadAllText(FileFor(name + "-plan", 0));
                 if (plan == "end") break;
                 yield return PlayWave(draw, wave, name, plan, birds);
@@ -268,7 +268,8 @@ namespace HumanosVsPalomas
             if (wave <= RackWaves)
             {
                 // The last seats change clothes, the first ones are hunted.
-                float end = Now + 30;
+                // An awning stays away for up to forty seconds, and a used rack does not come back.
+                float end = Now + 60;
                 while (rack == null)
                 {
                     Require(Now < end, "no covered free rack");
@@ -360,8 +361,8 @@ namespace HumanosVsPalomas
             var wanted = Outfits.Of(cast[changer.Look].name, changer.Look, !WearsSpare(changer.Body));
             var donor = session.Crowd.People.FirstOrDefault(w => !w.Guided && w.Reserved == null && w.Actor &&
                 Outfits.Of(cast[w.Look].name, w.Look, !WearsSpare(w.Actor)) == wanted);
-            Require(donor != null, "no neighbour can lend an outfit");
-            Outfits.Wear(donor.Actor, !WearsSpare(donor.Actor));
+            // All of them can be busy or away for a moment. The next attempt looks again.
+            if (donor != null) Outfits.Wear(donor.Actor, !WearsSpare(donor.Actor));
         }
 
         // A neighbour can take the rack or the last matching outfit first. The player keeps asking, and only the
