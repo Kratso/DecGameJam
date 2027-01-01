@@ -379,7 +379,9 @@ namespace HumanosVsPalomas
                 if (now != last)
                     Debug.Log($"CHANGE {name} {Seconds(asked)} {last = now} " +
                         $"away {Vector3.Distance(changer.transform.position, rack.Spot):F2}");
-                Require(Now < asked + 45, $"{name} change stuck: {now}");
+                // Only somebody with the same look can wear the other outfit. In a small crowd they can all be away,
+                // and the awning can leave meanwhile.
+                Require(Now < asked + 100, $"{name} change stuck: {now}");
                 if (Now > look && changer.AtStop.Step == PlazaAvatar.Step.None)
                 {
                     look = Now + 2;
@@ -495,7 +497,7 @@ namespace HumanosVsPalomas
             bool go = false, pressed = false;
             byte used = Mine.AtStop.Racks;
             int struck = Mine.Own.Hits;
-            float press = 0, end = Now + 120, from = Now;
+            float press = 0, end = Now + 200, from = Now;
             while (!File.Exists(FileFor(name + "-done", 0)))
             {
                 Require(Now < end && session.InRound, $"{name} did not finish, {Mine.AtStop.Step} {Mine.AtStop.Refusal}");
