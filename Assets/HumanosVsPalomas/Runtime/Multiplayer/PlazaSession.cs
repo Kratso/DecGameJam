@@ -10,6 +10,9 @@ namespace HumanosVsPalomas
         public const int Capacity = 12;
         public const uint TickRate = 30;
         public const ushort Protocol = 9;
+        // The host sends one of these to a player it turns away.
+        internal const string Full = "The lobby is full.", Started = "A match is already running. Try again when it ends.";
+        const string Closed = "The lobby is closed. Ask the host for a new invite.";
         public enum Phase { Offline, Opening, Connecting, Connected, Leaving }
 
         /// <summary>By client. The host has everybody. A guest has the birds and its own human.</summary>
@@ -200,7 +203,7 @@ namespace HumanosVsPalomas
                 !InRound && Manager.ConnectedClientsIds.Count < Capacity &&
                 (Steam.Id == 0 || Steam.Accepting && Steam.HasMember(SteamId(id)));
             if (!response.Approved)
-                response.Reason = "Lobby closed or full.";
+                response.Reason = InRound ? Started : Manager.ConnectedClientsIds.Count >= Capacity ? Full : Closed;
         }
 
         public ulong SteamId(ulong id) => Steam.Id == 0 ? 0 :
@@ -327,7 +330,16 @@ namespace HumanosVsPalomas
         void Stopped(bool wasHost)
         {
             if (State != Phase.Leaving)
-                Leave(wasHost ? "Lobby closed." : "Disconnected from the host. You can rejoin from the menu.");
+                Leave(wasHost ? "Lobby closed." : State == Phase.Connecting ? Refusal() :
+                    "Disconnected from the host. You can rejoin from the menu.");
+        }
+
+        // NGO refuses another version without a reason, and a reason can be lost with the connection.
+        string Refusal()
+        {
+            string reason = Manager.DisconnectReason;
+            return reason is Full or Started or Closed ? reason :
+                "Could not join. The host may have left or has a different game version.";
         }
 
         public void Leave(string reason = "")

@@ -64,7 +64,7 @@ namespace HumanosVsPalomas.PlayTests
             Assert.AreEqual(2, room.Count);
             Assert.AreEqual(Phase.Playing, room.State.Stage);
             Assert.AreEqual(Phase.Playing, guest.Room.State.Stage);
-            Assert.Greater(game.Session.Live.Match.Now, before);
+            yield return Until(() => game.Session.Live.Match.Now > before, 6);
             room.ReturnToLobby();
             yield return Until(() => !guest.InRound, 5);
             late.StartSession(false, wire);
