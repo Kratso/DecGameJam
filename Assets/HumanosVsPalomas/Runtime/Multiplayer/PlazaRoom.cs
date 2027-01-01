@@ -92,7 +92,7 @@ namespace HumanosVsPalomas
         {
             if (Playing || Count >= PlazaSession.Capacity)
             {
-                NetworkManager.DisconnectClient(id, "Wait until the next round.");
+                NetworkManager.DisconnectClient(id, Playing ? PlazaSession.Started : PlazaSession.Full);
                 return;
             }
             members.Add(new Member { ClientId = id, SteamId = session.SteamId(id) });

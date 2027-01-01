@@ -106,6 +106,22 @@ to a load run. Check `load.json` in the printed report directory.
   barrier for their “join” columns. They cannot establish convergence
   within one second of connection. Rebuild before repeating the test.
 
+## Phase 1C — Busy load and failed joins
+
+Kratso with Claude, on claude/project-thread-h5e9cc. An early pass over parts
+of N1 and N2, before the integrated candidate. Repeat both in phase 2, once
+#53–#56 have landed. Issue #58 stays open.
+
+- Run kills, outfit changes and synthetic speech together with 12 local
+  processes at 1, 4 and 11 birds, two draws each, clean and impaired. Every
+  player must see the same events, outfits, victims, positions and result,
+  and hear exactly the living players.
+- Let a 13th process knock at a full lobby, with another game version, during
+  the countdown and during play, and cancel seven joins between 0 and 1,000 ms.
+  The others must notice nothing and the player must be able to retry.
+- Shared files: `verify.py`, `PlazaCheck.cs`, `PlazaSession.cs` and
+  `PlazaRoom.cs`. No scenes, prefabs or settings.
+
 ## Phase 2 — Integrated candidate
 
 Gameplay and UI agree on a candidate and machines after prerequisites land.
@@ -625,3 +641,79 @@ initial lag, GuestClock measured 185.3 ms at join + 1,019.8 ms compared
 with 374.1 ms for ordinary smoothing. It stayed within target on all 831
 aligned observations after one second. There were 203 sequence rejections
 and no age rejections among 3,570 handled requests.
+
+## Busy load and failed joins
+
+Build the diagnostic as in phase 1, then run one load at a time. `--busy`
+takes 1, 4 or 11 birds. Add `--impaired` for 35–85 ms of one-way delay, 5%
+loss and reordering. The reports are in the printed directory, in
+`busy.json` and `joins.json`.
+
+    python tools/steam_playtest/verify.py run <player.exe> --players 12 --busy 4 --seed 58
+    python tools/steam_playtest/verify.py run <player.exe> --joins
+
+The host stages positions, roles and the end of the first draw. Dives, rack
+visits, hits and speech go through the same RPCs as the real controls. A
+neighbour takes the outfit that a change needs when nobody wears it. Both
+checks exclude Steam, real microphones, rendering and menus.
+
+### What a refused player sees
+
+A refused player used to read "Disconnected from the host. You can rejoin from
+the menu." in every case. The host now gives its reason.
+
+| Join | Message |
+|---|---|
+| Full lobby | The lobby is full. |
+| Countdown or play | A match is already running. Try again when it ends. |
+| Closed Steam lobby or not a member | The lobby is closed. Ask the host for a new invite. |
+| Another version, or the reason was lost | Could not join. The host may have left or has a different game version. |
+
+NGO refuses another version without a reason, so that message stays general.
+Packet loss can also lose the host's reason. This happened once in the two
+impaired runs below, for the full lobby.
+
+### Results on 1 January 2027
+
+Queue 526, commit d850854, snapshot 78973745d3, seed 58, on one Ryzen 7
+7800X3D with 32 GB. Both draws of every row passed with no retries and no
+position difference after the first wave. With 1 bird, every change had a
+kill inside its three seconds at the rack. With 4 birds, two of the three
+changes in each draw did, with three or four kills at once. One change per
+second draw was interrupted by a kill and left the rack free. With 11 birds
+the only kill ends the draw, so no kill overlaps a change there.
+Values are draw 1 / draw 2, in ms unless noted.
+
+| Birds | Network | Bodies | Kills | Changes | Host Hz | Host step p95 | Longest tick gap | Host frame p99 | Worst guest frame p99 | PC busy before, % |
+|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1 | clean | 84 / 84 | 3 / 11 | 3 / 2 | 30 / 30 | 2.58 / 2.127 | 78 / 48 | 21.2 / 19.5 | 21.1 / 19.3 | 92 |
+| 1 | impaired | 84 / 84 | 3 / 11 | 3 / 2 | 30 / 29.99 | 2.169 / 2.224 | 41.8 / 43.8 | 19 / 19.7 | 18.6 / 20.1 | 91 |
+| 4 | clean | 66 / 66 | 7 / 8 | 3 / 2 | 30 / 30 | 2.052 / 1.399 | 67.6 / 355.1 | 24.9 / 24.9 | 24.4 / 36.1 | 76 |
+| 4 | impaired | 66 / 66 | 7 / 8 | 3 / 2 | 30 / 30 | 1.5 / 1.486 | 43.6 / 52.9 | 17 / 17.9 | 17.3 / 18.4 | 62 |
+| 11 | clean | 35 / 35 | 0 / 1 | 3 / 3 | 30.01 / 30 | 1.569 / 1.571 | 505.5 / 111.8 | 64.6 / 50.7 | 89.1 / 54.5 | 100 |
+| 11 | impaired | 35 / 35 | 0 / 1 | 3 / 3 | 30.01 / 29.99 | 1.464 / 1.161 | 103 / 79.4 | 45.5 / 32 | 52.6 / 39.8 | 100 |
+
+Other programs kept the PC between 60% and 100% busy. The passes show that the
+game stays correct under that load. Treat the timings as an upper bound and
+do not use them to accept the 16.7 ms target.
+
+Earlier runs stopped on staging mistakes in the new fixture and not on a
+difference between players: birds that dived twice left earshot, and the
+host gave up when no rack or outfit was free. One of two impaired 11-bird
+runs on queue 526 failed this way, and the fixture now waits longer.
+
+**Small crowds can block a change.** In that failed run the only human had 34
+neighbours and about three per look. The last neighbour with the needed
+outfit left during the change, and for the next 26 seconds nobody with that look could lend
+one. The game answered with its ordinary "no outfit" refusal. The rule works
+as written, but a lone human can lose a rack to chance.
+
+Joins ran on queues 522 and 525, 12 seats plus one outsider, clean and
+impaired. Every refusal ended offline with solo play working, in 0.12–0.48 s
+clean and 0.41–6.94 s impaired. All seven cancelled joins left no seat behind, and the same
+player joined afterwards. Queue 519 and 520, commit 6be5f59, passed 172 Edit
+Mode and 158 Play Mode tests. Later commits change only the detached fixtures and documents.
+
+Not covered: joins refused by Steam itself, such as a full Steam lobby, the
+version in its lobby data, an invalid ID or a cancelled Steam request. Real
+invitations, a second PC, real microphones and the soak also remain open.

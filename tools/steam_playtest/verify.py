@@ -19,7 +19,9 @@ import time
 import zlib
 
 import baseline
+import busy
 import disguises
+import joins
 import kiosk
 import kiosk_dive
 import load_clocks
@@ -57,7 +59,7 @@ def build(args):
                 raise SystemExit(f"Review the one-account fixture against {file} before building.")
             path.write_text(source.replace(before, after), encoding="utf-8")
     checks = ["SteamCheck.cs"] if args.steam else [
-        "DisguiseCheck.cs",
+        "DisguiseCheck.cs", "BusyCheck.cs", "JoinCheck.cs",
         "PlazaCheck.cs", "MarketTrace.cs", "StreetCheck.cs", "KioskCheck.cs", "KioskDiveCheck.cs",
         "MarkCheck.cs", "ReactionCheck.cs", "MatchCheck.cs", "LoadCheck.cs"]
     for check in checks:
@@ -137,6 +139,7 @@ def relay(peers, host, routes, directory, seed, partition=False, timeout=400, *,
     sent = dropped = reordered = 0
     latest = {}
     cut = False
+    late = 0
     next_check = 0
     started = time.monotonic()
     deadline = started + timeout
@@ -176,7 +179,8 @@ def relay(peers, host, routes, directory, seed, partition=False, timeout=400, *,
                 heapq.heappush(pending, (due, sent, proxy, packet, target, attempt))
                 sent += 1
             while pending and pending[0][0] <= time.monotonic():
-                _, order, proxy, packet, target, attempt = heapq.heappop(pending)
+                due, order, proxy, packet, target, attempt = heapq.heappop(pending)
+                late = max(late, time.monotonic() - due)
                 route = (proxy, target)
                 if order < latest.get(route, -1):
                     reordered += 1
@@ -189,7 +193,8 @@ def relay(peers, host, routes, directory, seed, partition=False, timeout=400, *,
             time.sleep(.05)
     if routes:
         if rates is not None:
-            rates.update(scored_load.traffic(traffic, routes, time.monotonic() - started), queued=sent)
+            rates.update(scored_load.traffic(traffic, routes, time.monotonic() - started), queued=sent,
+                         relay_late_ms=round(1000 * late, 1))
         delay = "35-85" if impaired else "0"
         print(f"UDP delay {delay} ms per direction. Queued {sent}, dropped {dropped}, reordered {reordered}.")
         for direction in (False, True):
@@ -201,11 +206,16 @@ def relay(peers, host, routes, directory, seed, partition=False, timeout=400, *,
 
 def exercise(args):
     player = args.player.resolve(strict=True)
-    metadata = baseline.identify(player, 58 if args.load else args.crowd_seed) if args.baseline or args.load else None
+    metadata = baseline.identify(player, 58 if args.load or args.busy else args.crowd_seed) if (
+        args.baseline or args.load or args.busy) else None
     directory = Path(tempfile.mkdtemp(prefix="plaza-check-"))
     if metadata:
         (directory / "pair.json").write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
     print(f"Reports in {directory}", flush=True)
+    if args.busy:
+        metadata["before"] = busy.machine()
+        print("Other work on this PC", metadata["before"], flush=True)
+        clock = busy.processor_times()
     with udp(args.address) as probe:
         host = probe.getsockname()
     peers = []
@@ -213,9 +223,9 @@ def exercise(args):
         # One UDP endpoint per guest. Delays affect both directions, including
         # acknowledgements. A reconnect replaces only that guest's endpoint.
         routes = {}
-        for i in range(args.players):
+        for i in range(args.players + args.joins):
             port = host[1]
-            if i and (args.impaired or args.partition or args.load):
+            if i and (args.impaired or args.partition or args.load or args.busy):
                 proxy = stack.enter_context(udp(args.address))
                 port = proxy.getsockname()[1]
                 routes[proxy] = None
@@ -226,6 +236,10 @@ def exercise(args):
                    "-plazaCheck", str(directory), str(i), str(args.players), str(port), args.address]
             if args.partition:
                 cmd.append("-partition")
+            if args.busy:
+                cmd.extend(["-busy", str(args.busy)])
+            if args.joins:
+                cmd.append("-joins")
             if args.disguises:
                 cmd.append("-disguises")
             if args.street:
@@ -256,13 +270,15 @@ def exercise(args):
             peers.append(process)
             stack.callback(stop, process)
 
-        rates = {} if args.load else None
+        rates = {} if args.load or args.busy else None
         delivery = [load_delivery.Route() for _ in routes] if args.trace_delivery else None
         dropped, reordered, cut = relay(peers, host, routes, directory, args.seed, args.partition,
                                         impaired=args.impaired or args.partition or args.delay_only, rates=rates,
                                         loss=0 if args.delay_only else .05, delivery=delivery)
         # A partial report is useful after a timeout. Never read a live peer's trace.
-        if args.baseline or args.load:
+        if args.busy:
+            metadata["cpu_during_pct"] = busy.load_between(clock, busy.processor_times())
+        if args.baseline or args.load or args.busy or args.joins:
             for peer in peers:
                 stop(peer)
         failed = False
@@ -291,6 +307,25 @@ def exercise(args):
                     print(log[-2200:])
                 failed = True
         print(f"Connection retries {retries}")
+        if args.busy or args.joins:
+            name = "busy" if args.busy else "joins"
+            report = dict(metadata or {}, players=args.players, birds=args.busy, impaired=args.impaired,
+                          relay_seed=args.seed, dropped=dropped, reordered=reordered, retries=retries, udp=rates)
+            try:
+                if failed or (args.impaired and not (dropped and reordered)):
+                    raise ValueError("Check process exits and impairment evidence")
+                if args.busy:
+                    report["draws"] = busy.compare(logs, shown, *busy.read_events(directory, args.players),
+                                                   args.players, args.busy)
+                else:
+                    report["joins"] = joins.compare(logs, args.players, args.impaired)
+            except (OSError, ValueError) as error:
+                report["error"] = str(error)
+                raise SystemExit(f"The {name} check failed: {error}") from error
+            finally:
+                (directory / f"{name}.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+            print(f"The {name} check passed", json.dumps(report.get("draws") or report["joins"], indent=1))
+            return
         if args.load:
             report = dict(metadata, players=args.players, birds=args.load, impaired=args.impaired,
                           delay_only=args.delay_only, relay_seed=args.seed, dropped=dropped, reordered=reordered,
@@ -568,6 +603,10 @@ if __name__ == "__main__":
     counter.add_argument("--mixed", action="store_true", help="Swap owners at all four mixed queues.")
     counter.add_argument("--match", action="store_true", help="Play two scored matches and cancel a third.")
     counter.add_argument("--load", type=int, metavar="BIRDS", help="Two local scored draws at fixed load.")
+    counter.add_argument("--busy", type=int, metavar="BIRDS",
+                         help="Kills, outfit changes and speech together with 12 local players.")
+    counter.add_argument("--joins", action="store_true",
+                         help="Refused and cancelled joins by one extra process. Default 12 players.")
     run.add_argument("--pictures", action="store_true", help="With --match, open windows and save each screen.")
     counter.add_argument("--marks", action="store_true", help="Compare three synthetic and three scored pursuit draws.")
     counter.add_argument("--reactions", action="store_true", help="Watch a neighbour hit and recovery from both roles.")
@@ -607,6 +646,12 @@ if __name__ == "__main__":
                 (options.players, options.load) not in scored_load.SPLITS or options.street or
                 options.baseline or options.partition or options.address != "127.0.0.1"):
             cli.error(f"--load needs loopback --players and bird counts {scored_load.SPLITS} alone or with --impaired")
+        if options.busy is not None or options.joins:
+            options.players = options.players or 12
+            if (options.street or options.baseline or options.partition or options.address != "127.0.0.1" or
+                    options.busy is not None and (options.players, options.busy) not in busy.SPLITS or
+                    options.joins and options.players != 12):
+                cli.error(f"--busy needs these loopback players and birds: {busy.SPLITS}. --joins needs 12 players.")
         counter_pair = options.kiosk or options.kiosk_dive or options.reactions or options.match
         options.players = options.players or (2 if options.baseline or options.street or counter_pair else 3)
         if options.marks:
