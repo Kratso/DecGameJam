@@ -49,8 +49,9 @@ maps together, ranked play, persistent rooms and host migration are out of scope
 - If the overlay is unavailable, join by lobby ID. For launch invites, configure
   the correct game executable in Steamworks. The client handles both
   [Steam invitation callbacks and `+connect_lobby`](https://partner.steamgames.com/doc/features/multiplayer/matchmaking).
-- A full or active round rejects new players. Ask the host to end the round
-  first. If the roster changed, the host may need to reduce the pigeon count.
+- A full lobby or an active round rejects new players, and the menu says which.
+  Ask the host to end the round first. **Could not join** can mean that the
+  host left or that one of you has an older build. If the roster changed, the host may need to reduce the pigeon count.
 - For a microphone warning, check the default Windows input device and desktop
   microphone access, then press V again. **Voice unavailable** means the local
   codec could not start. Check `DecGameJam_Data/Plugins/x86_64/opus.dll`.
