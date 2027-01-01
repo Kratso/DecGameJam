@@ -260,6 +260,8 @@ namespace HumanosVsPalomas
                 yield break;
             }
             var birds = session.Avatars.Values.Where(a => a.IsPigeon).OrderBy(a => a.Player).ToArray();
+            // Wait here, so that the rack chosen below is still covered when the change is requested.
+            yield return Until(() => birds.All(b => Motor(b).Current == PigeonMotor.Mode.Fly), "birds up", 20);
             var plan = new Wave();
             Rack rack = null;
             PlazaAvatar changer = null;
@@ -334,25 +336,32 @@ namespace HumanosVsPalomas
 
             if (changer)
             {
-                // Somebody in the street must wear the other outfit. Change a neighbour when nobody does.
                 yield return new WaitForSecondsRealtime(.2f);
-                var me = BodyOf(changer);
-                ushort visit = (ushort)(me.Id | me.Generation << 8);
-                if (session.Live.Wardrobe.Preview(changer.Player, visit, rack.Stall) == RoundDisguises.Result.NoMatch)
-                {
-                    var cast = session.Crowd.Cast;
-                    var wanted = Outfits.Of(cast[changer.Look].name, changer.Look, !WearsSpare(changer.Body));
-                    var donor = session.Crowd.People.FirstOrDefault(w => !w.Guided && w.Reserved == null && w.Actor &&
-                        Outfits.Of(cast[w.Look].name, w.Look, !WearsSpare(w.Actor)) == wanted);
-                    Require(donor != null, "no neighbour can lend an outfit");
-                    Outfits.Wear(donor.Actor, !WearsSpare(donor.Actor));
-                }
+                LendOutfit(changer, rack);
             }
             yield return Until(() => birds.All(b => Motor(b).Current == PigeonMotor.Mode.Fly), "birds in the air", 20);
             yield return new WaitForSecondsRealtime(.6f);
             Publish(name + "-plan", $"{(plan.Changer.HasValue ? plan.Changer.Value.ToString() : "-")}|" +
                 string.Join(";", plan.Dives.Select(d => $"{d.bird} {d.target} {At(d.post)} {At(d.aim)}")));
             StartCoroutine(Direct(draw, wave, name, plan, rack));
+        }
+
+        RoundDisguises.Result Fitting(PlazaAvatar changer, Rack rack)
+        {
+            var me = BodyOf(changer);
+            return session.Live.Wardrobe.Preview(changer.Player, (ushort)(me.Id | me.Generation << 8), rack.Stall);
+        }
+
+        // Somebody in the street must wear the other outfit. Change a neighbour when nobody does.
+        void LendOutfit(PlazaAvatar changer, Rack rack)
+        {
+            if (Fitting(changer, rack) != RoundDisguises.Result.NoMatch) return;
+            var cast = session.Crowd.Cast;
+            var wanted = Outfits.Of(cast[changer.Look].name, changer.Look, !WearsSpare(changer.Body));
+            var donor = session.Crowd.People.FirstOrDefault(w => !w.Guided && w.Reserved == null && w.Actor &&
+                Outfits.Of(cast[w.Look].name, w.Look, !WearsSpare(w.Actor)) == wanted);
+            Require(donor != null, "no neighbour can lend an outfit");
+            Outfits.Wear(donor.Actor, !WearsSpare(donor.Actor));
         }
 
         // Hover points with a clear straight dive at somebody standing here.
@@ -409,8 +418,22 @@ namespace HumanosVsPalomas
             {
                 old = WearsSpare(changer.Body);
                 dressed = BodyOf(changer);
-                yield return Until(() => changer.Guide?.State == Activity.Changing, $"{name} change starts " +
-                    $"{changer.AtStop.Step} {changer.AtStop.Refusal}", 15);
+                // A neighbour can take the rack or the last matching outfit first. The player keeps asking, and only
+                // the outfit is arranged again.
+                float asked = Now, look = Now + 2;
+                while (changer.Guide?.State != Activity.Changing)
+                {
+                    Require(Now < asked + 45, $"{name} change never started: {changer.AtStop.Step} {changer.AtStop.Refusal} " +
+                        $"{changer.Available} {Fitting(changer, rack)} free {session.Crowd.Free(rack)} " +
+                        $"away {Vector3.Distance(changer.transform.position, rack.Spot):F2}");
+                    if (Now > look)
+                    {
+                        look = Now + 2;
+                        LendOutfit(changer, rack);
+                    }
+                    yield return null;
+                }
+                if (Now > asked + 3) Debug.Log($"BUSY waited {draw} {wave} {changer.AtStop.Refusal}");
                 started = match.Now;
             }
             var killed = targets.Select(BodyOf).ToArray();
@@ -461,7 +484,7 @@ namespace HumanosVsPalomas
             bool still = Mine.IsPigeon || changer || dives.Any(d => d[1] == Me.ToString());
             bool go = false, pressed = false;
             byte used = Mine.AtStop.Racks;
-            float press = 0, end = Now + 75, from = Now;
+            float press = 0, end = Now + 120, from = Now;
             while (!File.Exists(FileFor(name + "-done", 0)))
             {
                 Require(Now < end && session.InRound, $"{name} did not finish, {Mine.AtStop.Step} {Mine.AtStop.Refusal}");
