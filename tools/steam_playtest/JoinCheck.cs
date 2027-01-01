@@ -78,7 +78,8 @@ namespace HumanosVsPalomas
             {
                 yield return new WaitForSecondsRealtime(.5f);
                 if (!Host) room.ReadyRpc(true);
-                yield return Until(() => room.CanStart, "everybody ready");
+                // A guest can see the match start without seeing that everybody was ready.
+                yield return Until(() => room.CanStart || !Host && room.State.Active, "everybody ready");
                 if (Host)
                 {
                     File.WriteAllText(FileFor("join-can-start", 0), "");
