@@ -493,6 +493,7 @@ namespace HumanosVsPalomas
             bool still = Mine.IsPigeon || changer || dives.Any(d => d[1] == Me.ToString());
             bool go = false, pressed = false;
             byte used = Mine.AtStop.Racks;
+            int struck = Mine.Own.Hits;
             float press = 0, end = Now + 120, from = Now;
             while (!File.Exists(FileFor(name + "-done", 0)))
             {
@@ -505,7 +506,8 @@ namespace HumanosVsPalomas
                     pressed = true;
                     Mine.ActRpc(PlazaAvatar.Action.Interact, default);
                 }
-                if (go && Now > press && Motor(Mine).CanAim && Motor(Mine).Current == PigeonMotor.Mode.Fly &&
+                // One victim each. A second dive would only send the bird back to its roof, out of earshot.
+                if (go && Mine.Own.Hits == struck && Now > press && Motor(Mine).CanAim && Motor(Mine).Current == PigeonMotor.Mode.Fly &&
                     Vector3.Distance(Mine.transform.position, ReadAt(mine[2])) < .35f &&
                     !File.Exists(FileFor(name + "-done", 0)))
                 {
